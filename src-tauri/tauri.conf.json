@@ -26,6 +26,8 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "license": "MIT OR Apache-2.0",
+    "licenseFile": "../LICENSE-MIT",
     "externalBin": ["binaries/weavon"],
     "fileAssociations": [
       {

@@ -62,5 +62,22 @@ if [ "$ACTUAL" != "$EXPECTED_BINARY_SHA256" ]; then
   exit 1
 fi
 
+# Stage the engine's license files next to the binary. The release archive
+# ships LICENSE-MIT, LICENSE-APACHE, THIRD_PARTY_LICENSES.html and
+# THIRD_PARTY_NOTICES.md; they are bundled into the installed app via
+# `bundle.resources` in src-tauri/tauri.conf.json (Apache-2.0 §4 requires
+# the license text to accompany redistribution). Windows CI stages the
+# same files from the Windows zip (see .github/workflows/windows.yml).
+LICENSE_DIR="$REPO_ROOT/src-tauri/resources/weavon"
+mkdir -p "$LICENSE_DIR"
+for f in LICENSE-MIT LICENSE-APACHE THIRD_PARTY_LICENSES.html THIRD_PARTY_NOTICES.md; do
+  if [ ! -f "$TMP_DIR/weavon-v$VERSION-$TRIPLE/$f" ]; then
+    echo "ERROR: license file $f missing from the release archive." >&2
+    exit 1
+  fi
+  cp "$TMP_DIR/weavon-v$VERSION-$TRIPLE/$f" "$LICENSE_DIR/$f"
+done
+echo "OK: license files staged in $LICENSE_DIR"
+
 echo "OK: $OUT_DIR/$BIN_NAME"
 "$OUT_DIR/$BIN_NAME" --version

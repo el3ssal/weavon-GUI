@@ -12,8 +12,8 @@ documents for AI/RAG workflows — with a beautiful, document-first interface.
 ## Identity
 
 - **Application / window / installer name:** `weavon-GUI`
-- **Repository:** `https://github.com/el3ssal/weavon-GUI` (private; do not publish
-  or release without the owner's approval)
+- **Repository:** `https://github.com/el3ssal/weavon-GUI` (public; do not release
+  without the owner's approval)
 - **Identifier:** `com.el3ssal.weavon-gui`
 
 ## Stack
@@ -28,7 +28,8 @@ documents for AI/RAG workflows — with a beautiful, document-first interface.
 
 ## Engine pin
 
-Weavon **v0.2.0** (released 2026-12-04, `github.com/weavon/weavon`, Apache-2.0).
+Weavon **v0.2.0** (released 2026-12-04, `github.com/weavon/weavon`, MIT OR
+Apache-2.0).
 SHA-256 (official `SHA256SUMS.txt`):
 
 - Windows `weavon-v0.2.0-x86_64-pc-windows-msvc.zip`:
@@ -105,5 +106,6 @@ weavon-GUI/
 
 ## License / attribution
 
-See `THIRD_PARTY_NOTICES.md`. The app's own license is TBD by the owner;
-the bundled Weavon engine is Apache-2.0 (dual MIT OR Apache-2.0).
+See `THIRD_PARTY_NOTICES.md`. The app's own license is **MIT OR Apache-2.0**
+(see `LICENSE-MIT` and `LICENSE-APACHE`); the bundled Weavon engine is
+MIT OR Apache-2.0 (dual) as well.

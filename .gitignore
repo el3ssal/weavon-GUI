@@ -29,6 +29,12 @@ secrets/
 src-tauri/binaries/*
 !src-tauri/binaries/README.md
 
+# Staged license files — copied from the pinned Weavon release archive at
+# setup / CI time (see scripts/fetch-engine.sh and .github/workflows/windows.yml),
+# never committed. Our own LICENSE-MIT / LICENSE-APACHE live at the repo root.
+src-tauri/resources/*
+!src-tauri/resources/README.md
+
 # App icons — generated from src-tauri/icons/icons.b64.json, never committed
 src-tauri/icons/*
 !src-tauri/icons/README.md
