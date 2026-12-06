@@ -41,8 +41,8 @@ Notes:
 - **Releases:** none yet — do not create one until the owner approves the
   first public release.
 - **Packages / Pages / Wikis:** leave disabled until needed.
-- **Discussions:** enable when the repository goes public (useful for
-  questions and support); keep disabled while private.
+- **Discussions:** enable now that the repository is public (useful for
+  questions and support).
 - **Sponsorship / Funding:** do not enable until the owner decides
   (`FUNDING.yml` is not created yet, deliberately).
 - **Social preview:** add a real screenshot once one exists (pending a
@@ -50,11 +50,9 @@ Notes:
 
 ## Verification note
 
-Repository facts confirmed 2026-12-06 via the connector: full name
-`el3ssal/weavon-GUI`, created 2026-12-05T22:10:23Z, default branch `main`,
-language TypeScript, 0 stars, 0 forks, 0 open issues, 0 open PRs.
-**Visibility could not be confirmed from here** — `search_repositories`
-returned `private: false` with a stale `updated_at` (2026-12-06T17:38:01Z,
-before the latest push at 20:09:22Z), so the field is unreliable. The owner
-must confirm in Settings → General that the repository is still Private
-(it is intended private until he approves going public).
+Repository facts confirmed 2026-12-06 via the connector and a clean clone:
+full name `el3ssal/weavon-GUI`, repo id `1486217843`, created
+2026-12-06T20:55:32Z, default branch `main`, language Rust, 0 stars, 0 forks,
+0 open issues, 0 open PRs. **Visibility: public** — owner-confirmed permanent
+on 2026-12-06 (the project will be published for people to use). HEAD is
+`4bc7d9c` ("new"); history was not preserved from the previous repository.

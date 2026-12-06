@@ -7,8 +7,9 @@ interface, in English and Arabic (RTL).
 
 > **Status (2026-12-06): Phases 0–4 implemented and backend-tested.**
 > 190 Rust core tests pass (0 failed), clippy has 0 warnings, the frontend
-> builds clean, and Windows CI is green (runs #2/#3/#4) producing the
-> `weavon-GUI-windows` artifact (NSIS `.exe` + `.msi`).
+> builds clean. Windows CI was green on the previous repository (runs #2–#5);
+> the replacement repository's only run so far (#1) was cancelled and produced
+> no artifact — a fresh CI run is pending.
 > **GUI runtime behaviour is still pending a real Windows run** — the app has
 > never been launched in a window yet. **No release has been published.**
 > The repository is public.

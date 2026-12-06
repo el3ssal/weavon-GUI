@@ -5,9 +5,8 @@ open-source Windows document workspace built around the upstream Weavon engine
 (https://github.com/weavon/weavon). It is not affiliated with or endorsed by
 the upstream Weavon maintainers.
 
-> **Status:** the repository is private while the first public release is being
-> prepared. These guidelines apply once the repository is public. Until then,
-> contributions happen by owner invitation only.
+> **Status:** the repository is public. These guidelines apply now; the first
+> public release is still being prepared.
 
 ## How to contribute
 
