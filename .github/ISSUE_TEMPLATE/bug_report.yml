@@ -1,0 +1,50 @@
+name: Bug report
+description: Report a bug in weavon-GUI
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please fill in every field — it makes the bug
+        reproducible. Security issues are **not** filed here; see `SECURITY.md`.
+  - type: textarea
+    id: describe
+    attributes:
+      label: Describe the bug
+      description: What happened, and what did you expect to happen?
+      placeholder: The Convert page shows "engine not found" even though the app just installed.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Numbered steps, starting from launching the app.
+      placeholder: |
+        1. Launch weavon-GUI.
+        2. Open Convert and pick sample.md.
+        3. Click Convert to HTML.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: App version or commit
+      description: Release version, or the commit SHA for CI-artifact builds.
+      placeholder: "0.1.0 (commit 2718ac3)"
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: Windows 11 24H2, 64-bit
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / error message / screenshot
+      description: Paste the exact error text or job log. Remove any API keys or personal paths first.
+      render: shell

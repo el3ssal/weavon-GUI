@@ -1,0 +1,58 @@
+# Roadmap
+
+> Status 2026-12-06. "Done" means implemented and backend-tested (Rust tests
+> pass). "Pending Windows run" means the code exists but has never been
+> launched in a window on Windows. Nothing here is released yet.
+
+## Done (Phases 0–4)
+
+- [x] **Phase 0 — Foundation.** Tauri 2 + React/TS scaffold, Weavon v0.2.0
+  audit + pinning, adapter, capability registry, SQLite store, job manager,
+  security module, Windows CI (green).
+- [x] **Phase 1 — Core daily workflow.** Convert Studio, Reader, Compare,
+  Chunk, Inspect/Lint/Format, History, Command Palette.
+- [x] **Phase 2 — Productivity + Windows.** Markdown editor, library,
+  templates, merge/split, watch folders, workflow builder, backup/restore,
+  Explorer context menu + Send To, NSIS template.
+- [x] **Phase 3 — Intelligent and publishing tools.** OCR adapter, citations,
+  regex tools, metadata tools, sanitization, repo-to-document, FTS5 search,
+  AI review (keyring + stub provider), publishing + print preview.
+- [x] **Phase 4 — Mobile and ecosystem (core level).** Shared-core readiness
+  review, Android architecture spike, minimal shell scaffolding, share/scan/
+  transfer/reader at protocol level, plugin permission model + prototype.
+
+## Next — verification (required before any release)
+
+- [ ] **Windows run #5 (CI).** First compile check of the 92 Tauri commands
+  and the NSIS template. (Auto-triggered by the owner's push of the final
+  Phase 0–4 zip.)
+- [ ] **First GUI launch on Windows.** Install the artifact, launch the app,
+  exercise every page, confirm the engine is detected, run a real conversion.
+- [ ] **Screenshots.** Capture real screenshots (light + dark, RTL) for the
+  README and the release notes. Never fabricate screenshots.
+- [ ] **First public release (owner approval required).** Versioning,
+  changelog, SHA-256 checksums, install/upgrade/uninstall instructions.
+
+## Next — open-source readiness (in progress, this branch)
+
+- [x] Open-source docs (CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, CHANGELOG,
+  ROADMAP, SUPPORT, issue/PR templates, CODEOWNERS).
+- [ ] **License decision (owner).** Recommendation in
+  `docs/LICENSE_RECOMMENDATION.md`; the owner picks MIT or Apache-2.0.
+- [ ] **Going public (owner).** Repository visibility change, branch
+  protection, secret scanning, Dependabot, private vulnerability reporting
+  (see `docs/OWNER_ONLY_SETTINGS.md`).
+- [ ] **Final workflow config documentation.** (CI strategy step 10.)
+
+## Later — evaluated, not scheduled
+
+- Semantic search (needs a verified local embedding path).
+- Text-to-speech / translation (needs a verified engine).
+- PDF compression/encryption (needs a verified tool or engine flag).
+- Android app (needs the engine-on-Android decision: library binding vs
+  engine-less v1 vs remote engine — see `docs/ANDROID_ARCHITECTURE.md` — plus
+  a real device for verification).
+- WinGet / Chocolatey / Scoop / Microsoft Store distribution (after the first
+  verified public release).
+- Website, Product Hunt, Show HN, and launch posts (drafts only; the owner
+  approves every publication).

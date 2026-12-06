@@ -52,18 +52,27 @@ Exact resolved versions are listed under "Resolved versions" below, read from
   domain (SQLite). The SQLite job store (Phase 0). `bundled` compiles SQLite
   from source — no system sqlite library is needed on any platform.
 - **tempfile 3.x (dev-only, tests)** — MIT OR Apache-2.0
+- **regex 1.13.x** — MIT OR Apache-2.0 — regex find/replace tools (Phase 3)
+- **keyring 3.6.x** — MIT OR Apache-2.0 — OS credential store for AI provider
+  API keys (Phase 3); Windows Credential Manager on Windows, Secret Service
+  on Linux, Keychain on macOS. Keys are never written to disk by the app.
 
 ## Planned (not yet dependencies)
 
-(none currently — rusqlite/SQLite landed in Phase 0; see above.)
+(none currently — rusqlite/SQLite landed in Phase 0; regex and keyring landed
+in Phase 3; see above.)
 
 ## Resolved versions (2026-12-06, read from `package-lock.json` / `src-tauri/Cargo.lock`)
 
 - Rust: `tauri` 2.13.0, `tauri-build` 2.8.0, `tauri-plugin-opener` 2.7.3,
   `tauri-plugin-dialog` 2.9.0, `rusqlite` 0.32.1, `libsqlite3-sys` 0.30.1,
-  `tempfile` 3.27.0 (dev-only).
+  `tempfile` 3.27.0 (dev-only), `regex` 1.13.2, `keyring` 3.6.3,
+  `serde` 1.0.229, `serde_json` 1.0.156.
 - Frontend: `react` / `react-dom` 19.3.1, `vite` 8.4.1, `typescript` 6.0.3,
   `@tauri-apps/cli` 2.13.0, `@tauri-apps/api` 2.13.0, `@vitejs/plugin-react` 6.3.1,
   `@tauri-apps/plugin-dialog` 2.9.0.
 
-> TODO (Phase 0): add a generated license report once the build is green.
+> License report: this file is the license record. A generated report
+> (`cargo license` / `cargo-deny`) is not yet wired into CI; adding it is a
+> follow-up, not a blocker — the versions above were read from the lockfiles
+> on 2026-12-06 and the crate licenses from the registry sources.
