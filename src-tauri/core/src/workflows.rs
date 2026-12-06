@@ -1,0 +1,496 @@
+//! Saved multi-step workflows: sequential execution of convert / chunk /
+//! merge / split / build steps.
+//!
+//! Step parameters come from each step's `params_json`, parsed exactly to
+//! the frontend contract (Worker B):
+//!
+//! - convert: `{input_path, from_format, to_format, output_path?}`
+//! - chunk:   `{input_path, max_tokens, output_path?}` — NO `overlap`
+//!   field is sent; overlap defaults to 0 on this side.
+//! - merge:   `{input_paths, separator, output_path}`
+//! - split:   `{input_path, level, output_dir}`
+//! - build:   `{inputs, output_dir, target?}` — null/absent target omits `-t`.
+//!
+//! A missing field gets a sensible default where one exists
+//! (`from_format` → "markdown", `max_tokens` → 512, `level` → 2,
+//! `separator` → default merge separator, `output_path` → derived from
+//! the input); otherwise the step fails with a clear error — never a panic.
+//!
+//! Execution is sequential; the first failure stops the workflow and the
+//! remaining steps are reported "skipped". The job's `result_json` is a
+//! JSON ARRAY of step results (not `{"steps": [...]}`):
+//! `[{"kind","status","error","output_path"}, ...]` with status one of
+//! `"succeeded" | "failed" | "skipped"`.
+
+use crate::db::Database;
+use crate::documents::write_document;
+use crate::engine::Engine;
+use crate::jobs::{last_lines, spawn_and_wait};
+use crate::markdown::{merge_documents, slugify, split_by_heading};
+use crate::models::WorkflowDef;
+use crate::security;
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+
+/// One step's outcome, serialized into the workflow job's `result_json`
+/// array. `error` and `output_path` serialize as `null` when absent.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StepResult {
+    pub kind: String,
+    pub status: String,
+    pub error: Option<String>,
+    pub output_path: Option<String>,
+}
+
+impl StepResult {
+    fn succeeded(kind: &str, output_path: Option<String>) -> Self {
+        Self {
+            kind: kind.to_string(),
+            status: "succeeded".to_string(),
+            error: None,
+            output_path,
+        }
+    }
+
+    fn failed(kind: &str, error: String) -> Self {
+        Self {
+            kind: kind.to_string(),
+            status: "failed".to_string(),
+            error: Some(error),
+            output_path: None,
+        }
+    }
+
+    fn skipped(kind: &str) -> Self {
+        Self {
+            kind: kind.to_string(),
+            status: "skipped".to_string(),
+            error: None,
+            output_path: None,
+        }
+    }
+}
+
+fn succeeded_with_output(kind: &str, output: &str) -> StepResult {
+    StepResult::succeeded(kind, Some(output.to_string()))
+}
+
+// -- params_json helpers ----------------------------------------------------
+
+fn req_string(params: &serde_json::Value, kind: &str, key: &str) -> Result<String, String> {
+    params
+        .get(key)
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .ok_or_else(|| format!("{kind} step is missing required field {key:?}"))
+}
+
+fn opt_string(params: &serde_json::Value, key: &str) -> Option<String> {
+    params
+        .get(key)
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+}
+
+fn req_string_list(
+    params: &serde_json::Value,
+    kind: &str,
+    key: &str,
+) -> Result<Vec<String>, String> {
+    let arr = params
+        .get(key)
+        .and_then(|v| v.as_array())
+        .ok_or_else(|| format!("{kind} step is missing required field {key:?}"))?;
+    let mut out = Vec::new();
+    for item in arr {
+        if let Some(s) = item.as_str()
+            && !s.is_empty()
+        {
+            out.push(s.to_string());
+        }
+    }
+    if out.is_empty() {
+        return Err(format!("{kind} step has an empty {key:?} list"));
+    }
+    Ok(out)
+}
+
+fn opt_u32(params: &serde_json::Value, key: &str, default: u32) -> u32 {
+    params
+        .get(key)
+        .and_then(|v| v.as_u64())
+        .map(|v| v as u32)
+        .unwrap_or(default)
+}
+
+// -- step executors ---------------------------------------------------------
+
+fn run_convert_step(
+    engine: &Engine,
+    db: &Database,
+    params: &serde_json::Value,
+    cancel: &AtomicBool,
+) -> Result<StepResult, String> {
+    let input_path = req_string(params, "convert", "input_path")?;
+    let from_format = opt_string(params, "from_format").unwrap_or_else(|| "markdown".to_string());
+    let to_format = req_string(params, "convert", "to_format")?;
+    let input = PathBuf::from(&input_path);
+    security::validate_input_path(&input)?;
+    let output = match opt_string(params, "output_path") {
+        Some(p) => PathBuf::from(p),
+        None => security::default_output_path(&input, &to_format, None),
+    };
+    let output = security::validate_output_path(&input, &output)?;
+    let argv: Vec<String> = vec![
+        input_path.clone(),
+        "-f".to_string(),
+        from_format.clone(),
+        "-t".to_string(),
+        to_format.clone(),
+        "-o".to_string(),
+        output.display().to_string(),
+    ];
+    security::validate_argv(&argv)?;
+    let out = spawn_and_wait(engine, &argv, cancel)?;
+    if out.cancelled {
+        return Err("cancelled by user".to_string());
+    }
+    if !out.status.success() {
+        return Err(format!(
+            "engine exited with {}: {}",
+            out.status,
+            last_lines(&out.stderr, 5)
+        ));
+    }
+    let _ = db.record_recent(&input_path, Some(&from_format));
+    Ok(succeeded_with_output(
+        "convert",
+        &output.display().to_string(),
+    ))
+}
+
+fn run_chunk_step(
+    engine: &Engine,
+    db: &Database,
+    params: &serde_json::Value,
+    cancel: &AtomicBool,
+) -> Result<StepResult, String> {
+    let input_path = req_string(params, "chunk", "input_path")?;
+    let max_tokens = opt_u32(params, "max_tokens", 512);
+    let input = PathBuf::from(&input_path);
+    security::validate_input_path(&input)?;
+    let output = match opt_string(params, "output_path") {
+        Some(p) => PathBuf::from(p),
+        None => {
+            let stem = input
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_else(|| "output".to_string());
+            input
+                .parent()
+                .map(|d| d.join(format!("{stem}.jsonl")))
+                .unwrap_or_else(|| PathBuf::from(format!("{stem}.jsonl")))
+        }
+    };
+    let output = security::validate_output_path(&input, &output)?;
+    // Overlap is not part of the frontend contract; the engine gets 0.
+    let argv: Vec<String> = vec![
+        "chunk".to_string(),
+        input_path.clone(),
+        "--max-tokens".to_string(),
+        max_tokens.to_string(),
+        "--overlap".to_string(),
+        "0".to_string(),
+        "-o".to_string(),
+        output.display().to_string(),
+    ];
+    security::validate_argv(&argv)?;
+    let out = spawn_and_wait(engine, &argv, cancel)?;
+    if out.cancelled {
+        return Err("cancelled by user".to_string());
+    }
+    if !out.status.success() {
+        return Err(format!(
+            "engine exited with {}: {}",
+            out.status,
+            last_lines(&out.stderr, 5)
+        ));
+    }
+    let _ = db.record_recent(&input_path, None);
+    Ok(succeeded_with_output(
+        "chunk",
+        &output.display().to_string(),
+    ))
+}
+
+fn run_merge_step(params: &serde_json::Value) -> Result<StepResult, String> {
+    let input_paths = req_string_list(params, "merge", "input_paths")?;
+    let separator = opt_string(params, "separator").unwrap_or_default();
+    let output_path = req_string(params, "merge", "output_path")?;
+    let mut docs = Vec::new();
+    for p in &input_paths {
+        let path = PathBuf::from(p);
+        security::validate_input_path(&path)?;
+        docs.push(
+            std::fs::read_to_string(&path)
+                .map_err(|e| format!("cannot read {}: {e}", path.display()))?,
+        );
+    }
+    let merged = merge_documents(&docs, &separator);
+    let output = PathBuf::from(&output_path);
+    let first = PathBuf::from(&input_paths[0]);
+    security::validate_output_path(&first, &output)?;
+    for p in &input_paths[1..] {
+        if Path::new(p) == output.as_path() {
+            return Err("output path must not be the same file as an input".to_string());
+        }
+    }
+    let _hash = write_document(&output, &merged)?;
+    Ok(succeeded_with_output("merge", &output_path))
+}
+
+fn run_split_step(params: &serde_json::Value) -> Result<StepResult, String> {
+    let input_path = req_string(params, "split", "input_path")?;
+    let level = opt_u32(params, "level", 2);
+    let output_dir = req_string(params, "split", "output_dir")?;
+    let input = PathBuf::from(&input_path);
+    security::validate_input_path(&input)?;
+    let text = std::fs::read_to_string(&input)
+        .map_err(|e| format!("cannot read {}: {e}", input.display()))?;
+    let parts = split_by_heading(&text, level);
+    let dir = PathBuf::from(&output_dir);
+    std::fs::create_dir_all(&dir)
+        .map_err(|e| format!("cannot create output directory {}: {e}", dir.display()))?;
+    let mut used_names: Vec<String> = Vec::new();
+    for (i, (title, content)) in parts.iter().enumerate() {
+        let slug = slugify(title);
+        let base = if slug.is_empty() {
+            format!("part-{}", i + 1)
+        } else {
+            slug
+        };
+        let mut name = format!("{base}.md");
+        let mut n = 2;
+        while used_names.contains(&name) {
+            name = format!("{base}-{n}.md");
+            n += 1;
+        }
+        used_names.push(name.clone());
+        let out_path = dir.join(&name);
+        write_document(&out_path, content)?;
+    }
+    Ok(succeeded_with_output("split", &output_dir))
+}
+
+fn run_build_step(
+    engine: &Engine,
+    params: &serde_json::Value,
+    cancel: &AtomicBool,
+) -> Result<StepResult, String> {
+    let inputs = req_string_list(params, "build", "inputs")?;
+    let output_dir = req_string(params, "build", "output_dir")?;
+    let target = opt_string(params, "target");
+    for input in &inputs {
+        security::validate_input_path(Path::new(input))?;
+    }
+    let dir = PathBuf::from(&output_dir);
+    std::fs::create_dir_all(&dir)
+        .map_err(|e| format!("cannot create output directory {}: {e}", dir.display()))?;
+    let mut argv: Vec<String> = vec!["build".to_string()];
+    argv.extend(inputs.iter().cloned());
+    argv.push("--output-dir".to_string());
+    argv.push(output_dir.clone());
+    if let Some(target) = &target {
+        argv.push("-t".to_string());
+        argv.push(target.clone());
+    }
+    // NEVER --trust-config.
+    security::validate_argv(&argv)?;
+    let out = spawn_and_wait(engine, &argv, cancel)?;
+    if out.cancelled {
+        return Err("cancelled by user".to_string());
+    }
+    if !out.status.success() {
+        return Err(format!(
+            "engine exited with {}: {}",
+            out.status,
+            last_lines(&out.stderr, 5)
+        ));
+    }
+    Ok(succeeded_with_output("build", &output_dir))
+}
+
+/// Run the steps of `def` sequentially against the real engine.
+///
+/// Returns `(results, first_error)`: `first_error` is `Some` when a step
+/// failed (or the workflow was cancelled); steps after the failure are
+/// reported "skipped". The caller serializes `results` as the job's
+/// `result_json` (a JSON array).
+pub fn run_workflow_steps(
+    engine: &Engine,
+    db: &Database,
+    def: &WorkflowDef,
+    cancel: &AtomicBool,
+) -> (Vec<StepResult>, Option<String>) {
+    let mut results: Vec<StepResult> = Vec::new();
+    let mut first_error: Option<String> = None;
+    for (idx, step) in def.steps.iter().enumerate() {
+        if cancel.load(Ordering::Relaxed) {
+            first_error = Some("cancelled by user".to_string());
+            for step in &def.steps[idx..] {
+                results.push(StepResult::skipped(&step.kind));
+            }
+            break;
+        }
+        let params: serde_json::Value = match serde_json::from_str(&step.params_json) {
+            Ok(v) => v,
+            Err(e) => {
+                let err = format!("{} step has invalid params_json: {e}", step.kind);
+                results.push(StepResult::failed(&step.kind, err.clone()));
+                first_error = Some(err);
+                for step in &def.steps[idx + 1..] {
+                    results.push(StepResult::skipped(&step.kind));
+                }
+                break;
+            }
+        };
+        let outcome: Result<StepResult, String> = match step.kind.as_str() {
+            "convert" => run_convert_step(engine, db, &params, cancel),
+            "chunk" => run_chunk_step(engine, db, &params, cancel),
+            "merge" => run_merge_step(&params),
+            "split" => run_split_step(&params),
+            "build" => run_build_step(engine, &params, cancel),
+            other => Err(format!("unknown workflow step kind {other:?}")),
+        };
+        match outcome {
+            Ok(result) => results.push(result),
+            Err(e) => {
+                results.push(StepResult::failed(&step.kind, e.clone()));
+                first_error = Some(e);
+                for step in &def.steps[idx + 1..] {
+                    results.push(StepResult::skipped(&step.kind));
+                }
+                break;
+            }
+        }
+    }
+    (results, first_error)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn params(json: &str) -> serde_json::Value {
+        serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn missing_required_field_fails_with_clear_error() {
+        let p = params(r#"{"from_format":"markdown","to_format":"html"}"#);
+        let err = req_string(&p, "convert", "input_path").unwrap_err();
+        assert!(err.contains("input_path"));
+        assert!(err.contains("convert"));
+    }
+
+    #[test]
+    fn defaults_apply_for_optional_fields() {
+        let p = params(r#"{"input_path":"/tmp/x.md"}"#);
+        assert_eq!(
+            opt_string(&p, "from_format").unwrap_or_else(|| "markdown".to_string()),
+            "markdown"
+        );
+        assert_eq!(opt_u32(&p, "max_tokens", 512), 512);
+        assert_eq!(opt_u32(&p, "level", 2), 2);
+        assert!(opt_string(&p, "target").is_none());
+    }
+
+    #[test]
+    fn step_result_serializes_to_contract_shape() {
+        let results = vec![
+            StepResult::succeeded("convert", Some("/tmp/out.html".to_string())),
+            StepResult::failed("chunk", "boom".to_string()),
+            StepResult::skipped("merge"),
+        ];
+        let json = serde_json::to_string(&results).unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert!(parsed.is_array());
+        assert_eq!(parsed[0]["kind"], "convert");
+        assert_eq!(parsed[0]["status"], "succeeded");
+        assert_eq!(parsed[0]["output_path"], "/tmp/out.html");
+        assert!(parsed[0]["error"].is_null());
+        assert_eq!(parsed[1]["status"], "failed");
+        assert_eq!(parsed[1]["error"], "boom");
+        assert!(parsed[1]["output_path"].is_null());
+        assert_eq!(parsed[2]["status"], "skipped");
+    }
+
+    #[test]
+    fn unknown_step_kind_fails() {
+        let engine = Engine::from_path(PathBuf::from("weavon"));
+        let db = Database::open_in_memory().unwrap();
+        let def = WorkflowDef {
+            id: "wf-1".to_string(),
+            name: "bad".to_string(),
+            steps: vec![crate::models::WorkflowStep {
+                kind: "teleport".to_string(),
+                params_json: "{}".to_string(),
+            }],
+            created_at: crate::now_iso(),
+        };
+        let cancel = AtomicBool::new(false);
+        let (results, err) = run_workflow_steps(&engine, &db, &def, &cancel);
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].status, "failed");
+        assert!(err.unwrap().contains("teleport"));
+    }
+
+    #[test]
+    fn merge_and_split_steps_run_without_engine() {
+        let dir = std::env::temp_dir().join("weavon-gui-wf-test");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let a = dir.join("a.md");
+        let b = dir.join("b.md");
+        std::fs::write(&a, "# A\n\na\n").unwrap();
+        std::fs::write(&b, "# B\n\nb\n").unwrap();
+        let engine = Engine::from_path(PathBuf::from("weavon"));
+        let db = Database::open_in_memory().unwrap();
+        let def = WorkflowDef {
+            id: "wf-2".to_string(),
+            name: "merge-split".to_string(),
+            steps: vec![
+                crate::models::WorkflowStep {
+                    kind: "merge".to_string(),
+                    params_json: serde_json::json!({
+                        "input_paths": [a.display().to_string(), b.display().to_string()],
+                        "separator": "\n",
+                        "output_path": dir.join("merged.md").display().to_string(),
+                    })
+                    .to_string(),
+                },
+                crate::models::WorkflowStep {
+                    kind: "split".to_string(),
+                    params_json: serde_json::json!({
+                        "input_path": dir.join("merged.md").display().to_string(),
+                        "level": 1,
+                        "output_dir": dir.join("parts").display().to_string(),
+                    })
+                    .to_string(),
+                },
+            ],
+            created_at: crate::now_iso(),
+        };
+        let cancel = AtomicBool::new(false);
+        let (results, err) = run_workflow_steps(&engine, &db, &def, &cancel);
+        assert!(err.is_none(), "{results:?}");
+        assert_eq!(results.len(), 2);
+        assert!(results.iter().all(|r| r.status == "succeeded"));
+        assert!(dir.join("parts").join("a.md").is_file());
+        assert!(dir.join("parts").join("b.md").is_file());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

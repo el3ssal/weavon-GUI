@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# fetch-engine.sh — download the pinned Weavon engine binary for local dev.
+#
+# The engine binary is NOT committed to git (it is a 13.7 MB binary, and the
+# GitHub connector can only push text files). Run this once after cloning:
+#   ./scripts/fetch-engine.sh
+# It downloads the official release tarball, verifies its SHA-256 against the
+# pinned value, and extracts the binary to src-tauri/binaries/.
+# Windows CI does the equivalent download inside .github/workflows/windows.yml.
+set -euo pipefail
+
+VERSION="0.2.0"
+TRIPLE="x86_64-unknown-linux-gnu"
+TARBALL_SHA256="7d85443c36619bb7328804484096a510e4b1aa67053511a62127d46492289590"
+EXPECTED_BINARY_SHA256="291b14363358502e33f893b94fc53e083ef3f440703949670c0befba249f3b8f"
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+OUT_DIR="$REPO_ROOT/src-tauri/binaries"
+BIN_NAME="weavon-$TRIPLE"
+TARBALL="weavon-v$VERSION-$TRIPLE.tar.gz"
+URL="https://github.com/weavon/weavon/releases/download/v$VERSION/$TARBALL"
+
+mkdir -p "$OUT_DIR"
+TMP_DIR="$(mktemp -d)"
+trap 'rm -rf "$TMP_DIR"' EXIT
+
+echo "Downloading $URL ..."
+curl -fsSL -o "$TMP_DIR/$TARBALL" "$URL"
+
+echo "Verifying SHA-256 ..."
+if command -v sha256sum >/dev/null 2>&1; then
+  echo "$TARBALL_SHA256  $TMP_DIR/$TARBALL" | sha256sum -c -
+elif command -v shasum >/dev/null 2>&1; then
+  echo "$TARBALL_SHA256  $TMP_DIR/$TARBALL" | shasum -a 256 -c -
+else
+  echo "ERROR: neither sha256sum nor shasum is available." >&2
+  exit 1
+fi
+
+echo "Extracting ..."
+tar -xzf "$TMP_DIR/$TARBALL" -C "$TMP_DIR"
+# The tarball contains a top-level versioned folder (same layout as the
+# Windows zip): weavon-v$VERSION-$TRIPLE/weavon — NOT a bare binary at
+# the archive root (the old mv path was wrong and failed).
+BIN_IN_ARCHIVE="$TMP_DIR/weavon-v$VERSION-$TRIPLE/weavon"
+if [ ! -f "$BIN_IN_ARCHIVE" ]; then
+  echo "ERROR: binary not found at $BIN_IN_ARCHIVE after extraction." >&2
+  exit 1
+fi
+mv "$BIN_IN_ARCHIVE" "$OUT_DIR/$BIN_NAME"
+chmod +x "$OUT_DIR/$BIN_NAME"
+
+echo "Verifying extracted binary SHA-256 ..."
+if command -v sha256sum >/dev/null 2>&1; then
+  ACTUAL="$(sha256sum "$OUT_DIR/$BIN_NAME" | awk '{print $1}')"
+else
+  ACTUAL="$(shasum -a 256 "$OUT_DIR/$BIN_NAME" | awk '{print $1}')"
+fi
+if [ "$ACTUAL" != "$EXPECTED_BINARY_SHA256" ]; then
+  echo "ERROR: extracted binary SHA-256 mismatch (got $ACTUAL)." >&2
+  rm -f "$OUT_DIR/$BIN_NAME"
+  exit 1
+fi
+
+echo "OK: $OUT_DIR/$BIN_NAME"
+"$OUT_DIR/$BIN_NAME" --version

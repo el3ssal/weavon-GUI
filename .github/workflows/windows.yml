@@ -1,0 +1,131 @@
+# weavon-GUI — Windows build (CI only; no releases are published from here)
+#
+# What this does:
+#  - PR checks: frontend typecheck + build, Rust tests.
+#  - Downloads the PINNED Weavon v0.2.0 Windows binary and verifies its
+#    SHA-256 before bundling (build FAILS on mismatch).
+#  - Builds the Tauri app on windows-latest (MSVC + WebView2 preinstalled)
+#    producing .exe (NSIS) + .msi artifacts.
+#  - Uploads the bundles as workflow artifacts. NO automatic releases.
+#
+# WebView2 / installer notes:
+#  - windows-latest runners ship WebView2; the NSIS bundle uses the
+#    downloadBootstrapper install mode (see tauri.conf.json), so a fresh
+#    Windows machine downloads WebView2 at install time if missing.
+#  - No code signing is configured: unsigned installers show a Windows
+#    SmartScreen prompt. Signing requires the owner's certificate and is
+#    deliberately NOT faked here.
+#  - The Windows binary CANNOT be built on Linux (MSVC + WebView2 do not
+#    exist there); this workflow is the only Windows build path.
+name: Windows build
+
+# Least privilege: no write permission is granted anywhere in this workflow.
+# contents: read  -> actions/checkout needs to read the repo.
+# actions: read  -> setup-node's npm cache restore. Cache *save* needs
+#                  actions: write, which is deliberately NOT granted
+#                  (a failed save only warns; the build still runs).
+# Artifact upload uses the runner's short-lived runtime token, not the
+# GITHUB_TOKEN, so it works under these read-only permissions.
+permissions:
+  contents: read
+  actions: read
+
+# First Windows build succeeded 2026-12-06 (run #2, commit 0324376), so the
+# `push` trigger is restored: every push to main runs the full Windows
+# build. No releases are published from here.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  WEAVON_VERSION: "0.2.0"
+  # Pinned SHA-256 of weavon-v0.2.0-x86_64-pc-windows-msvc.zip
+  # (official release SHA256SUMS.txt; also docs/ENGINE_PIN.md)
+  WEAVON_WINDOWS_SHA256: "8c90513a7afa66f3ac919afbbcf997f1da1b83e3e981dfba6e7bdf9eb86fa1ea"
+  CARGO_BUILD_JOBS: "2"
+
+jobs:
+  windows:
+    name: Build Windows (.exe + .msi)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      # Actions are pinned to commit SHAs (the tag each SHA corresponds to
+      # is shown in the trailing comment). Update the SHA and the comment
+      # together when bumping an action.
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+          cache: npm
+
+      # Rust toolchain pinned to 1.100.1 (the stable release verified on the
+      # dev VM on 2026-12-06). Bump deliberately, never to floating "stable".
+      - name: Setup Rust (1.100.1)
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: "1.100.1"
+
+      # NOTE: `npm ci` requires package-lock.json in the repo (committed
+      # since a31f800). Do NOT silently switch to `npm install` here: that
+      # would drop reproducible dependency versions.
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Frontend typecheck + build
+        run: npm run build
+
+      # The engine binary MUST be downloaded BEFORE cargo test: Tauri's
+      # build script (tauri_build) validates that the declared sidecar
+      # resource binaries/weavon-<target-triple>.exe exists at compile time.
+      # Run #1 (2026-12-06) failed here because the download ran after the
+      # tests. The binary is also used by the engine-dependent tests.
+      - name: Download pinned Weavon engine (Windows)
+        run: |
+          $zip = "weavon-v0.2.0-x86_64-pc-windows-msvc.zip"
+          $url = "https://github.com/weavon/weavon/releases/download/v$env:WEAVON_VERSION/$zip"
+          Invoke-WebRequest -Uri $url -OutFile $zip
+          $hash = (Get-FileHash -Path $zip -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne $env:WEAVON_WINDOWS_SHA256) {
+            throw "Weavon SHA-256 mismatch: got $hash, expected $env:WEAVON_WINDOWS_SHA256"
+          }
+          Expand-Archive -Path $zip -DestinationPath weavon-engine
+          # The zip contains a top-level folder named after the release asset;
+          # weavon.exe lives inside it, NOT at weavon-engine/weavon.exe
+          # (that wrong path was in the first version of this workflow and
+          # would have failed the build — fixed 2026-12-06).
+          $exe = "weavon-engine/weavon-v$env:WEAVON_VERSION-x86_64-pc-windows-msvc/weavon.exe"
+          if (-not (Test-Path $exe)) {
+            throw "Weavon exe not found at $exe after extraction"
+          }
+          New-Item -ItemType Directory -Force -Path src-tauri/binaries | Out-Null
+          # Tauri sidecar name for the Windows target triple. It must match
+          # externalBin "binaries/weavon" in src-tauri/tauri.conf.json, which
+          # resolves to binaries/weavon-<target-triple>.exe on Windows.
+          Copy-Item $exe src-tauri/binaries/weavon-x86_64-pc-windows-msvc.exe
+          src-tauri/binaries/weavon-x86_64-pc-windows-msvc.exe --version
+
+      # --locked: fail if Cargo.lock is out of date with Cargo.toml, so CI
+      # uses exactly the pinned versions (the lockfile is committed).
+      - name: Rust tests
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+
+      - name: Build Tauri app (NSIS + MSI)
+        run: npm run tauri build
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: weavon-GUI-windows
+          path: |
+            src-tauri/target/release/bundle/nsis/*.exe
+            src-tauri/target/release/bundle/msi/*.msi
+          if-no-files-found: error

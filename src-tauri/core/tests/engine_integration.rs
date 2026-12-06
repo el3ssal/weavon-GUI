@@ -1,0 +1,463 @@
+//! Integration tests against the REAL Weavon binary (v0.2.0).
+//!
+//! The binary is resolved via `WEAVON_GUI_ENGINE_PATH` or the dev path
+//! `src-tauri/binaries/weavon-<triple>`. If it is absent, every test SKIPS
+//! gracefully (prints a reason, does not fail) — the unit tests in
+//! `src/` still run. Outputs go to a temp dir, never into the repo.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use weavon_gui_core::capabilities::discover;
+use weavon_gui_core::db::Database;
+use weavon_gui_core::engine::Engine;
+use weavon_gui_core::jobs::JobManager;
+use weavon_gui_core::jobs::ops;
+use weavon_gui_core::models::{ChunkRequest, ConvertRequest, Job};
+
+const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures");
+
+fn engine_or_skip() -> Option<Engine> {
+    if let Ok(p) = std::env::var("WEAVON_GUI_ENGINE_PATH") {
+        let path = PathBuf::from(&p);
+        if path.is_file() {
+            return Some(Engine::from_path(path));
+        }
+        println!("SKIP: WEAVON_GUI_ENGINE_PATH points at a missing file: {p}");
+        return None;
+    }
+    let dev = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../binaries/weavon-x86_64-unknown-linux-gnu");
+    if dev.is_file() {
+        return Some(Engine::from_path(dev));
+    }
+    println!(
+        "SKIP: no engine binary found (set WEAVON_GUI_ENGINE_PATH or run \
+         scripts/fetch-engine.sh); dev path checked: {}",
+        dev.display()
+    );
+    None
+}
+
+fn wait_for_terminal(db: &Database, id: &str, secs: u64) -> Job {
+    let deadline = Instant::now() + Duration::from_secs(secs);
+    loop {
+        let job = db.get_job(id).expect("db read").expect("job exists");
+        match job.status.as_str() {
+            "succeeded" | "failed" | "cancelled" => return job,
+            _ => {
+                if Instant::now() > deadline {
+                    panic!(
+                        "job {id} did not finish within {secs}s (status {})",
+                        job.status
+                    );
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        }
+    }
+}
+
+fn sample_md(dir: &Path) -> PathBuf {
+    let src = Path::new(FIXTURES).join("sample.md");
+    let dst = dir.join("sample.md");
+    std::fs::copy(src, &dst).unwrap();
+    dst
+}
+
+#[test]
+fn engine_status_and_capabilities() {
+    let Some(engine) = engine_or_skip() else {
+        return;
+    };
+    let status = engine.status();
+    assert!(
+        status.available,
+        "engine should be available: {:?}",
+        status.error
+    );
+    assert_eq!(status.version.as_deref(), Some("0.2.0"));
+    assert!(status.features.contains(&"server".to_string()));
+    assert!(status.features.contains(&"lua".to_string()));
+
+    let caps = discover(&engine).expect("capability discovery");
+    assert_eq!(caps.version, "0.2.0");
+    // Pinned v0.2.0 counts, measured from the real binary.
+    assert_eq!(
+        caps.input_formats.len(),
+        54,
+        "input formats: {:?}",
+        caps.input_formats
+    );
+    assert_eq!(
+        caps.output_formats.len(),
+        83,
+        "output formats: {:?}",
+        caps.output_formats
+    );
+    assert!(caps.input_formats.contains(&"markdown".to_string()));
+    assert!(caps.input_formats.contains(&"pdf".to_string()));
+    assert!(caps.output_formats.contains(&"html".to_string()));
+    assert!(caps.output_formats.contains(&"docx".to_string()));
+    assert!(caps.output_formats.contains(&"pdf".to_string()));
+    for sub in ["chunk", "diff", "lint", "fmt", "inspect", "doctor"] {
+        assert!(
+            caps.subcommands.contains(&sub.to_string()),
+            "missing subcommand {sub}"
+        );
+    }
+    assert!(caps.pdf_engines.contains(&"embedded".to_string()));
+}
+
+#[test]
+fn convert_markdown_to_html() {
+    let Some(engine) = engine_or_skip() else {
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let input = sample_md(tmp.path());
+    let db = Arc::new(Database::open_in_memory().unwrap());
+    let manager = JobManager::new(engine, Arc::clone(&db));
+
+    let out = tmp.path().join("out.html");
+    let job = manager
+        .submit_convert(ConvertRequest {
+            input_path: input.display().to_string(),
+            from_format: "markdown".to_string(),
+            to_format: "html".to_string(),
+            output_path: Some(out.display().to_string()),
+            output_dir: None,
+            overwrite: false,
+            pdf_engine: None,
+            standalone: false,
+            toc: false,
+        })
+        .unwrap();
+    assert_eq!(job.status, "queued");
+    let done = wait_for_terminal(&db, &job.id, 60);
+    assert_eq!(
+        done.status, "succeeded",
+        "log: {}\nerror: {:?}",
+        done.log, done.error
+    );
+    let html = std::fs::read_to_string(&out).unwrap();
+    assert!(html.contains("Weavon Test"), "html missing heading: {html}");
+    assert!(html.contains("اختبار عربي"), "html missing Arabic text");
+    let result: serde_json::Value =
+        serde_json::from_str(done.result_json.as_deref().unwrap()).unwrap();
+    assert_eq!(result["output_path"].as_str(), Some(out.to_str().unwrap()));
+    assert!(result["output_bytes"].as_u64().unwrap() > 0);
+    // Conversion is recorded in recent_files.
+    assert_eq!(db.list_recent(10).unwrap().len(), 1);
+}
+
+#[test]
+fn convert_markdown_to_pdf_embedded() {
+    let Some(engine) = engine_or_skip() else {
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let input = sample_md(tmp.path());
+    let db = Arc::new(Database::open_in_memory().unwrap());
+    let manager = JobManager::new(engine, Arc::clone(&db));
+
+    let out = tmp.path().join("out.pdf");
+    let job = manager
+        .submit_convert(ConvertRequest {
+            input_path: input.display().to_string(),
+            from_format: "markdown".to_string(),
+            to_format: "pdf".to_string(),
+            output_path: Some(out.display().to_string()),
+            output_dir: None,
+            overwrite: false,
+            pdf_engine: Some("embedded".to_string()),
+            standalone: false,
+            toc: false,
+        })
+        .unwrap();
+    let done = wait_for_terminal(&db, &job.id, 120);
+    assert_eq!(
+        done.status, "succeeded",
+        "log: {}\nerror: {:?}",
+        done.log, done.error
+    );
+    let bytes = std::fs::read(&out).unwrap();
+    assert!(bytes.starts_with(b"%PDF-"), "output is not a PDF");
+    assert!(
+        bytes.len() > 1000,
+        "PDF suspiciously small: {}",
+        bytes.len()
+    );
+}
+
+#[test]
+fn convert_arabic_filename_with_spaces() {
+    let Some(engine) = engine_or_skip() else {
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let src = Path::new(FIXTURES).join("تقرير اختبار Weavon.md");
+    let input = tmp.path().join("تقرير اختبار Weavon.md");
+    std::fs::copy(src, &input).unwrap();
+    let db = Arc::new(Database::open_in_memory().unwrap());
+    let manager = JobManager::new(engine, Arc::clone(&db));
+
+    let job = manager
+        .submit_convert(ConvertRequest {
+            input_path: input.display().to_string(),
+            from_format: "markdown".to_string(),
+            to_format: "html".to_string(),
+            output_path: None,
+            output_dir: None,
+            overwrite: false,
+            pdf_engine: None,
+            standalone: true,
+            toc: false,
+        })
+        .unwrap();
+    let done = wait_for_terminal(&db, &job.id, 60);
+    assert_eq!(
+        done.status, "succeeded",
+        "log: {}\nerror: {:?}",
+        done.log, done.error
+    );
+    // Default output: alongside the input, same stem, .html extension.
+    let expected = tmp.path().join("تقرير اختبار Weavon.html");
+    assert!(
+        expected.is_file(),
+        "expected output missing: {}",
+        expected.display()
+    );
+}
+
+#[test]
+fn convert_overwrite_refused_without_flag() {
+    let Some(engine) = engine_or_skip() else {
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let input = sample_md(tmp.path());
+    let out = tmp.path().join("out.html");
+    std::fs::write(&out, "existing").unwrap();
+    let db = Arc::new(Database::open_in_memory().unwrap());
+    let manager = JobManager::new(engine, Arc::clone(&db));
+
+    let job = manager
+        .submit_convert(ConvertRequest {
+            input_path: input.display().to_string(),
+            from_format: "markdown".to_string(),
+            to_format: "html".to_string(),
+            output_path: Some(out.display().to_string()),
+            output_dir: None,
+            overwrite: false,
+            pdf_engine: None,
+            standalone: false,
+            toc: false,
+        })
+        .unwrap();
+    assert_eq!(job.status, "failed");
+    assert!(job.error.as_deref().unwrap().contains("already exists"));
+    assert_eq!(std::fs::read_to_string(&out).unwrap(), "existing");
+}
+
+#[test]
+fn chunk_jsonl_parse() {
+    let Some(engine) = engine_or_skip() else {
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let input = sample_md(tmp.path());
+    let db = Arc::new(Database::open_in_memory().unwrap());
+    let manager = JobManager::new(engine, Arc::clone(&db));
+
+    let out = tmp.path().join("chunks.jsonl");
+    let job = manager
+        .submit_chunk(ChunkRequest {
+            input_path: input.display().to_string(),
+            max_tokens: 512,
+            overlap: 64,
+            output_path: Some(out.display().to_string()),
+        })
+        .unwrap();
+    let done = wait_for_terminal(&db, &job.id, 60);
+    assert_eq!(
+        done.status, "succeeded",
+        "log: {}\nerror: {:?}",
+        done.log, done.error
+    );
+    let result: serde_json::Value =
+        serde_json::from_str(done.result_json.as_deref().unwrap()).unwrap();
+    let chunk_count = result["chunk_count"].as_u64().unwrap();
+    let total_tokens = result["total_tokens"].as_u64().unwrap();
+    assert!(chunk_count >= 1, "expected at least one chunk");
+    assert!(total_tokens > 0);
+    // Cross-check against the file itself: one JSON object per line.
+    let text = std::fs::read_to_string(&out).unwrap();
+    let lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
+    assert_eq!(lines.len() as u64, chunk_count);
+    let first: serde_json::Value = serde_json::from_str(lines[0]).unwrap();
+    assert!(first.get("heading_path").is_some());
+    assert!(first.get("token_estimate").is_some());
+    assert!(first.get("char_count").is_some());
+}
+
+#[test]
+fn lint_clean_file_has_no_diagnostics() {
+    let Some(engine) = engine_or_skip() else {
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let input = sample_md(tmp.path());
+    let result = ops::lint_document(&engine, &input).unwrap();
+    assert!(result.diagnostics.is_empty(), "raw: {}", result.raw);
+}
+
+#[test]
+fn lint_dirty_file_reports_diagnostics() {
+    let Some(engine) = engine_or_skip() else {
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let dirty = tmp.path().join("dirty.md");
+    std::fs::write(
+        &dirty,
+        "# Bad\n\n### Skipped heading\n\n[click here](https://example.com)\n",
+    )
+    .unwrap();
+    let result = ops::lint_document(&engine, &dirty).unwrap();
+    assert!(!result.diagnostics.is_empty());
+    assert!(result.diagnostics.iter().any(|d| d.rule == "W001"));
+    assert!(result.diagnostics.iter().all(|d| d.line.is_some()));
+}
+
+#[test]
+fn inspect_reports_format_and_headings() {
+    let Some(engine) = engine_or_skip() else {
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let input = sample_md(tmp.path());
+    let result = ops::inspect_document(&engine, &input).unwrap();
+    assert_eq!(result.format.as_deref(), Some("markdown"));
+    assert!(result.headings.iter().any(|h| h.contains("Weavon Test")));
+    assert!(result.headings.iter().any(|h| h.contains("Section Two")));
+    assert!(result.raw.contains("\"format\""));
+}
+
+#[test]
+fn diff_counts_one_added_line() {
+    let Some(engine) = engine_or_skip() else {
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let a = tmp.path().join("a.md");
+    let b = tmp.path().join("b.md");
+    std::fs::write(&a, "# Title\n\nFirst paragraph.\n").unwrap();
+    std::fs::write(&b, "# Title\n\nFirst paragraph.\n\nExtra line added.\n").unwrap();
+    let result = ops::run_diff(&engine, &a, &b, "criticmarkup").unwrap();
+    assert_eq!(result.format, "criticmarkup");
+    assert_eq!(result.added, 1, "output: {}", result.output);
+    assert_eq!(result.removed, 0);
+    assert!(result.output.contains("{++Extra line added.++}"));
+}
+
+#[test]
+fn format_preview_detects_change() {
+    let Some(engine) = engine_or_skip() else {
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let messy = tmp.path().join("messy.md");
+    std::fs::write(&messy, "#  Title\n\n\ntext\n").unwrap();
+    let (formatted, changed) = ops::format_preview(&engine, &messy).unwrap();
+    assert!(changed);
+    assert!(formatted.starts_with("# Title\n"));
+    // The formatted output is canonical: formatting it again changes nothing.
+    let formatted_path = tmp.path().join("formatted.md");
+    std::fs::write(&formatted_path, &formatted).unwrap();
+    let (_, changed_again) = ops::format_preview(&engine, &formatted_path).unwrap();
+    assert!(!changed_again, "fmt output should be idempotent");
+}
+
+#[test]
+fn render_preview_html_round_trip() {
+    let Some(engine) = engine_or_skip() else {
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let input = sample_md(tmp.path());
+    let html = ops::render_preview_html(&engine, &input, "markdown").unwrap();
+    assert!(html.contains("Weavon Test"));
+    assert!(html.contains("اختبار عربي"));
+}
+
+#[test]
+fn cancel_unknown_and_finished_jobs() {
+    let Some(engine) = engine_or_skip() else {
+        return;
+    };
+    let db = Arc::new(Database::open_in_memory().unwrap());
+    let manager = JobManager::new(engine, Arc::clone(&db));
+    assert!(!manager.cancel_job("no-such-job").unwrap());
+
+    let tmp = tempfile::tempdir().unwrap();
+    let input = sample_md(tmp.path());
+    let job = manager
+        .submit_convert(ConvertRequest {
+            input_path: input.display().to_string(),
+            from_format: "markdown".to_string(),
+            to_format: "html".to_string(),
+            output_path: None,
+            output_dir: None,
+            overwrite: false,
+            pdf_engine: None,
+            standalone: false,
+            toc: false,
+        })
+        .unwrap();
+    let done = wait_for_terminal(&db, &job.id, 60);
+    assert_eq!(done.status, "succeeded");
+    assert!(!manager.cancel_job(&job.id).unwrap());
+}
+
+#[test]
+fn retry_job_resubmits() {
+    let Some(engine) = engine_or_skip() else {
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let input = sample_md(tmp.path());
+    let db = Arc::new(Database::open_in_memory().unwrap());
+    let manager = JobManager::new(engine, Arc::clone(&db));
+
+    let job = manager
+        .submit_convert(ConvertRequest {
+            input_path: input.display().to_string(),
+            from_format: "markdown".to_string(),
+            to_format: "html".to_string(),
+            output_path: None,
+            output_dir: None,
+            overwrite: true,
+            pdf_engine: None,
+            standalone: false,
+            toc: false,
+        })
+        .unwrap();
+    let done = wait_for_terminal(&db, &job.id, 60);
+    assert_eq!(done.status, "succeeded");
+    let retried = manager.retry_job(&job.id).unwrap();
+    assert_ne!(retried.id, job.id);
+    let done2 = wait_for_terminal(&db, &retried.id, 60);
+    assert_eq!(done2.status, "succeeded");
+}
+
+#[test]
+fn doctor_raw_output() {
+    let Some(engine) = engine_or_skip() else {
+        return;
+    };
+    let raw = engine.doctor().unwrap();
+    assert!(raw.contains("weavon 0.2.0"));
+    assert!(raw.contains("pdf engines:"));
+    assert!(raw.contains("embedded: built-in"));
+}

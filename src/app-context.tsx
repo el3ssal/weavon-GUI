@@ -1,0 +1,263 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import {
+  api,
+  errMessage,
+  type Capabilities,
+  type EngineStatus,
+  type Language,
+  type Settings,
+} from "./api";
+import { useI18n } from "./i18n";
+
+export type PageId =
+  | "home"
+  | "convert"
+  | "reader"
+  | "compare"
+  | "chunk"
+  | "inspect"
+  | "history"
+  | "editor"
+  | "library"
+  | "templates"
+  | "workflows"
+  | "ocr"
+  | "search"
+  | "ai"
+  | "publish"
+  | "settings";
+
+export interface Toast {
+  id: number;
+  message: string;
+  kind: "info" | "success" | "error";
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  theme: "system",
+  language: "en",
+  accent: "#5B4BE0",
+  density: "comfortable",
+  default_output_dir: null,
+  confirm_overwrite: true,
+};
+
+/**
+ * The Rust default accent is the name "indigo"; the UI stores hex colours.
+ * Map the stored name to its hex so the CSS variable and swatch selection
+ * stay consistent.
+ */
+export function resolveAccent(accent: string): string {
+  return accent === "indigo" ? "#5B4BE0" : accent;
+}
+
+function resolveTheme(theme: Settings["theme"]): "dark" | "light" {
+  if (theme === "dark") return "dark";
+  if (theme === "light") return "light";
+  return window.matchMedia("(prefers-color-scheme: dark)").matches
+    ? "dark"
+    : "light";
+}
+
+interface AppValue {
+  page: PageId;
+  navigate: (page: PageId) => void;
+  settings: Settings;
+  updateSettings: (patch: Partial<Settings>) => Promise<void>;
+  capabilities: Capabilities | null;
+  capabilitiesError: string | null;
+  reloadCapabilities: () => Promise<void>;
+  engine: EngineStatus | null;
+  engineError: string | null;
+  reloadEngine: () => Promise<void>;
+  toasts: Toast[];
+  pushToast: (message: string, kind?: Toast["kind"]) => void;
+  dismissToast: (id: number) => void;
+  /** Current running-job count (updated by pages that poll jobs). */
+  activeJobs: number;
+  setActiveJobs: (n: number) => void;
+  /** File a page asked the Reader to open (consumed once by Reader). */
+  pendingReaderPath: string | null;
+  openInReader: (path: string) => void;
+  consumeReaderPath: () => string | null;
+  /** Info the current page reports to the status bar. */
+  statusInfo: { format?: string | null; wordCount?: number | null };
+  setStatusInfo: (info: { format?: string | null; wordCount?: number | null }) => void;
+}
+
+const AppContext = createContext<AppValue | null>(null);
+
+export function AppProvider({ children }: { children: ReactNode }) {
+  const { setLanguage } = useI18n();
+  const [page, setPage] = useState<PageId>("home");
+  const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
+  const [capabilities, setCapabilities] = useState<Capabilities | null>(null);
+  const [capabilitiesError, setCapabilitiesError] = useState<string | null>(null);
+  const [engine, setEngine] = useState<EngineStatus | null>(null);
+  const [engineError, setEngineError] = useState<string | null>(null);
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const [activeJobs, setActiveJobs] = useState(0);
+  const [pendingReaderPath, setPendingReaderPath] = useState<string | null>(null);
+  const [statusInfo, setStatusInfo] = useState<{ format?: string | null; wordCount?: number | null }>({});
+  const toastId = useRef(0);
+
+  const pushToast = useCallback((message: string, kind: Toast["kind"] = "info") => {
+    const id = ++toastId.current;
+    setToasts((prev) => [...prev, { id, message, kind }]);
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 5000);
+  }, []);
+
+  const dismissToast = useCallback((id: number) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const reloadCapabilities = useCallback(async () => {
+    try {
+      const caps = await api.engineCapabilities();
+      setCapabilities(caps);
+      setCapabilitiesError(null);
+    } catch (err) {
+      setCapabilities(null);
+      setCapabilitiesError(errMessage(err));
+    }
+  }, []);
+
+  const reloadEngine = useCallback(async () => {
+    try {
+      const status = await api.engineStatus();
+      setEngine(status);
+      setEngineError(null);
+    } catch (err) {
+      setEngine(null);
+      setEngineError(errMessage(err));
+    }
+  }, []);
+
+  // Load settings + engine state on start.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const s = await api.getSettings();
+        if (!cancelled) {
+          setSettings(s);
+          setLanguage(s.language);
+        }
+      } catch {
+        // Keep defaults; pages surface errors where it matters.
+      }
+      await Promise.all([reloadCapabilities(), reloadEngine()]);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [reloadCapabilities, reloadEngine, setLanguage]);
+
+  // Apply theme / density / accent to <html>.
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.theme = resolveTheme(settings.theme);
+    root.dataset.density = settings.density;
+    root.style.setProperty("--accent", resolveAccent(settings.accent));
+  }, [settings.theme, settings.density, settings.accent]);
+
+  // Follow OS theme changes while theme == system.
+  useEffect(() => {
+    if (settings.theme !== "system") return;
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = () => {
+      document.documentElement.dataset.theme = mq.matches ? "dark" : "light";
+    };
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, [settings.theme]);
+
+  const updateSettings = useCallback(
+    async (patch: Partial<Settings>) => {
+      const next = { ...settings, ...patch };
+      setSettings(next);
+      if (patch.language) setLanguage(patch.language as Language);
+      await api.saveSettings(next);
+    },
+    [settings, setLanguage],
+  );
+
+  const navigate = useCallback((next: PageId) => {
+    setPage(next);
+  }, []);
+
+  const openInReader = useCallback((path: string) => {
+    setPendingReaderPath(path);
+    setPage("reader");
+  }, []);
+
+  const consumeReaderPath = useCallback(() => {
+    const path = pendingReaderPath;
+    if (path) setPendingReaderPath(null);
+    return path;
+  }, [pendingReaderPath]);
+
+  const value = useMemo<AppValue>(
+    () => ({
+      page,
+      navigate,
+      settings,
+      updateSettings,
+      capabilities,
+      capabilitiesError,
+      reloadCapabilities,
+      engine,
+      engineError,
+      reloadEngine,
+      toasts,
+      pushToast,
+      dismissToast,
+      activeJobs,
+      setActiveJobs,
+      pendingReaderPath,
+      openInReader,
+      consumeReaderPath,
+      statusInfo,
+      setStatusInfo,
+    }),
+    [
+      page,
+      navigate,
+      settings,
+      updateSettings,
+      capabilities,
+      capabilitiesError,
+      reloadCapabilities,
+      engine,
+      engineError,
+      reloadEngine,
+      toasts,
+      pushToast,
+      dismissToast,
+      activeJobs,
+      pendingReaderPath,
+      openInReader,
+      consumeReaderPath,
+      statusInfo,
+    ],
+  );
+
+  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+}
+
+export function useApp(): AppValue {
+  const ctx = useContext(AppContext);
+  if (!ctx) throw new Error("useApp must be used inside <AppProvider>");
+  return ctx;
+}

@@ -1,0 +1,682 @@
+import { invoke } from "@tauri-apps/api/core";
+
+/* ------------------------------------------------------------------ */
+/* Types — field names are snake_case exactly as the Tauri contract.   */
+/* ------------------------------------------------------------------ */
+
+export type JobStatus =
+  | "queued"
+  | "running"
+  | "succeeded"
+  | "failed"
+  | "cancelled";
+
+export interface Job {
+  id: string;
+  kind: string;
+  status: JobStatus;
+  input_path: string;
+  output_path: string | null;
+  from_format: string;
+  to_format: string | null;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  exit_code: number | null;
+  log: string;
+  error: string | null;
+  result_json: string | null;
+}
+
+export interface EngineStatus {
+  available: boolean;
+  version: string | null;
+  path: string | null;
+  features: string[];
+  error: string | null;
+}
+
+export interface Capabilities {
+  version: string;
+  input_formats: string[];
+  output_formats: string[];
+  subcommands: string[];
+  pdf_engines: string[];
+}
+
+export interface DoctorResult {
+  raw: string;
+}
+
+export interface DiffResult {
+  output: string;
+  added: number;
+  removed: number;
+  format: string;
+}
+
+export interface LintDiagnostic {
+  rule: string;
+  message: string;
+  line: number | null;
+  severity: string;
+}
+
+export interface LintResult {
+  diagnostics: LintDiagnostic[];
+  raw: string;
+}
+
+export interface InspectResult {
+  raw: string;
+  format: string | null;
+  headings: string[];
+}
+
+export interface FormatPreviewResult {
+  formatted: string;
+  changed: boolean;
+}
+
+export type Theme = "system" | "dark" | "light";
+export type Language = "en" | "ar";
+export type Density = "comfortable" | "compact";
+
+export interface Settings {
+  theme: Theme;
+  language: Language;
+  accent: string;
+  density: Density;
+  default_output_dir: string | null;
+  confirm_overwrite: boolean;
+}
+
+export interface Preset {
+  id: string;
+  name: string;
+  from_format: string;
+  to_format: string;
+  options_json: string;
+}
+
+export interface RecentFile {
+  path: string;
+  last_opened: string;
+  from_format: string | null;
+}
+
+export interface LibraryItem {
+  id: string;
+  path: string;
+  added_at: string;
+  collection_id: string | null;
+  favorite: boolean;
+  tags: string[];
+}
+
+/* Phase 2 types — snake_case exactly as the Tauri contract. */
+
+export interface Heading {
+  level: number;
+  title: string;
+  line: number;
+}
+
+export interface FrontmatterField {
+  key: string;
+  value: string;
+}
+
+export interface Frontmatter {
+  fields: FrontmatterField[];
+  raw: string;
+}
+
+export interface Collection {
+  id: string;
+  name: string;
+  created_at: string;
+}
+
+export interface EngineTemplate {
+  name: string;
+  description: string;
+}
+
+export interface UserTemplate {
+  id: string;
+  name: string;
+  content: string;
+  created_at: string;
+}
+
+export interface WorkflowStep {
+  kind: string;
+  params_json: string;
+}
+
+export interface WorkflowDef {
+  id: string;
+  name: string;
+  steps: WorkflowStep[];
+  created_at: string;
+}
+
+export interface WatchFolder {
+  id: string;
+  path: string;
+  added_at: string;
+  last_scan_at: string | null;
+}
+
+export interface WatchEvent {
+  kind: string;
+  path: string;
+}
+
+export interface SnapshotInfo {
+  id: string;
+  path: string;
+  hash: string;
+  created_at: string;
+}
+
+export interface DocumentContent {
+  content: string;
+  hash: string;
+  truncated: boolean;
+}
+
+export interface MergeRequest {
+  input_paths: string[];
+  output_path: string;
+  separator: string;
+}
+
+export interface SplitRequest {
+  input_path: string;
+  level: number;
+  output_dir: string;
+}
+
+export interface BuildRequest {
+  inputs: string[];
+  output_dir: string;
+  target: string | null;
+}
+
+export interface BackupSummary {
+  path: string;
+  presets: number;
+  library_items: number;
+  templates: number;
+  workflows: number;
+  watch_folders: number;
+  recent: number;
+}
+
+export interface ScaffoldResult {
+  dir: string;
+  files: string[];
+}
+
+export interface TextFile {
+  content: string;
+  truncated: boolean;
+}
+
+export interface RenderPreviewResult {
+  html: string;
+}
+
+/* Phase 3 types — snake_case exactly as the Tauri contract. */
+
+export interface OcrDiagnostics {
+  available: boolean;
+  engine: string | null;
+  version: string | null;
+  languages: string[];
+  reason: string;
+  pdftotext_available: boolean;
+}
+
+export interface OcrRequest {
+  image_path: string;
+  language: string;
+}
+
+export interface OcrJobResult {
+  text: string;
+  chars: number;
+  truncated: boolean;
+}
+
+export interface CitationKey {
+  key: string;
+  entry_type: string;
+  title: string | null;
+}
+
+export interface CitationInsertResult {
+  content: string;
+  inserted: boolean;
+}
+
+export interface RenderCitationsResult {
+  output_path: string;
+  supported_by_engine: boolean;
+  engine_note: string;
+}
+
+export interface RegexMatch {
+  line: number;
+  column: number;
+  matched: string;
+  line_text: string;
+}
+
+export interface RegexPreviewResult {
+  matches: RegexMatch[];
+  preview: string;
+  replacement_count: number;
+}
+
+export interface RegexApplyResult {
+  replacements: number;
+  output_path: string;
+}
+
+export interface MetadataItem {
+  kind: string;
+  key: string;
+  value: string;
+}
+
+export interface MetadataPreview {
+  items: MetadataItem[];
+  redact_report: string;
+  would_remove_frontmatter: boolean;
+}
+
+export interface MetadataStripResult {
+  removed: string[];
+  output_path: string;
+}
+
+export interface SanitizeResult {
+  sanitized: string;
+  removed: string[];
+  changed: boolean;
+}
+
+export interface PackageRepoRequest {
+  dir_path: string;
+  output_path: string;
+  max_file_bytes: number | null;
+}
+
+export interface PackageRepoJobResult {
+  output_path: string;
+  files: string[];
+  skipped: string[];
+}
+
+export interface SearchResult {
+  item_id: string;
+  path: string;
+  snippet: string;
+  rank: number;
+}
+
+export interface SearchIndexStats {
+  fts_available: boolean;
+  indexed_items: number;
+  fallback_like: boolean;
+}
+
+export interface AiProvider {
+  id: string;
+  provider: string;
+  model: string;
+  endpoint: string | null;
+  enabled: boolean;
+}
+
+export interface AiKeyStatus {
+  provider_id: string;
+  has_key: boolean;
+  backend: string;
+}
+
+export interface AiDiagnostics {
+  keyring_available: boolean;
+  backend: string;
+  reason: string;
+  providers: AiProvider[];
+}
+
+export interface AiEditPreview {
+  edit_id: string;
+  diff: string;
+  proposed_text: string;
+}
+
+export interface AiEditDecision {
+  accepted: boolean;
+  output_path: string | null;
+}
+
+export interface TtsDiagnostics {
+  available: boolean;
+  engines: string[];
+  reason: string;
+  translation_available: boolean;
+  translation_note: string;
+}
+
+export interface PublishTarget {
+  id: string;
+  label: string;
+  format: string;
+  engine_supported: boolean;
+}
+
+export interface PublishExportRequest {
+  input_path: string;
+  from_format: string;
+  target_id: string;
+  output_path: string | null;
+}
+
+export interface PrintPreview {
+  html: string;
+  source_path: string;
+}
+
+export interface PdfDiagnostics {
+  compress_available: boolean;
+  encrypt_available: boolean;
+  engine_pdf: boolean;
+  tools: string[];
+  reason: string;
+}
+
+export interface LlmsTxtResult {
+  output_path: string;
+  entries: number;
+}
+
+/** One installed plugin with its requested permissions and grants. */
+export interface PluginInfo {
+  id: string;
+  name: string;
+  version: string;
+  permissions: string[];
+  /** Permissions explicitly granted in the policy (default is deny). */
+  granted: string[];
+  entry_point: string;
+}
+
+export interface ConvertRequest {
+  input_path: string;
+  from_format: string;
+  to_format: string;
+  output_path: string | null;
+  output_dir: string | null;
+  overwrite: boolean;
+  pdf_engine: string | null;
+  standalone: boolean;
+  toc: boolean;
+}
+
+export interface ChunkRequest {
+  input_path: string;
+  max_tokens: number;
+  overlap: number;
+  output_path: string | null;
+}
+
+export interface DiffRequest {
+  a_path: string;
+  b_path: string;
+  format: string;
+}
+
+/* ------------------------------------------------------------------ */
+/* Invoke wrappers                                                     */
+/* ------------------------------------------------------------------ */
+
+export const api = {
+  engineStatus: () => invoke<EngineStatus>("engine_status"),
+  engineCapabilities: () => invoke<Capabilities>("engine_capabilities"),
+  engineDoctor: () => invoke<DoctorResult>("engine_doctor"),
+
+  submitConvert: (req: ConvertRequest) => invoke<Job>("submit_convert", { req }),
+  submitChunk: (req: ChunkRequest) => invoke<Job>("submit_chunk", { req }),
+  runDiff: (req: DiffRequest) => invoke<DiffResult>("run_diff", { req }),
+  lintDocument: (path: string) => invoke<LintResult>("lint_document", { path }),
+  inspectDocument: (path: string) => invoke<InspectResult>("inspect_document", { path }),
+  formatPreview: (path: string) => invoke<FormatPreviewResult>("format_preview", { path }),
+
+  getJob: (id: string) => invoke<Job | null>("get_job", { id }),
+  listJobs: (limit: number) => invoke<Job[]>("list_jobs", { limit }),
+  cancelJob: (id: string) => invoke<boolean>("cancel_job", { id }),
+  retryJob: (id: string) => invoke<Job>("retry_job", { id }),
+
+  getSettings: () => invoke<Settings>("get_settings"),
+  // Rust arg name is `settings` (not `s`).
+  saveSettings: (settings: Settings) => invoke<void>("save_settings", { settings }),
+
+  listPresets: () => invoke<Preset[]>("list_presets"),
+  savePreset: (req: { name: string; from_format: string; to_format: string; options_json: string }) =>
+    invoke<Preset>("save_preset", { req }),
+  deletePreset: (id: string) => invoke<boolean>("delete_preset", { id }),
+
+  listRecent: (limit: number) => invoke<RecentFile[]>("list_recent", { limit }),
+  listLibrary: () => invoke<LibraryItem[]>("list_library"),
+  addLibraryItem: (path: string) => invoke<LibraryItem>("add_library_item", { path }),
+  removeLibraryItem: (id: string) => invoke<boolean>("remove_library_item", { id }),
+
+  readTextFile: (path: string) => invoke<TextFile>("read_text_file", { path }),
+  renderPreview: (req: { input_path: string; from_format: string }) =>
+    invoke<RenderPreviewResult>("render_preview", { req }),
+
+  revealInFolder: (path: string) => invoke<void>("reveal_in_folder", { path }),
+  openFile: (path: string) => invoke<void>("open_file", { path }),
+
+  /* --- Phase 2: editor --- */
+  getDocument: (path: string) => invoke<DocumentContent>("get_document", { path }),
+  saveDocument: (path: string, content: string) => invoke<string>("save_document", { path, content }),
+  renderMarkdownText: (text: string, from_format: string) =>
+    invoke<RenderPreviewResult>("render_markdown_text", { text, from_format }),
+  getDocumentOutline: (path: string) => invoke<Heading[]>("get_document_outline", { path }),
+  moveHeadingBlock: (path: string, line: number, up: boolean) =>
+    invoke<DocumentContent>("move_heading_block", { path, line, up }),
+  parseFrontmatter: (path: string) => invoke<Frontmatter>("parse_frontmatter", { path }),
+  saveFrontmatter: (path: string, fields: FrontmatterField[]) =>
+    invoke<boolean>("save_frontmatter", { path, fields }),
+  listSnapshots: (path: string) => invoke<SnapshotInfo[]>("list_snapshots", { path }),
+  createSnapshot: (path: string) => invoke<SnapshotInfo>("create_snapshot", { path }),
+  restoreSnapshot: (id: string) => invoke<boolean>("restore_snapshot", { id }),
+
+  /* --- Phase 2: library / collections --- */
+  listCollections: () => invoke<Collection[]>("list_collections"),
+  createCollection: (name: string) => invoke<Collection>("create_collection", { name }),
+  deleteCollection: (id: string) => invoke<boolean>("delete_collection", { id }),
+  setLibraryItemCollection: (id: string, collection_id: string | null) =>
+    invoke<boolean>("set_library_item_collection", { id, collection_id }),
+  setLibraryItemFavorite: (id: string, favorite: boolean) =>
+    invoke<boolean>("set_library_item_favorite", { id, favorite }),
+  tagLibraryItem: (id: string, tag: string) => invoke<boolean>("tag_library_item", { id, tag }),
+  untagLibraryItem: (id: string, tag: string) =>
+    invoke<boolean>("untag_library_item", { id, tag }),
+
+  /* --- Phase 2: templates --- */
+  listEngineTemplates: () => invoke<EngineTemplate[]>("list_engine_templates"),
+  scaffoldTemplate: (name: string, dir: string) =>
+    invoke<ScaffoldResult>("scaffold_template", { name, dir }),
+  listTemplates: () => invoke<UserTemplate[]>("list_templates"),
+  saveTemplate: (name: string, content: string) =>
+    invoke<UserTemplate>("save_template", { name, content }),
+  deleteTemplate: (id: string) => invoke<boolean>("delete_template", { id }),
+  applyTemplate: (id: string, dir: string, name: string) =>
+    invoke<string>("apply_template", { id, dir, name }),
+
+  /* --- Phase 2: merge / split / build jobs --- */
+  submitMerge: (req: MergeRequest) => invoke<Job>("submit_merge", { req }),
+  submitSplit: (req: SplitRequest) => invoke<Job>("submit_split", { req }),
+  submitBuild: (req: BuildRequest) => invoke<Job>("submit_build", { req }),
+
+  /* --- Phase 2: watch folders --- */
+  listWatchFolders: () => invoke<WatchFolder[]>("list_watch_folders"),
+  addWatchFolder: (path: string) => invoke<WatchFolder>("add_watch_folder", { path }),
+  removeWatchFolder: (id: string) => invoke<boolean>("remove_watch_folder", { id }),
+  scanWatchFolder: (id: string) => invoke<WatchEvent[]>("scan_watch_folder", { id }),
+
+  /* --- Phase 2: workflows --- */
+  listWorkflows: () => invoke<WorkflowDef[]>("list_workflows"),
+  saveWorkflow: (def: WorkflowDef) => invoke<WorkflowDef>("save_workflow", { def }),
+  deleteWorkflow: (id: string) => invoke<boolean>("delete_workflow", { id }),
+  runWorkflow: (id: string) => invoke<Job>("run_workflow", { id }),
+
+  /* --- Phase 2: backup --- */
+  exportBackup: (path: string) => invoke<BackupSummary>("export_backup", { path }),
+  importBackup: (path: string) => invoke<BackupSummary>("import_backup", { path }),
+
+  /* --- Phase 3: OCR --- */
+  ocrDiagnostics: () => invoke<OcrDiagnostics>("ocr_diagnostics"),
+  ocrImage: (req: OcrRequest) => invoke<Job>("ocr_image", { req }),
+
+  /* --- Phase 3: citations --- */
+  citationKeys: (bib_path: string) => invoke<CitationKey[]>("citation_keys", { bib_path }),
+  insertCitation: (path: string, key: string, line: number | null) =>
+    invoke<CitationInsertResult>("insert_citation", { path, key, line }),
+  renderWithCitations: (
+    input_path: string,
+    bib_path: string,
+    csl_path: string | null,
+    to_format: string,
+    output_path: string,
+  ) =>
+    invoke<RenderCitationsResult>("render_with_citations", {
+      input_path,
+      bib_path,
+      csl_path,
+      to_format,
+      output_path,
+    }),
+
+  /* --- Phase 3: regex / metadata / sanitize --- */
+  regexPreview: (path: string, pattern: string, replacement: string) =>
+    invoke<RegexPreviewResult>("regex_preview", { path, pattern, replacement }),
+  regexApply: (path: string, pattern: string, replacement: string) =>
+    invoke<RegexApplyResult>("regex_apply", { path, pattern, replacement }),
+  metadataPreview: (path: string) => invoke<MetadataPreview>("metadata_preview", { path }),
+  metadataStrip: (path: string, output_path: string) =>
+    invoke<MetadataStripResult>("metadata_strip", { path, output_path }),
+  sanitizePreview: (path: string) => invoke<SanitizeResult>("sanitize_preview", { path }),
+  sanitizeApply: (path: string) => invoke<SanitizeResult>("sanitize_apply", { path }),
+
+  /* --- Phase 3: repo packaging --- */
+  packageRepo: (req: PackageRepoRequest) => invoke<Job>("package_repo", { req }),
+
+  /* --- Phase 3: full-text search --- */
+  searchFulltext: (query: string, limit: number) =>
+    invoke<SearchResult[]>("search_fulltext", { query, limit }),
+  searchReindex: () => invoke<SearchIndexStats>("search_reindex"),
+
+  /* --- Phase 3: AI providers / edit review --- */
+  aiListProviders: () => invoke<AiProvider[]>("ai_list_providers"),
+  // `api_key` is passed only for this call and never stored in state.
+  aiSaveProvider: (provider: AiProvider, api_key: string | null) =>
+    invoke<AiProvider>("ai_save_provider", { provider, api_key }),
+  aiDeleteKey: (provider_id: string) => invoke<boolean>("ai_delete_key", { provider_id }),
+  aiKeyStatus: (provider_id: string) => invoke<AiKeyStatus>("ai_key_status", { provider_id }),
+  aiDiagnostics: () => invoke<AiDiagnostics>("ai_diagnostics"),
+  aiPreviewEdit: (provider_id: string, path: string, text: string, instruction: string) =>
+    invoke<AiEditPreview>("ai_preview_edit", { provider_id, path, text, instruction }),
+  aiAcceptEdit: (edit_id: string) => invoke<AiEditDecision>("ai_accept_edit", { edit_id }),
+  aiRejectEdit: (edit_id: string) => invoke<AiEditDecision>("ai_reject_edit", { edit_id }),
+
+  /* --- Phase 3: TTS / publishing / PDF / llms.txt --- */
+  ttsDiagnostics: () => invoke<TtsDiagnostics>("tts_diagnostics"),
+  publishListTargets: () => invoke<PublishTarget[]>("publish_list_targets"),
+  publishExport: (req: PublishExportRequest) => invoke<Job>("publish_export", { req }),
+  printPreviewHtml: (input_path: string, from_format: string) =>
+    invoke<PrintPreview>("print_preview_html", { input_path, from_format }),
+  pdfDiagnostics: () => invoke<PdfDiagnostics>("pdf_diagnostics"),
+  llmsTxtGenerate: (output_path: string) =>
+    invoke<LlmsTxtResult>("llms_txt_generate", { output_path }),
+
+  /* --- Phase 4: plugins --- */
+  listPlugins: () => invoke<PluginInfo[]>("list_plugins"),
+  setPluginPermission: (plugin_id: string, permission: string, allow: boolean) =>
+    invoke<boolean>("set_plugin_permission", { plugin_id, permission, allow }),
+};
+
+/* ------------------------------------------------------------------ */
+/* Helpers                                                             */
+/* ------------------------------------------------------------------ */
+
+export const TERMINAL_JOB_STATUSES: JobStatus[] = [
+  "succeeded",
+  "failed",
+  "cancelled",
+];
+
+export function isTerminalJob(job: Job): boolean {
+  return TERMINAL_JOB_STATUSES.includes(job.status);
+}
+
+/** Poll get_job until the job reaches a terminal status. Throws on timeout. */
+export async function pollJob(
+  id: string,
+  opts: { intervalMs?: number; timeoutMs?: number; onUpdate?: (job: Job) => void } = {},
+): Promise<Job> {
+  const intervalMs = opts.intervalMs ?? 1000;
+  const timeoutMs = opts.timeoutMs ?? 10 * 60 * 1000;
+  const started = Date.now();
+  for (;;) {
+    const job = await api.getJob(id);
+    if (!job) throw new Error(`Job ${id} not found`);
+    opts.onUpdate?.(job);
+    if (isTerminalJob(job)) return job;
+    if (Date.now() - started > timeoutMs) {
+      throw new Error(`Timed out waiting for job ${id}`);
+    }
+    await new Promise((r) => setTimeout(r, intervalMs));
+  }
+}
+
+/** File name (last path segment) without mangling the path. */
+export function basename(path: string): string {
+  const parts = path.replace(/\\/g, "/").split("/");
+  return parts[parts.length - 1] || path;
+}
+
+/** Extension (lower-cased, without the dot) of a file name, or "" if none. */
+export function fileExtension(path: string): string {
+  const name = basename(path);
+  const i = name.lastIndexOf(".");
+  return i > 0 ? name.slice(i + 1).toLowerCase() : "";
+}
+
+/** Guess the weavon input format from a file extension. Only used to
+ *  pre-select the "from" picker; the user can always change it. */
+export function guessFormatFromPath(path: string): string {
+  return fileExtension(path);
+}
+
+/** Word count for a plain-text document. */
+export function wordCount(text: string): number {
+  const trimmed = text.trim();
+  if (!trimmed) return 0;
+  return trimmed.split(/\s+/).length;
+}
+
+/** Human-readable error message from an unknown thrown value. */
+export function errMessage(err: unknown): string {
+  if (err instanceof Error) return err.message;
+  if (typeof err === "string") return err;
+  return String(err);
+}

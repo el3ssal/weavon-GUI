@@ -1,0 +1,52 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# Rust / Tauri
+/target
+src-tauri/target
+**/*.rs.bk
+
+# Env / secrets — NEVER commit
+.env
+.env.*
+*.pem
+*.key
+credentials*.json
+secrets/
+
+# Engine binaries — fetched at setup, never committed (see scripts/fetch-engine.sh)
+src-tauri/binaries/*
+!src-tauri/binaries/README.md
+
+# App icons — generated from src-tauri/icons/icons.b64.json, never committed
+src-tauri/icons/*
+!src-tauri/icons/README.md
+!src-tauri/icons/icons.b64.json
+
+# App data / local test outputs
+*.db
+*.db-journal
+out/
+test-output/
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?

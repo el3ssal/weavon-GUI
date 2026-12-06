@@ -1,0 +1,336 @@
+//! Path validation and the flag allowlist.
+//!
+//! Rules enforced here (see `docs/ENGINE_PIN.md` and
+//! `docs/IMPLEMENTATION_PLAN.md` §2–§3):
+//! - argv arrays only, never shell strings (the engine module guarantees
+//!   this; this module guarantees the argv *contents* are safe).
+//! - No auto-run of filters, Lua code, configs, or network features.
+//! - Input paths must exist and be files; output must not equal input;
+//!   output parents must exist or be creatable.
+//! - Only flags on the verified allowlist may reach the engine.
+
+use std::path::{Path, PathBuf};
+
+/// The verified flag allowlist (Weavon v0.2.0 only — see `docs/ENGINE_PIN.md`).
+/// Long flag names without the leading `--`; short flags as single chars.
+/// A flag is allowed only if it appears here. Anything not on this list must
+/// be added deliberately with a test, never by parsing `--help` output.
+pub const ALLOWED_LONG_FLAGS: &[&str] = &[
+    // Conversion (default invocation).
+    "from",
+    "to",
+    "output",
+    "standalone",
+    "toc",
+    "table-of-contents",
+    "toc-depth",
+    "metadata",
+    "template",
+    "pdf-engine",
+    "pdf-preset",
+    "pdf-standard",
+    "self-contained",
+    "embed-resources",
+    "resource-path",
+    "extract-media",
+    "number-sections",
+    "wrap",
+    "eol",
+    "dpi",
+    "citeproc",
+    "bibliography",
+    "csl",
+    "reference-doc",
+    "sandbox",
+    "offline",
+    "output-dir",
+    // Native options.
+    "compat",
+    "diagnostics",
+    "clean",
+    "main-content",
+    "profile",
+    "config",
+    "print-config",
+    "no-config",
+    "keep-going",
+    "emit-llms-txt",
+    "math-svg",
+    // Subcommand options (chunk / diff / lint / fmt / inspect / init).
+    "max-tokens",
+    "overlap",
+    "dir", // init --dir (verified from `weavon init --help`, v0.2.0)
+    "check",
+    "write",
+    "columns",
+    "disable",
+    "no-check-files",
+    "fail-on",
+    "from-old",
+    "from-new",
+    "author",
+    "date",
+    "no-word-level",
+    "stats",
+    "extensions",
+    "meta",
+    "ast",
+    "json",
+    // Informational.
+    "list-input-formats",
+    "list-output-formats",
+    "version",
+    "help",
+    // Misc.
+    "jobs",
+    "base-url",
+    "pdf-fallback",
+];
+
+/// Allowed single-dash short flags.
+pub const ALLOWED_SHORT_FLAGS: &[char] = &[
+    'f', // --from
+    't', // --to
+    'o', // --output
+    's', // --standalone (diff)
+    'w', // --write (fmt)
+    'j', // --jobs
+    'h', // --help
+];
+
+/// Flags that must NEVER be passed, even though upstream accepts them.
+/// Listed explicitly so the rejection message names the reason.
+pub const FORBIDDEN_FLAGS: &[&str] = &[
+    "filter",
+    "lua-filter",
+    "request-header",
+    "no-check-certificate",
+    "trust-config",
+    "ocr",
+    "allow-network",
+];
+
+/// Validate a single flag token (e.g. `--pdf-engine=embedded`, `-f`).
+/// Value-bearing flags are checked where the value matters:
+/// `--pdf-engine` accepts only `embedded`, `--compat` only `native`.
+pub fn validate_flag(flag: &str) -> Result<(), String> {
+    if let Some(long) = flag.strip_prefix("--") {
+        let (name, value) = match long.split_once('=') {
+            Some((n, v)) => (n, Some(v)),
+            None => (long, None),
+        };
+        if FORBIDDEN_FLAGS.contains(&name) {
+            return Err(format!(
+                "flag --{name} is forbidden: it would run untrusted code, load an \
+                 untrusted config, or enable network access; refusing"
+            ));
+        }
+        if !ALLOWED_LONG_FLAGS.contains(&name) {
+            return Err(format!(
+                "flag --{name} is not on the verified allowlist for Weavon v0.2.0; refusing"
+            ));
+        }
+        match (name, value) {
+            ("pdf-engine", Some(v)) if v != "embedded" => Err(format!(
+                "only --pdf-engine=embedded is allowed, got --pdf-engine={v}"
+            )),
+            ("compat", Some(v)) if v != "native" => {
+                Err(format!("only --compat=native is allowed, got --compat={v}"))
+            }
+            _ => Ok(()),
+        }
+    } else if let Some(short) = flag.strip_prefix('-') {
+        // Short flags: allow one char, or a char glued to its value (e.g. `-fmarkdown`).
+        let c = short.chars().next().unwrap_or('\0');
+        if !ALLOWED_SHORT_FLAGS.contains(&c) {
+            return Err(format!(
+                "flag -{c} is not on the verified allowlist for Weavon v0.2.0; refusing"
+            ));
+        }
+        Ok(())
+    } else {
+        // Not a flag at all (a positional argument) — allowed; positional
+        // values are validated by the path checks, not here.
+        Ok(())
+    }
+}
+
+/// Validate a whole argv slice: every token starting with `-` must pass
+/// [`validate_flag`]. Also rejects a bare `--` separator being smuggled in
+/// as a flag value (positional args after `--` are not used by this app).
+pub fn validate_argv(argv: &[String]) -> Result<(), String> {
+    for arg in argv {
+        if arg.starts_with('-') {
+            validate_flag(arg)?;
+        }
+    }
+    Ok(())
+}
+
+/// Reject NUL bytes in a path (they cannot be passed to the OS safely and
+/// indicate a malformed or hostile input).
+fn reject_nul(path: &Path) -> Result<(), String> {
+    if path.as_os_str().to_string_lossy().contains('\0') {
+        return Err(format!("path contains a NUL byte: {}", path.display()));
+    }
+    Ok(())
+}
+
+/// Validate an input path: no NUL bytes, must exist and be a file.
+pub fn validate_input_path(path: &Path) -> Result<(), String> {
+    reject_nul(path)?;
+    if !path.exists() {
+        return Err(format!("input file does not exist: {}", path.display()));
+    }
+    if !path.is_file() {
+        return Err(format!("input path is not a file: {}", path.display()));
+    }
+    Ok(())
+}
+
+/// Validate an output path against its input:
+///   - no NUL bytes;
+///   - must not be the same file as the input (compared after canonicalization
+///     where possible, and lexically as a fallback);
+///   - its parent directory must exist, or be creatable (created here).
+///
+/// Returns the resolved output path.
+pub fn validate_output_path(input: &Path, output: &Path) -> Result<PathBuf, String> {
+    reject_nul(output)?;
+    if let (Ok(a), Ok(b)) = (input.canonicalize(), output.canonicalize()) {
+        if a == b {
+            return Err("output path must not be the same file as the input".to_string());
+        }
+    } else if input == output {
+        return Err("output path must not be the same file as the input".to_string());
+    }
+    if let Some(parent) = output.parent()
+        && !parent.as_os_str().is_empty()
+        && !parent.exists()
+    {
+        std::fs::create_dir_all(parent)
+            .map_err(|e| format!("cannot create output directory {}: {e}", parent.display()))?;
+    }
+    Ok(output.to_path_buf())
+}
+
+/// Resolve the effective output path for a conversion:
+/// explicit `output_path` wins; else `output_dir` (or the input's own
+/// directory) + input file stem + `.` + extension for `to_format`.
+pub fn default_output_path(input: &Path, to_format: &str, output_dir: Option<&Path>) -> PathBuf {
+    let dir = output_dir
+        .map(Path::to_path_buf)
+        .or_else(|| input.parent().map(Path::to_path_buf))
+        .unwrap_or_else(|| PathBuf::from("."));
+    let stem = input
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "output".to_string());
+    dir.join(format!("{stem}.{to_format}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn allowlist_accepts_conversion_flags() {
+        for flag in [
+            "--from",
+            "--to",
+            "--output",
+            "--standalone",
+            "--toc",
+            "--pdf-engine=embedded",
+            "--output-dir",
+            "-f",
+            "-t",
+            "-o",
+        ] {
+            assert!(validate_flag(flag).is_ok(), "{flag} should be allowed");
+        }
+    }
+
+    #[test]
+    fn allowlist_rejects_forbidden_flags() {
+        for flag in [
+            "--filter",
+            "--lua-filter",
+            "--request-header",
+            "--no-check-certificate",
+            "--trust-config",
+            "--ocr",
+            "--allow-network",
+        ] {
+            let err = validate_flag(flag).unwrap_err();
+            assert!(err.contains("forbidden"), "{flag}: {err}");
+        }
+    }
+
+    #[test]
+    fn allowlist_rejects_unknown_flags() {
+        for flag in ["--evil", "--pdf-engine=typst", "--compat=pandoc-3.13", "-z"] {
+            assert!(validate_flag(flag).is_err(), "{flag} should be rejected");
+        }
+    }
+
+    #[test]
+    fn allowlist_rejects_pdf_engine_other_values() {
+        assert!(validate_flag("--pdf-engine=xelatex").is_err());
+        assert!(validate_flag("--pdf-engine=embedded").is_ok());
+    }
+
+    #[test]
+    fn argv_validation_rejects_bad_flag_anywhere() {
+        let argv: Vec<String> = ["input.md", "-f", "markdown", "--lua-filter", "x.lua"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        assert!(validate_argv(&argv).is_err());
+    }
+
+    #[test]
+    fn input_path_must_exist_and_be_file() {
+        let dir = std::env::temp_dir().join("weavon-gui-sec-test");
+        let _ = fs::create_dir_all(&dir);
+        assert!(validate_input_path(&dir).is_err()); // a directory, not a file
+        assert!(validate_input_path(&dir.join("nope.md")).is_err()); // missing
+        let file = dir.join("ok.md");
+        fs::write(&file, "# hi\n").unwrap();
+        assert!(validate_input_path(&file).is_ok());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn output_must_not_equal_input() {
+        let dir = std::env::temp_dir().join("weavon-gui-sec-test2");
+        let _ = fs::create_dir_all(&dir);
+        let file = dir.join("in.md");
+        fs::write(&file, "# hi\n").unwrap();
+        assert!(validate_output_path(&file, &file).is_err());
+        // Same file via a different spelling (./in.md).
+        let same = dir.join(".").join("in.md");
+        assert!(validate_output_path(&file, &same).is_err());
+        assert!(validate_output_path(&file, &dir.join("out.html")).is_ok());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn nul_byte_paths_rejected() {
+        let bad = PathBuf::from("a\0b.md");
+        assert!(validate_input_path(&bad).is_err());
+    }
+
+    #[test]
+    fn default_output_path_uses_stem_and_format() {
+        let out = default_output_path(Path::new("/docs/note.md"), "html", None);
+        assert_eq!(out, PathBuf::from("/docs/note.html"));
+        let out = default_output_path(
+            Path::new("/docs/note.md"),
+            "pdf",
+            Some(Path::new("/tmp/out")),
+        );
+        assert_eq!(out, PathBuf::from("/tmp/out/note.pdf"));
+    }
+}

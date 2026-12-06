@@ -1,0 +1,21 @@
+[package]
+name = "weavon_gui_core"
+version = "0.1.0"
+description = "Platform-neutral core for weavon-GUI: engine adapter, capability registry, job manager, SQLite store"
+authors = ["Ahmed Ashraf Elassal"]
+edition = "2024"
+license = "MIT OR Apache-2.0"
+
+[lib]
+name = "weavon_gui_core"
+path = "src/lib.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.32", features = ["bundled"] }
+regex = "1"
+keyring = "3"
+
+[dev-dependencies]
+tempfile = "3"

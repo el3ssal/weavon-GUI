@@ -1,0 +1,627 @@
+//! Serde types shared with the TypeScript frontend.
+//!
+//! Field names are snake_case and must match the TS contract exactly.
+//! `Option<T>` fields serialize as `null` when absent (no `skip_serializing_if`),
+//! so the frontend always sees the same shape.
+
+use serde::{Deserialize, Serialize};
+
+// ---------------------------------------------------------------------------
+// Jobs
+// ---------------------------------------------------------------------------
+
+/// A conversion or chunk job. Status is one of
+/// `"queued" | "running" | "succeeded" | "failed" | "cancelled"`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Job {
+    pub id: String,
+    pub kind: String,
+    pub status: String,
+    pub input_path: String,
+    pub output_path: Option<String>,
+    pub from_format: String,
+    pub to_format: Option<String>,
+    pub created_at: String,
+    pub started_at: Option<String>,
+    pub finished_at: Option<String>,
+    pub exit_code: Option<i32>,
+    pub log: String,
+    pub error: Option<String>,
+    pub result_json: Option<String>,
+}
+
+impl Job {
+    /// A new job in `queued` state. `now` must be an ISO-8601 UTC timestamp.
+    pub fn new(
+        id: String,
+        kind: &str,
+        input_path: String,
+        from_format: String,
+        now: String,
+    ) -> Self {
+        Self {
+            id,
+            kind: kind.to_string(),
+            status: "queued".to_string(),
+            input_path,
+            output_path: None,
+            from_format,
+            to_format: None,
+            created_at: now,
+            started_at: None,
+            finished_at: None,
+            exit_code: None,
+            log: String::new(),
+            error: None,
+            result_json: None,
+        }
+    }
+}
+
+/// Request body for `submit_convert`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ConvertRequest {
+    pub input_path: String,
+    pub from_format: String,
+    pub to_format: String,
+    pub output_path: Option<String>,
+    pub output_dir: Option<String>,
+    pub overwrite: bool,
+    pub pdf_engine: Option<String>,
+    pub standalone: bool,
+    pub toc: bool,
+}
+
+/// Request body for `submit_chunk`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChunkRequest {
+    pub input_path: String,
+    pub max_tokens: u32,
+    pub overlap: u32,
+    pub output_path: Option<String>,
+}
+
+/// Request body for `run_diff`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DiffRequest {
+    pub a_path: String,
+    pub b_path: String,
+    pub format: String,
+}
+
+// ---------------------------------------------------------------------------
+// Engine
+// ---------------------------------------------------------------------------
+
+/// Result of `engine_status`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EngineStatus {
+    pub available: bool,
+    pub version: Option<String>,
+    pub path: Option<String>,
+    pub features: Vec<String>,
+    pub error: Option<String>,
+}
+
+/// Runtime-discovered capabilities. Format lists are NEVER hard-coded;
+/// they come from `weavon --list-input-formats` / `--list-output-formats`.
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct Capabilities {
+    pub version: String,
+    pub input_formats: Vec<String>,
+    pub output_formats: Vec<String>,
+    pub subcommands: Vec<String>,
+    pub pdf_engines: Vec<String>,
+}
+
+/// Result of `run_diff`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DiffResult {
+    pub output: String,
+    pub added: u32,
+    pub removed: u32,
+    pub format: String,
+}
+
+/// One lint diagnostic.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LintDiagnostic {
+    pub rule: String,
+    pub message: String,
+    pub line: Option<u32>,
+    pub severity: String,
+}
+
+/// Result of `lint_document`. `raw` always keeps the engine's own output.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LintResult {
+    pub diagnostics: Vec<LintDiagnostic>,
+    pub raw: String,
+}
+
+/// Result of `inspect_document`. `raw` keeps the engine's own output.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct InspectResult {
+    pub raw: String,
+    pub format: Option<String>,
+    pub headings: Vec<String>,
+}
+
+// ---------------------------------------------------------------------------
+// Settings / presets / library / recent
+// ---------------------------------------------------------------------------
+
+/// App settings, stored as one JSON value under the `settings` key.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Settings {
+    pub theme: String,
+    pub language: String,
+    pub accent: String,
+    pub density: String,
+    pub default_output_dir: Option<String>,
+    pub confirm_overwrite: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            theme: "system".to_string(),
+            language: "en".to_string(),
+            accent: "indigo".to_string(),
+            density: "comfortable".to_string(),
+            default_output_dir: None,
+            confirm_overwrite: true,
+        }
+    }
+}
+
+/// A saved conversion preset.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Preset {
+    pub id: String,
+    pub name: String,
+    pub from_format: String,
+    pub to_format: String,
+    pub options_json: String,
+}
+
+/// Request body for `save_preset`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SavePresetRequest {
+    pub name: String,
+    pub from_format: String,
+    pub to_format: String,
+    pub options_json: String,
+}
+
+/// One entry of `list_recent`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RecentFile {
+    pub path: String,
+    pub last_opened: String,
+    pub from_format: Option<String>,
+}
+
+/// One entry of `list_library` / `add_library_item`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LibraryItem {
+    pub id: String,
+    pub path: String,
+    pub added_at: String,
+    /// Owning collection id (migration v2). `#[serde(default)]` so rows and
+    /// JSON written before v2 still deserialize.
+    #[serde(default)]
+    pub collection_id: Option<String>,
+    /// Starred in the library (migration v2).
+    #[serde(default)]
+    pub favorite: bool,
+    /// Tags attached to the item (from `library_item_tags`, migration v2).
+    #[serde(default)]
+    pub tags: Vec<String>,
+}
+
+/// Result of `read_text_file`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TextFileContent {
+    pub content: String,
+    pub truncated: bool,
+}
+
+/// Request body for `render_preview`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RenderPreviewRequest {
+    pub input_path: String,
+    pub from_format: String,
+}
+
+/// Result of `render_preview`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PreviewResult {
+    pub html: String,
+}
+
+/// Result of `format_preview`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FormatPreviewResult {
+    pub formatted: String,
+    pub changed: bool,
+}
+
+/// Result of `engine_doctor`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DoctorResult {
+    pub raw: String,
+}
+
+// ---------------------------------------------------------------------------
+// Documents (Phase 2): headings, frontmatter, merge / split
+// ---------------------------------------------------------------------------
+
+/// One ATX heading in a Markdown document. `line` is 1-based.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Heading {
+    pub level: u32,
+    pub title: String,
+    pub line: u32,
+}
+
+/// One flat `key: value` frontmatter field.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FrontmatterField {
+    pub key: String,
+    pub value: String,
+}
+
+/// A document's frontmatter. `raw` is the inner text between the `---`
+/// delimiters ("" when the document has no frontmatter).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Frontmatter {
+    pub fields: Vec<FrontmatterField>,
+    pub raw: String,
+}
+
+/// Result of `read_document` / `get_document`: full text plus its hash.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DocumentContent {
+    pub content: String,
+    pub hash: String,
+    pub truncated: bool,
+}
+
+/// Request body for `submit_merge`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MergeRequest {
+    pub input_paths: Vec<String>,
+    pub output_path: String,
+    pub separator: String,
+}
+
+/// Request body for `submit_split`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SplitRequest {
+    pub input_path: String,
+    pub level: u32,
+    pub output_dir: String,
+}
+
+/// Request body for `submit_build`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BuildRequest {
+    pub inputs: Vec<String>,
+    pub output_dir: String,
+    pub target: Option<String>,
+}
+
+// ---------------------------------------------------------------------------
+// Collections, templates, workflows, watch folders, snapshots (Phase 2)
+// ---------------------------------------------------------------------------
+
+/// A user-created library collection.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Collection {
+    pub id: String,
+    pub name: String,
+    pub created_at: String,
+}
+
+/// One of Weavon's built-in `init --template` templates.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EngineTemplate {
+    pub name: String,
+    pub description: String,
+}
+
+/// A user-saved document template (arbitrary Markdown content).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UserTemplate {
+    pub id: String,
+    pub name: String,
+    pub content: String,
+    pub created_at: String,
+}
+
+/// One step of a saved workflow. `params_json` holds the step's parameters
+/// as JSON (shape depends on `kind`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkflowStep {
+    pub kind: String,
+    pub params_json: String,
+}
+
+/// A saved multi-step workflow definition.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkflowDef {
+    pub id: String,
+    pub name: String,
+    pub steps: Vec<WorkflowStep>,
+    pub created_at: String,
+}
+
+/// A folder the watcher polls for new/changed Markdown files.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WatchFolder {
+    pub id: String,
+    pub path: String,
+    pub added_at: String,
+    pub last_scan_at: Option<String>,
+}
+
+/// One change detected by a watch-folder scan.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WatchEvent {
+    pub kind: String,
+    pub path: String,
+}
+
+/// One entry of `list_snapshots`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SnapshotInfo {
+    pub id: String,
+    pub path: String,
+    pub hash: String,
+    pub created_at: String,
+}
+
+/// Result of `scaffold_template`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ScaffoldResult {
+    pub dir: String,
+    pub files: Vec<String>,
+}
+
+/// Result of `export_backup` / `import_backup`: counts per section.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BackupSummary {
+    pub path: String,
+    pub presets: u32,
+    pub library_items: u32,
+    pub templates: u32,
+    pub workflows: u32,
+    pub watch_folders: u32,
+    pub recent: u32,
+}
+
+// ---------------------------------------------------------------------------
+// Phase 3: OCR, citations, regex, metadata, sanitize, repo packaging,
+// search, AI review, TTS, publishing, PDF tools, llms.txt
+// ---------------------------------------------------------------------------
+
+/// Result of `ocr_diagnostics`. `available` is false on this VM (no
+/// tesseract installed) and the UI must say so — never claim OCR works
+/// when no engine is present.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OcrDiagnostics {
+    pub available: bool,
+    pub engine: Option<String>,
+    pub version: Option<String>,
+    pub languages: Vec<String>,
+    pub reason: String,
+    pub pdftotext_available: bool,
+}
+
+/// Request body for `ocr_image` (job-based).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OcrRequest {
+    pub image_path: String,
+    pub language: String,
+}
+
+/// One citation key parsed from a `.bib` file.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CitationKey {
+    pub key: String,
+    pub entry_type: String,
+    pub title: Option<String>,
+}
+
+/// Result of `insert_citation`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CitationInsertResult {
+    pub content: String,
+    pub inserted: bool,
+}
+
+/// Result of `render_with_citations`. `supported_by_engine` is true for
+/// Weavon v0.2.0 (`--citeproc --bibliography` verified by a real run);
+/// when false, `output_path` holds the core-side rendering instead.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RenderCitationsResult {
+    pub output_path: String,
+    pub supported_by_engine: bool,
+    pub engine_note: String,
+}
+
+/// One regex match with line/column context (line and column are 1-based).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RegexMatch {
+    pub line: u32,
+    pub column: u32,
+    pub matched: String,
+    pub line_text: String,
+}
+
+/// Result of `regex_preview`: matches plus a before/after diff preview.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RegexPreviewResult {
+    pub matches: Vec<RegexMatch>,
+    pub preview: String,
+    pub replacement_count: usize,
+}
+
+/// Result of `regex_apply` (writes the file in place).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RegexApplyResult {
+    pub replacements: usize,
+    pub output_path: String,
+}
+
+/// One metadata item found in a document.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MetadataItem {
+    pub kind: String,
+    pub key: String,
+    pub value: String,
+}
+
+/// Result of `metadata_preview`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MetadataPreview {
+    pub items: Vec<MetadataItem>,
+    pub redact_report: String,
+    pub would_remove_frontmatter: bool,
+}
+
+/// Result of `metadata_strip`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MetadataStripResult {
+    pub removed: Vec<String>,
+    pub output_path: String,
+}
+
+/// Result of `sanitize_preview` / `sanitize_apply`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SanitizeResult {
+    pub sanitized: String,
+    pub removed: Vec<String>,
+    pub changed: bool,
+}
+
+/// Request body for `package_repo` (job-based).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PackageRepoRequest {
+    pub dir_path: String,
+    pub output_path: String,
+    pub max_file_bytes: Option<u64>,
+}
+
+/// One full-text search hit.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SearchResult {
+    pub item_id: String,
+    pub path: String,
+    pub snippet: String,
+    pub rank: f64,
+}
+
+/// Result of `search_reindex`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SearchIndexStats {
+    pub fts_available: bool,
+    pub indexed_items: usize,
+    pub fallback_like: bool,
+}
+
+/// An AI provider configuration. The API key is NEVER stored here — it
+/// lives in the OS credential store via the `keyring` crate (see `ai.rs`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AiProvider {
+    pub id: String,
+    pub provider: String,
+    pub model: String,
+    pub endpoint: Option<String>,
+    pub enabled: bool,
+}
+
+/// Result of `ai_key_status`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AiKeyStatus {
+    pub provider_id: String,
+    pub has_key: bool,
+    pub backend: String,
+}
+
+/// Result of `ai_diagnostics`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AiDiagnostics {
+    pub keyring_available: bool,
+    pub backend: String,
+    pub reason: String,
+    pub providers: Vec<AiProvider>,
+}
+
+/// Result of `ai_preview_edit`: the proposed text plus a line diff.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AiEditPreview {
+    pub edit_id: String,
+    pub diff: String,
+    pub proposed_text: String,
+}
+
+/// Result of `ai_accept_edit` / `ai_reject_edit`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AiEditDecision {
+    pub accepted: bool,
+    pub output_path: Option<String>,
+}
+
+/// Result of `tts_diagnostics` (evaluation only — see `tts.rs`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TtsDiagnostics {
+    pub available: bool,
+    pub engines: Vec<String>,
+    pub reason: String,
+    pub translation_available: bool,
+    pub translation_note: String,
+}
+
+/// One publishing target for `publish_list_targets`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PublishTarget {
+    pub id: String,
+    pub label: String,
+    pub format: String,
+    pub engine_supported: bool,
+}
+
+/// Request body for `publish_export` (job-based, uses convert).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PublishExportRequest {
+    pub input_path: String,
+    pub from_format: String,
+    pub target_id: String,
+    pub output_path: Option<String>,
+}
+
+/// Result of `print_preview_html`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PrintPreview {
+    pub html: String,
+    pub source_path: String,
+}
+
+/// Result of `pdf_diagnostics` (evaluation only — see `pdf_tools.rs`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PdfDiagnostics {
+    pub compress_available: bool,
+    pub encrypt_available: bool,
+    pub engine_pdf: bool,
+    pub tools: Vec<String>,
+    pub reason: String,
+}
+
+/// Result of `llms_txt_generate`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LlmsTxtResult {
+    pub output_path: String,
+    pub entries: usize,
+}
