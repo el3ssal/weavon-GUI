@@ -1,9 +1,12 @@
 # weavon-GUI — Windows build (CI only; no releases are published from here)
 #
 # What this does:
-#  - PR checks: frontend typecheck + build, Rust tests.
+#  - PR checks: frontend typecheck + build, Rust formatting, Rust tests,
+#    npm + Rust license checks.
 #  - Downloads the PINNED Weavon v0.3.0 Windows binary and verifies its
 #    SHA-256 before bundling (build FAILS on mismatch).
+#  - Stages Weavon's license files from the verified archive so the
+#    installer ships them via `bundle.resources` in tauri.conf.json.
 #  - Builds the Tauri app on windows-latest (MSVC + WebView2 preinstalled)
 #    producing .exe (NSIS) + .msi artifacts.
 #  - Uploads the bundles as workflow artifacts. NO automatic releases.
@@ -78,6 +81,7 @@ jobs:
         uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           toolchain: "1.100.1"
+          components: rustfmt
 
       # NOTE: `npm ci` requires package-lock.json in the repo (committed
       # since a31f800). Do NOT silently switch to `npm install` here: that
@@ -87,6 +91,12 @@ jobs:
 
       - name: Frontend typecheck + build
         run: npm run build
+
+      # License check (npm): fails if any installed package is GPL/AGPL/LGPL.
+      # The full npm inventory (65 packages, all permissive) is in
+      # THIRD_PARTY_NOTICES.md; the Rust side is checked by cargo-deny below.
+      - name: License check (npm)
+        run: npx --yes license-checker@25.0.1 --failOn 'GPL;AGPL;LGPL' --summary
 
       # The engine binary MUST be downloaded BEFORE cargo test: Tauri's
       # build script (tauri_build) validates that the declared sidecar
@@ -117,6 +127,38 @@ jobs:
           # resolves to binaries/weavon-<target-triple>.exe on Windows.
           Copy-Item $exe src-tauri/binaries/weavon-x86_64-pc-windows-msvc.exe
           src-tauri/binaries/weavon-x86_64-pc-windows-msvc.exe --version
+
+      # Stage the engine's license files for the installer. The zip ships
+      # LICENSE-MIT, LICENSE-APACHE, THIRD_PARTY_LICENSES.html and
+      # THIRD_PARTY_NOTICES.md; they are bundled into the installed app via
+      # `bundle.resources` in src-tauri/tauri.conf.json (Apache-2.0 §4
+      # requires the license text to accompany redistribution). Our own
+      # LICENSE-MIT / LICENSE-APACHE are referenced from the repo root.
+      # scripts/fetch-engine.sh stages the same files for local dev builds.
+      - name: Stage Weavon license files
+        run: |
+          $src = "weavon-engine/weavon-v$env:WEAVON_VERSION-x86_64-pc-windows-msvc"
+          New-Item -ItemType Directory -Force -Path src-tauri/resources/weavon | Out-Null
+          foreach ($f in @("LICENSE-MIT", "LICENSE-APACHE", "THIRD_PARTY_LICENSES.html", "THIRD_PARTY_NOTICES.md")) {
+            $p = Join-Path $src $f
+            if (-not (Test-Path $p)) { throw "Weavon license file missing from archive: $f" }
+            Copy-Item $p src-tauri/resources/weavon/
+          }
+          Get-ChildItem src-tauri/resources/weavon/
+
+      # License check (cargo-deny): fails on any unlicensed or copyleft
+      # (GPL/AGPL/LGPL-only) crate. Allow-list is deny.toml at the repo
+      # root; every crate in Cargo.lock is covered (see
+      # THIRD_PARTY_NOTICES.md for the generated report). The tool version
+      # is pinned; bump it deliberately, never to floating latest.
+      - name: License check (cargo-deny)
+        run: |
+          cargo install cargo-deny --version 0.22.3 --locked
+          Set-Location src-tauri
+          cargo deny check licenses
+
+      - name: Rust formatting
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
 
       # --locked: fail if Cargo.lock is out of date with Cargo.toml, so CI
       # uses exactly the pinned versions (the lockfile is committed).
