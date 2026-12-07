@@ -32,11 +32,11 @@ maintainers do not endorse it.**
 
 The document engine is **Weavon** (https://github.com/weavon/weavon,
 https://weavon.org/), a clean-room Rust reimplementation compatible with
-Pandoc 3.13, licensed **MIT OR Apache-2.0**. weavon-GUI bundles the pinned
-Weavon v0.2.0 binary as a sidecar and invokes it as a subprocess; all
+Pandoc 3.14, licensed **MIT OR Apache-2.0**. weavon-GUI bundles the pinned
+Weavon v0.3.0 binary as a sidecar and invokes it as a subprocess; all
 upstream copyright notices and license files are preserved (see
-`THIRD_PARTY_NOTICES.md`). The application's own license is TBD by the owner —
-see `docs/LICENSE_RECOMMENDATION.md`.
+`THIRD_PARTY_NOTICES.md`). The application's own license is **MIT OR Apache-2.0**
+(see `LICENSE-MIT` and `LICENSE-APACHE`).
 
 ## Features (actual state, 2026-12-06)
 
@@ -107,21 +107,22 @@ WebView2 download and user-configured AI providers.
 | Backend | Rust (stable 1.100.1, edition 2024); shared core crate `weavon_gui_core` + Tauri app crate (92 commands) |
 | Frontend | React 19 + TypeScript + Vite (16 pages, i18n en/ar) |
 | Persistence | SQLite (`rusqlite` 0.32.1, bundled) — migrations v1–v3, FTS5 |
-| Engine | Weavon **v0.2.0** bundled as a sidecar binary (see `docs/ENGINE_PIN.md`) |
+| Engine | Weavon **v0.3.0** bundled as a sidecar binary (see `docs/ENGINE_PIN.md`) |
 
 ## Engine pin
 
 Weavon **v0.2.0** (released 2026-12-04, `github.com/weavon/weavon`, MIT OR
-Apache-2.0). SHA-256 (official `SHA256SUMS.txt`):
+Apache-2.0).
+SHA-256 (official `SHA256SUMS.txt`):
 
-- Windows `weavon-v0.2.0-x86_64-pc-windows-msvc.zip`:
-  `8c90513a7afa66f3ac919afbbcf997f1da1b83e3e981dfba6e7bdf9eb86fa1ea`
-- Linux `weavon-v0.2.0-x86_64-unknown-linux-gnu.tar.gz`:
-  `7d85443c36619bb7328804484096a510e4b1aa67053511a62127d46492289590`
+- Windows `weavon-v0.3.0-x86_64-pc-windows-msvc.zip`:
+  `489b347f1c4f491e0e9ed57233ed7da7e370b9ecca9f497ec75b83f7fedd6361`
+- Linux `weavon-v0.3.0-x86_64-unknown-linux-gnu.tar.gz`:
+  `ffe74a7d08e9ecf68b7690189ff8c11e1626b6caf279608a3a511109e9991712`
 
 Capabilities are discovered **at runtime** from the bundled binary
 (`--version`, `--list-input-formats`, `--list-output-formats`, `doctor`) plus a
-verified flag allowlist pinned to v0.2.0. The app never parses `--help` text as
+verified flag allowlist pinned to v0.3.0. The app never parses `--help` text as
 a stable API, and never advertises a feature the installed engine does not
 confirm. See `docs/ENGINE_AUDIT.md`.
 
@@ -195,10 +196,10 @@ weavon-GUI/
 ## Documentation
 
 - `docs/IMPLEMENTATION_PLAN.md` — architecture and phased plan
-- `docs/ENGINE_AUDIT.md` — verified engine capabilities (v0.2.0)
+- `docs/ENGINE_AUDIT.md` — verified engine capabilities (v0.3.0)
 - `docs/DESIGN_REFERENCES.md` — design direction and tokens
 - `docs/ANDROID_READINESS.md`, `docs/ANDROID_ARCHITECTURE.md` — Android plans
-- `docs/LICENSE_RECOMMENDATION.md` — app license options (owner decides)
+- `docs/LICENSE_RECOMMENDATION.md` — license decision record (MIT OR Apache-2.0)
 - `docs/BRANCH_PROTECTION.md`, `docs/OWNER_ONLY_SETTINGS.md` — settings the
   owner must enable in GitHub
 - `IMPLEMENTATION_TRACKER.md` — evidence log (in the owner's workspace;
@@ -207,6 +208,6 @@ weavon-GUI/
 
 ## License / attribution
 
-See `THIRD_PARTY_NOTICES.md`. The app's own license is TBD by the owner
-(recommendation in `docs/LICENSE_RECOMMENDATION.md`); the bundled Weavon
-engine is MIT OR Apache-2.0.
+See `THIRD_PARTY_NOTICES.md`. The app's own license is **MIT OR Apache-2.0**
+(see `LICENSE-MIT` and `LICENSE-APACHE`); the bundled Weavon engine is
+MIT OR Apache-2.0 (dual) as well.

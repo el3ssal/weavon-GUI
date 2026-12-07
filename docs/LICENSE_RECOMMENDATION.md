@@ -1,9 +1,27 @@
 # License recommendation for weavon-GUI
 
-> **This is a recommendation, not a legal decision. The choice is Ahmed's.**
-> No `LICENSE` file is created by this document. Do not publish the
-> repository as open source until the owner picks a license and a `LICENSE`
-> file exists.
+> **Decision recorded 2026-12-06: the owner approved MIT OR Apache-2.0
+> (Option 1 below).** `LICENSE-MIT` and `LICENSE-APACHE` now exist at the
+> repository root (Copyright (c) 2026 Ahmed Ashraf Elassal), the app crate
+> and `package.json` declare `MIT OR Apache-2.0` to match the core crate,
+> `THIRD_PARTY_NOTICES.md` is a complete generated inventory (458 Rust
+> crates + 65 npm packages, zero GPL/AGPL/LGPL-only, enforced by
+> `cargo deny check licenses` in CI). **Installer bundling is wired but
+> blocked on one permission:** the Windows installer must ship the app's
+> and the engine's license files (`bundle.resources` +
+> `src-tauri/resources/weavon/` staging), but the GitHub App integration
+> used to push this change has no `workflows` write permission, so the
+> `.github/workflows/windows.yml` change (staging step + the two CI
+> license-check steps) could not be pushed (403). The `bundle.resources`
+> entry was therefore kept out of `tauri.conf.json` in this change set —
+> adding it before the workflow staging step lands would break the
+> Windows build (missing resources). To finish: grant the app the
+> `workflows` permission or apply the workflow patch in the PR body,
+> then add the `bundle.resources` entry shown there in the same change.
+> Changing the license later requires the consent of every contributor
+> whose code is in the tree, so decide before accepting external
+> contributions. This document keeps the original comparison below for
+> the record.
 
 ## Facts
 
@@ -83,13 +101,17 @@ field must be changed to match, and the decision should be recorded.
 ## What the owner must do to adopt it
 
 1. Pick one of the options above (or instruct a different license).
+   **Done 2026-12-06: Option 1 (MIT OR Apache-2.0) approved.**
 2. Add a `LICENSE-MIT` and `LICENSE-APACHE` file (for the dual option) at the
    repository root, with the copyright line:
    `Copyright (c) 2026 Ahmed Ashraf Elassal`.
+   **Done in the `chore/license-mit-apache` change set.**
 3. Set `license = "MIT OR Apache-2.0"` in `src-tauri/Cargo.toml` (app crate)
-   to match the core crate.
+   to match the core crate. **Done; `package.json` also declares it.**
 4. Keep `THIRD_PARTY_NOTICES.md` current (it already records the upstream
-   dual license).
+   dual license). **Done: rewritten from the generated report
+   (`cargo deny check licenses` + `cargo metadata` + `package-lock.json`),
+   458 Rust crates + 65 npm packages, enforced in CI.**
 5. Record the decision in the tracker. Changing the license later requires
    the consent of every contributor whose code is in the tree, so decide
    before accepting external contributions.

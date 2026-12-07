@@ -74,8 +74,7 @@ are **not** filed publicly — see `SECURITY.md`.
 ## License
 
 By contributing, you agree that your contributions are licensed under the
-project's license (see `docs/LICENSE_RECOMMENDATION.md` — the owner chooses
-the final license; until a `LICENSE` file exists, contributions are accepted
-under the terms stated there). You must own the rights to what you submit, or
+project's license, **MIT OR Apache-2.0** (see `LICENSE-MIT` and
+`LICENSE-APACHE`; decision record in `docs/LICENSE_RECOMMENDATION.md`). You must own the rights to what you submit, or
 have permission to submit it. The upstream Weavon engine is a separate project
 under MIT OR Apache-2.0 and is not part of this repository's license grant.

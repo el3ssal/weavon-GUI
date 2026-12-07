@@ -4,13 +4,24 @@ Third-party software bundled with, or used to build, weavon-GUI.
 This file must be updated whenever a bundled binary or a new major
 dependency is added. Keep licenses and attribution here, not in code comments.
 
+## Our license
+
+weavon-GUI's own code is licensed **MIT OR Apache-2.0** (dual) — see
+`LICENSE-MIT` and `LICENSE-APACHE` at the repository root,
+Copyright (c) 2026 Ahmed Ashraf Elassal. That dual license covers only the
+original weavon-GUI code. Everything listed below keeps its own license.
+
 ## Bundled engine
 
 ### Weavon — document conversion engine
 - **Version pinned:** 0.2.0 (released 2026-12-04)
 - **Source:** https://github.com/weavon/weavon — https://weavon.org/
-- **License:** MIT OR Apache-2.0 (dual). The release tarball/zip ships
-  `LICENSE-MIT`, `LICENSE-APACHE`, and `THIRD_PARTY_LICENSES.html`.
+- **License:** MIT OR Apache-2.0 (dual). The release archives ship
+  `LICENSE-MIT`, `LICENSE-APACHE`, `THIRD_PARTY_LICENSES.html`,
+  `THIRD_PARTY_NOTICES.md`, and a `third_party/licences/` directory
+  (36 files). Verified 2026-12-06 by downloading both pinned archives,
+  checking their SHA-256, and listing their contents — the files are
+  present in both the Windows zip and the Linux tarball.
 - **SHA-256 (official SHA256SUMS.txt):**
   - Windows `weavon-v0.2.0-x86_64-pc-windows-msvc.zip`:
     `8c90513a7afa66f3ac919afbbcf997f1da1b83e3e981dfba6e7bdf9eb86fa1ea`
@@ -21,58 +32,762 @@ dependency is added. Keep licenses and attribution here, not in code comments.
   hashes. Extracted binary SHA-256 (reference value, verified 2026-12-06):
   `291b14363358502e33f893b94fc53e083ef3f440703949670c0befba249f3b8f`
 - **Use:** bundled as a sidecar binary; invoked as a subprocess with argv
-  arrays. Weavon is a clean-room Rust reimplementation compatible with
+  arrays. Weavon is a Rust reimplementation compatible with
   Pandoc 3.13. Note: the upstream clean-room/GPL discussion raised on
   Hacker News at launch is a reputational note only; bundling follows the
   stated MIT/Apache license.
-- **Weavon third-party licenses:** see the `third_party/licences/` directory
-  in the release archive and `THIRD_PARTY_LICENSES.html` (a copy is bundled
-  with the release archive).
+- **Installer bundling (wired, one permission pending):** the Windows
+  installer must ship the engine's `LICENSE-MIT`, `LICENSE-APACHE`,
+  `THIRD_PARTY_LICENSES.html`, and `THIRD_PARTY_NOTICES.md` (staged from
+  the pinned zip into `src-tauri/resources/weavon/`) plus our own
+  `LICENSE-MIT` / `LICENSE-APACHE`, via `bundle.resources` in
+  `src-tauri/tauri.conf.json`. `scripts/fetch-engine.sh` already stages
+  the files for local development builds. The CI staging step lives in
+  `.github/workflows/windows.yml`, which the GitHub App integration could
+  not push (no `workflows` write permission, 403); the `bundle.resources`
+  entry is therefore held out of `tauri.conf.json` until that workflow
+  change lands (adding it first would break the Windows build). See
+  `docs/LICENSE_RECOMMENDATION.md` for the exact pending patch. **Until
+  that lands, do not publish an installer** — it would ship `weavon.exe`
+  with no license files bundled.
 
-## Build / runtime dependencies (actual, as of 2026-12-06)
+## Direct dependencies (resolved versions, 2026-12-06)
 
-Versions below are the ranges from `package.json` / `src-tauri/Cargo.toml`.
-Exact resolved versions are listed under "Resolved versions" below, read from
-`package-lock.json` / `src-tauri/Cargo.lock` (generated 2026-12-06 and committed).
+Versions below are the exact resolved versions from `package-lock.json` /
+`src-tauri/Cargo.lock` (both committed). The full transitive lists follow.
 
-- **Tauri 2.x** — MIT OR Apache-2.0 — https://tauri.app/
-- **tauri-plugin-opener 2.x** — MIT OR Apache-2.0 — https://tauri.app/
-- **tauri-plugin-dialog 2.x** — MIT OR Apache-2.0 — https://tauri.app/
-- **@tauri-apps/api 2.x** — MIT OR Apache-2.0 — https://tauri.app/
-- **@tauri-apps/cli 2.x** — MIT OR Apache-2.0 — https://tauri.app/
-- **@tauri-apps/plugin-opener 2.x** — MIT OR Apache-2.0 — https://tauri.app/
-- **@tauri-apps/plugin-dialog 2.x** — MIT OR Apache-2.0 — https://tauri.app/
-- **React / React DOM 19** — MIT — https://react.dev/
-- **Vite 8** — MIT — https://vite.dev/
-- **@vitejs/plugin-react 6** — MIT — https://vite.dev/
-- **TypeScript ~6.0.3** — Apache-2.0 — https://www.typescriptlang.org/
-- **@types/react, @types/react-dom 19** — MIT
-- **serde / serde_json 1.x** — MIT OR Apache-2.0
-- **rusqlite 0.32.x + libsqlite3-sys 0.30.x (bundled SQLite)** — MIT / public
-  domain (SQLite). The SQLite job store (Phase 0). `bundled` compiles SQLite
-  from source — no system sqlite library is needed on any platform.
-- **tempfile 3.x (dev-only, tests)** — MIT OR Apache-2.0
-- **regex 1.13.x** — MIT OR Apache-2.0 — regex find/replace tools (Phase 3)
-- **keyring 3.6.x** — MIT OR Apache-2.0 — OS credential store for AI provider
-  API keys (Phase 3); Windows Credential Manager on Windows, Secret Service
-  on Linux, Keychain on macOS. Keys are never written to disk by the app.
+### Rust (direct + build)
 
-## Planned (not yet dependencies)
+- **tauri** 2.13.0 (Apache-2.0 OR MIT) — Tauri 2 app framework
+- **tauri-build** 2.8.0 (Apache-2.0 OR MIT) — Tauri build dependency
+- **tauri-plugin-opener** 2.7.3 (Apache-2.0 OR MIT) — Tauri opener plugin
+- **tauri-plugin-dialog** 2.9.0 (Apache-2.0 OR MIT) — Tauri dialog plugin
+- **tauri-plugin-fs** 2.8.0 (Apache-2.0 OR MIT) — Tauri filesystem plugin (transitive, used by the plugins)
+- **serde** 1.0.229 (MIT OR Apache-2.0) — Serialization
+- **serde_json** 1.0.156 (MIT OR Apache-2.0) — JSON serialization
+- **rusqlite** 0.32.1 (MIT) — SQLite bindings (job store, library, FTS5 search)
+- **libsqlite3-sys** 0.30.1 (MIT) — Bundled SQLite (public domain) compiled from source
+- **regex** 1.13.2 (MIT OR Apache-2.0) — Regular expressions (search/replace tools)
+- **keyring** 3.6.3 (MIT OR Apache-2.0) — OS keyring for AI provider secrets
+- **tempfile** 3.27.0 (MIT OR Apache-2.0) — Temporary files in tests (dev-only)
 
-(none currently — rusqlite/SQLite landed in Phase 0; regex and keyring landed
-in Phase 3; see above.)
+### JavaScript / npm (direct + dev)
 
-## Resolved versions (2026-12-06, read from `package-lock.json` / `src-tauri/Cargo.lock`)
+- **react** 19.3.1 (MIT) — UI library
+- **react-dom** 19.3.1 (MIT) — React DOM renderer
+- **@tauri-apps/api** 2.13.0 (Apache-2.0 OR MIT) — Tauri frontend API
+- **@tauri-apps/plugin-dialog** 2.9.0 (MIT OR Apache-2.0) — Tauri dialog plugin (frontend)
+- **@tauri-apps/plugin-opener** 2.7.3 (MIT OR Apache-2.0) — Tauri opener plugin (frontend)
+- **@types/react** 19.3.3 (MIT) — React type definitions (dev)
+- **@types/react-dom** 19.3.0 (MIT) — React DOM type definitions (dev)
+- **@vitejs/plugin-react** 6.3.1 (MIT) — Vite React plugin (dev)
+- **typescript** 6.0.3 (Apache-2.0) — TypeScript compiler (dev)
+- **vite** 8.4.1 (MIT) — Build tool (dev)
+- **@tauri-apps/cli** 2.13.0 (Apache-2.0 OR MIT) — Tauri CLI (dev)
 
-- Rust: `tauri` 2.13.0, `tauri-build` 2.8.0, `tauri-plugin-opener` 2.7.3,
-  `tauri-plugin-dialog` 2.9.0, `rusqlite` 0.32.1, `libsqlite3-sys` 0.30.1,
-  `tempfile` 3.27.0 (dev-only), `regex` 1.13.2, `keyring` 3.6.3,
-  `serde` 1.0.229, `serde_json` 1.0.156.
-- Frontend: `react` / `react-dom` 19.3.1, `vite` 8.4.1, `typescript` 6.0.3,
-  `@tauri-apps/cli` 2.13.0, `@tauri-apps/api` 2.13.0, `@vitejs/plugin-react` 6.3.1,
-  `@tauri-apps/plugin-dialog` 2.9.0.
+## Other bundled / build-time material
 
-> License report: this file is the license record. A generated report
-> (`cargo license` / `cargo-deny`) is not yet wired into CI; adding it is a
-> follow-up, not a blocker — the versions above were read from the lockfiles
-> on 2026-12-06 and the crate licenses from the registry sources.
+- **NSIS installer template** — `src-tauri/installer/weavon-gui.nsi` is
+  Tauri's default `installer.nsi` template as shipped in
+  `@tauri-apps/cli` 2.13.0 / tauri-bundler 2.11.0 (MIT OR Apache-2.0),
+  extracted byte-for-byte, with only the blocks marked "weavon-GUI:"
+  differing (Explorer context menu + Send To). Attribution is in the file
+  header.
+- **GitHub Actions (CI, SHA-pinned, all MIT)** — `actions/checkout@v5`,
+  `actions/setup-node@v6`, `dtolnay/rust-toolchain@stable`,
+  `actions/upload-artifact@v6` (see `.github/workflows/windows.yml`).
+- **Placeholder icons** — `src-tauri/icons/icons.b64.json` holds the
+  default Tauri template icons (the Tauri logo), placeholders until custom
+  weavon-GUI branding is designed. Do not ship a public release with
+  another project's logo as the app icon; see
+  `docs/LICENSE_RECOMMENDATION.md`.
+- **Stock template SVGs** — `public/tauri.svg` (Tauri logo),
+  `public/vite.svg` (Vite logo, used as the favicon), `src/assets/react.svg`
+  (React logo). `tauri.svg` and `react.svg` are unused scaffold leftovers.
+- **Fonts** — none bundled. Design docs name system fonts as references
+  only.
+- **Fixtures** — `fixtures/*.md` are original test documents written for
+  this project.
+
+## Complete transitive dependency lists (generated 2026-12-06)
+
+Generated from the lockfiles, not hand-curated:
+
+- Rust: `cargo metadata --format-version 1 --locked` over
+  `src-tauri/Cargo.lock` — **458 crates.io packages** (plus the 2 local
+  workspace crates `weavon-gui` and `weavon_gui_core`, MIT OR Apache-2.0).
+  License expressions are the SPDX expressions published by each crate.
+- npm: `package-lock.json` (v3) — **65 packages**. License strings are the
+  `license` field of each lockfile entry.
+- Verdict: **no GPL, AGPL, or LGPL-only license anywhere** in either list.
+  Enforced by `cargo deny check licenses` (`deny.toml` at the repo root,
+  also a step in `.github/workflows/windows.yml`) and by the npm
+  `license-checker --failOn` step in the same workflow.
+
+### Rust crates by license
+
+### MIT OR Apache-2.0 — 191
+
+- ahash 0.8.16
+- android_system_properties 0.1.7
+- anyhow 1.0.105
+- async-broadcast 0.7.2
+- async-recursion 1.2.0
+- async-trait 0.1.92
+- base64 0.21.7
+- base64 0.23.1
+- bitflags 2.13.2
+- block-buffer 0.12.1
+- bumpalo 3.20.4
+- camino 1.2.6
+- cargo-platform 0.3.3
+- cc 1.13.0
+- cfg-expr 0.20.11
+- cfg-if 1.0.5
+- chrono 0.4.45
+- cookie 0.18.3
+- core-foundation 0.10.1
+- core-foundation-sys 0.8.7
+- core-graphics 0.25.0
+- core-graphics-types 0.2.0
+- cpufeatures 0.3.1
+- crc32fast 1.5.6
+- crossbeam-channel 0.5.17
+- crossbeam-utils 0.8.23
+- crypto-common 0.2.2
+- deranged 0.5.9
+- digest 0.11.3
+- dirs 7.0.0
+- dirs-sys 0.5.0
+- displaydoc 0.2.7
+- dtoa 1.0.11
+- dyn-clone 1.0.20
+- embed_plist 1.2.2
+- enumflags2 0.7.12
+- enumflags2_derive 0.7.12
+- erased-serde 0.4.11
+- errno 0.3.15
+- fdeflate 0.3.7
+- field-offset 0.3.6
+- find-msvc-tools 0.1.17
+- flate2 1.1.11
+- form_urlencoded 1.2.3
+- futures-channel 0.3.34
+- futures-core 0.3.34
+- futures-executor 0.3.34
+- futures-io 0.3.34
+- futures-macro 0.3.34
+- futures-sink 0.3.34
+- futures-task 0.3.34
+- futures-util 0.3.34
+- getrandom 0.3.4
+- getrandom 0.4.3
+- glob 0.3.4
+- hashbrown 0.12.3
+- hashbrown 0.14.5
+- hashbrown 0.17.2
+- hashlink 0.9.1
+- heck 0.5.0
+- hermit-abi 0.5.3
+- hex 0.4.3
+- html5ever 0.40.1
+- http 1.6.0
+- httparse 1.10.1
+- hybrid-array 0.4.15
+- iana-time-zone 0.1.65
+- iana-time-zone-haiku 0.1.2
+- idna 1.1.0
+- ipnet 2.12.3
+- itoa 1.0.19
+- jni-sys 0.3.1
+- jni-sys 0.4.1
+- jni-sys-macros 0.4.1
+- js-sys 0.3.107
+- jsonptr 0.8.2
+- keyboard-types 0.8.3
+- keyring 3.6.3
+- libc 0.2.191
+- lock_api 0.4.14
+- log 0.4.35
+- markup5ever 0.40.0
+- mime 0.3.18
+- ndk 0.9.0
+- ndk-context 0.1.1
+- ndk-sys 0.6.0+11769913
+- num-conv 0.2.2
+- num-traits 0.2.19
+- once_cell 1.21.4
+- ordered-stream 0.2.0
+- parking_lot 0.12.5
+- parking_lot_core 0.9.12
+- percent-encoding 2.3.2
+- piper 0.2.5
+- pkg-config 0.3.34
+- png 0.18.1
+- powerfmt 0.2.1
+- proc-macro-crate 3.5.0
+- proc-macro2 1.0.107
+- quote 1.0.47
+- ref-cast 1.0.27
+- ref-cast-impl 1.0.27
+- regex 1.13.2
+- regex-automata 0.4.19
+- regex-syntax 0.8.12
+- reqwest 0.13.5
+- rustc_version 0.4.1
+- rustversion 1.0.23
+- scopeguard 1.2.0
+- semver 1.0.28
+- serde 1.0.229
+- serde-untagged 0.1.9
+- serde_core 1.0.229
+- serde_derive 1.0.229
+- serde_derive_internals 0.29.1
+- serde_json 1.0.156
+- serde_repr 0.1.21
+- serde_spanned 1.1.3
+- serde_with 3.25.0
+- serde_with_macros 3.25.0
+- serialize-to-javascript 0.1.2
+- serialize-to-javascript-impl 0.1.2
+- servo_arc 0.5.0
+- sha2 0.11.3
+- shlex 2.0.1
+- signal-hook-registry 1.4.9
+- siphasher 1.0.4
+- smallvec 1.16.6
+- socket2 0.6.5
+- softbuffer 0.4.8
+- stable_deref_trait 1.2.1
+- string_cache 0.11.0
+- string_cache_codegen 0.11.2
+- swift-rs 1.0.9
+- syn 2.0.119
+- syn 3.0.10
+- system-deps 7.0.8
+- system-deps 9.0.1
+- tao-macros 0.1.4
+- tempfile 3.27.0
+- tendril 0.5.1
+- thiserror 1.0.69
+- thiserror 2.0.21
+- thiserror-impl 1.0.69
+- thiserror-impl 2.0.21
+- time 0.3.55
+- time-core 0.1.9
+- time-macros 0.2.32
+- toml 1.2.3+spec-1.1.0
+- toml_datetime 1.1.3+spec-1.1.0
+- toml_edit 0.25.21+spec-1.1.0
+- toml_parser 1.1.7+spec-1.1.0
+- toml_writer 1.2.0+spec-1.1.0
+- tray-icon 0.27.0
+- typeid 1.0.3
+- typenum 1.20.1
+- unicode-segmentation 1.13.3
+- url 2.5.9
+- wasm-bindgen 0.2.130
+- wasm-bindgen-futures 0.4.80
+- wasm-bindgen-macro 0.2.130
+- wasm-bindgen-macro-support 0.2.130
+- wasm-bindgen-shared 0.2.130
+- wasm-streams 0.5.0
+- web-sys 0.3.107
+- web-time 1.1.0
+- web_atoms 0.3.0
+- windows 0.62.2
+- windows-collections 0.3.2
+- windows-core 0.62.2
+- windows-future 0.3.2
+- windows-implement 0.60.2
+- windows-interface 0.59.3
+- windows-link 0.2.1
+- windows-link 0.101.0
+- windows-numerics 0.3.1
+- windows-result 0.4.1
+- windows-strings 0.5.1
+- windows-sys 0.45.0
+- windows-sys 0.61.2
+- windows-sys 0.101.0
+- windows-targets 0.42.2
+- windows-threading 0.2.1
+- windows-version 0.1.7
+- windows_aarch64_gnullvm 0.42.2
+- windows_aarch64_msvc 0.42.2
+- windows_i686_gnu 0.42.2
+- windows_i686_msvc 0.42.2
+- windows_x86_64_gnu 0.42.2
+- windows_x86_64_gnullvm 0.42.2
+- windows_x86_64_msvc 0.42.2
+
+### MIT — 112
+
+- atk 0.19.0
+- atk-sys 0.19.0
+- block2 0.6.2
+- bytes 1.12.2
+- cairo-rs 0.22.11
+- cairo-sys-rs 0.22.9
+- cargo_metadata 0.23.1
+- cfb 0.14.0
+- combine 4.6.9
+- darling 0.24.1
+- darling_core 0.24.1
+- darling_macro 0.24.1
+- derive_more 2.1.1
+- derive_more-impl 2.1.1
+- dlopen2 0.8.2
+- dlopen2_derive 0.4.3
+- dom_query 0.30.0
+- embed-resource 3.0.12
+- endi 1.1.1
+- gdk 0.19.0
+- gdk-pixbuf 0.22.11
+- gdk-pixbuf-sys 0.22.9
+- gdk-sys 0.19.0
+- gdkwayland-sys 0.19.0
+- gdkx11 0.19.0
+- gdkx11-sys 0.19.0
+- gio 0.22.11
+- gio-sys 0.22.11
+- glib 0.22.11
+- glib-macros 0.22.11
+- glib-sys 0.22.11
+- gobject-sys 0.22.9
+- gtk 0.19.0
+- gtk-sys 0.19.0
+- gtk3-macros 0.19.0
+- http-body 1.1.0
+- http-body-util 0.1.5
+- hyper 1.13.0
+- hyper-util 0.1.21
+- ico 0.6.0
+- infer 0.22.0
+- is-docker 0.2.0
+- is-wsl 0.4.0
+- javascriptcore-rs 2.1.0
+- javascriptcore-rs-sys 2.1.0
+- libredox 0.1.25
+- libsqlite3-sys 0.30.1
+- memoffset 0.9.1
+- mio 1.2.5
+- new_debug_unreachable 1.0.6
+- objc2 0.6.5
+- objc2-encode 4.1.0
+- objc2-foundation 0.3.2
+- open 5.4.5
+- pango 0.22.9
+- pango-sys 0.22.11
+- phf 0.14.0
+- phf_codegen 0.14.0
+- phf_generator 0.14.0
+- phf_macros 0.14.0
+- phf_shared 0.14.0
+- plist 1.10.5
+- precomputed-hash 0.1.1
+- quick-xml 0.42.0
+- redox_syscall 0.5.18
+- redox_users 0.5.3
+- rfd 0.18.0
+- rusqlite 0.32.1
+- schemars 0.8.22
+- schemars 0.9.0
+- schemars 1.2.3
+- schemars_derive 0.8.22
+- simd-adler32 0.3.10
+- slab 0.4.12
+- soup3 0.9.0
+- soup3-sys 0.9.0
+- strsim 0.11.1
+- synstructure 0.14.0
+- tauri-winres 0.3.7
+- tokio 1.54.1
+- tokio-util 0.7.20
+- tower 0.5.3
+- tower-http 0.6.11
+- tower-layer 0.3.3
+- tower-service 0.3.3
+- tracing 0.1.44
+- tracing-attributes 0.1.31
+- tracing-core 0.1.36
+- try-lock 0.2.5
+- uds_windows 1.2.1
+- urlpattern 0.6.0
+- version-compare 0.2.1
+- vswhom 0.1.0
+- vswhom-sys 0.1.3
+- want 0.3.2
+- webkit2gtk 3.1.0
+- webkit2gtk-sys 3.1.0
+- webview2-com 0.39.1
+- webview2-com-macros 0.8.1
+- webview2-com-sys 0.39.1
+- winnow 1.0.5
+- winreg 0.56.0
+- x11 2.21.0
+- x11-dl 2.21.0
+- zbus 5.19.0
+- zbus_macros 5.19.0
+- zbus_names 4.3.5
+- zcheapstr 1.4.0
+- zmij 1.0.23
+- zvariant 5.15.1
+- zvariant_derive 5.15.1
+- zvariant_utils 4.2.0
+
+### Apache-2.0 OR MIT — 51
+
+- async-channel 2.5.0
+- async-executor 1.14.1
+- async-io 2.6.0
+- async-lock 3.5.0
+- async-process 2.6.0
+- async-signal 0.2.15
+- async-task 4.8.0
+- atomic-waker 1.1.2
+- autocfg 1.5.1
+- bit-set 0.11.1
+- bit-vec 0.10.2
+- blocking 1.7.0
+- cargo_toml 1.0.1
+- concurrent-queue 2.5.0
+- const-oid 0.10.3
+- ctor 1.0.14
+- equivalent 1.0.3
+- event-listener 5.4.2
+- event-listener-strategy 0.5.4
+- fastrand 2.5.0
+- futures-lite 2.7.0
+- idna_adapter 1.2.2
+- indexmap 1.9.3
+- indexmap 2.14.2
+- libappindicator 0.10.0
+- libappindicator-sys 0.10.0
+- link-section 0.19.4
+- muda 0.22.2
+- parking 2.2.1
+- pin-project-lite 0.2.19
+- polling 3.12.0
+- portable-atomic 1.15.0
+- portable-atomic-util 0.2.8
+- rustc-hash 2.1.4
+- tauri 2.13.0
+- tauri-build 2.8.0
+- tauri-codegen 2.8.0
+- tauri-macros 2.8.0
+- tauri-plugin 2.8.0
+- tauri-plugin-dialog 2.9.0
+- tauri-plugin-fs 2.8.0
+- tauri-plugin-opener 2.7.3
+- tauri-runtime 2.13.0
+- tauri-runtime-wry 2.13.0
+- tauri-utils 2.11.0
+- utf8_iter 1.1.0
+- utf_types 1.0.0
+- uuid 1.29.3
+- window-vibrancy 0.8.1
+- wry 0.58.2
+- zeroize 1.9.2
+
+### Unicode-3.0 — 18
+
+- icu_collections 2.4.0
+- icu_locale_core 2.4.0
+- icu_normalizer 2.4.0
+- icu_normalizer_data 2.4.0
+- icu_properties 2.4.0
+- icu_properties_data 2.4.0
+- icu_provider 2.4.0
+- litemap 0.8.3
+- potential_utf 0.1.6
+- tinystr 0.8.5
+- writeable 0.6.4
+- yoke 0.8.4
+- yoke-derive 0.8.4
+- zerofrom 0.1.8
+- zerofrom-derive 0.1.8
+- zerotrie 0.2.5
+- zerovec 0.11.9
+- zerovec-derive 0.11.7
+
+### Zlib OR Apache-2.0 OR MIT — 18
+
+- bytemuck 1.25.2
+- dispatch2 0.3.1
+- objc2-app-kit 0.3.2
+- objc2-cloud-kit 0.3.2
+- objc2-core-data 0.3.2
+- objc2-core-foundation 0.3.2
+- objc2-core-graphics 0.3.2
+- objc2-core-image 0.3.2
+- objc2-core-location 0.3.2
+- objc2-core-text 0.3.2
+- objc2-exception-helper 0.1.1
+- objc2-io-surface 0.3.2
+- objc2-quartz-core 0.3.2
+- objc2-ui-kit 0.3.2
+- objc2-uniform-type-identifiers 0.3.2
+- objc2-user-notifications 0.3.2
+- objc2-web-kit 0.3.2
+- tinyvec 1.13.3
+
+### MIT/Apache-2.0 — 14
+
+- bs58 0.5.1
+- fallible-iterator 0.3.0
+- fallible-streaming-iterator 0.1.9
+- foreign-types 0.5.0
+- foreign-types-macros 0.2.4
+- foreign-types-shared 0.3.1
+- ident_case 1.0.1
+- jni 0.21.1
+- json-patch 5.0.0
+- vcpkg 0.2.15
+- version_check 0.9.5
+- winapi 0.3.9
+- winapi-i686-pc-windows-gnu 0.4.0
+- winapi-x86_64-pc-windows-gnu 0.4.0
+
+### Unlicense OR MIT — 14
+
+- aho-corasick 1.1.5
+- byteorder 1.5.1
+- jiff 0.2.46
+- jiff 1.1.0
+- jiff-core 0.1.8
+- jiff-core 1.1.0
+- jiff-static 0.2.46
+- jiff-static 1.1.0
+- jiff-tzdb 0.1.10
+- jiff-tzdb 1.0.0
+- jiff-tzdb-platform 0.1.3
+- jiff-tzdb-platform 1.0.0
+- memchr 2.8.4
+- winapi-util 0.1.11
+
+### Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT — 5
+
+- linux-raw-sys 0.12.1
+- rustix 1.1.6
+- wasi 0.11.1+wasi-snapshot-preview1
+- wasip2 1.0.4+wasi-0.2.12
+- wit-bindgen 0.57.1
+
+### MPL-2.0 — 5
+
+- cssparser 0.38.0
+- cssparser-macros 0.7.1
+- dtoa-short 0.3.5
+- option-ext 0.2.0
+- selectors 0.41.0
+
+### Apache-2.0/MIT — 3
+
+- cesu8 1.1.0
+- dbus 0.9.12
+- libdbus-sys 0.2.7
+
+### Apache-2.0 — 2
+
+- sync_wrapper 1.0.3
+- tao 0.38.0
+
+### BSD-2-Clause OR Apache-2.0 OR MIT — 2
+
+- zerocopy 0.8.66
+- zerocopy-derive 0.8.66
+
+### BSD-3-Clause — 2
+
+- alloc-no-stdlib 3.0.0
+- alloc-stdlib 0.3.0
+
+### BSD-3-Clause OR MIT OR Apache-2.0 — 2
+
+- num_enum 0.7.6
+- num_enum_derive 0.7.6
+
+### MIT OR Apache-2.0 OR LGPL-2.1-or-later — 2
+
+- r-efi 5.3.0
+- r-efi 6.0.0
+
+### MIT OR Apache-2.0 OR Zlib — 2
+
+- raw-window-handle 0.6.2
+- static_vcruntime 3.0.0
+
+### MIT OR Zlib OR Apache-2.0 — 2
+
+- miniz_oxide 0.8.9
+- miniz_oxide 0.9.1
+
+### Unlicense/MIT — 2
+
+- same-file 1.0.6
+- walkdir 2.5.1
+
+### Zlib — 2
+
+- foldhash 0.2.0
+- zlib-rs 0.6.9
+
+### (MIT OR Apache-2.0) AND Unicode-3.0 — 1
+
+- unicode-ident 1.0.27
+
+### 0BSD OR MIT OR Apache-2.0 — 1
+
+- adler2 2.0.1
+
+### Apache-2.0 / MIT — 1
+
+- fnv 1.0.7
+
+### Apache-2.0 AND MIT — 1
+
+- dpi 0.1.2
+
+### Apache-2.0 WITH LLVM-exception — 1
+
+- target-lexicon 0.13.5
+
+### BSD-3-Clause AND MIT — 1
+
+- brotli 9.1.5
+
+### BSD-3-Clause/MIT — 1
+
+- brotli-decompressor 6.4.2
+
+### CC0-1.0 OR MIT-0 OR Apache-2.0 — 1
+
+- dunce 1.0.5
+
+### ISC — 1
+
+- libloading 0.9.1
+
+### npm packages by license
+
+### MIT — 34
+
+- @oxc-project/types 0.160.0
+- @rolldown/binding-android-arm-eabi 1.3.4
+- @rolldown/binding-android-arm64 1.3.4
+- @rolldown/binding-darwin-arm64 1.3.4
+- @rolldown/binding-darwin-x64 1.3.4
+- @rolldown/binding-freebsd-x64 1.3.4
+- @rolldown/binding-linux-arm-gnueabihf 1.3.4
+- @rolldown/binding-linux-arm64-gnu 1.3.4
+- @rolldown/binding-linux-arm64-musl 1.3.4
+- @rolldown/binding-linux-ppc64-gnu 1.3.4
+- @rolldown/binding-linux-s390x-gnu 1.3.4
+- @rolldown/binding-linux-x64-gnu 1.3.4
+- @rolldown/binding-linux-x64-musl 1.3.4
+- @rolldown/binding-openharmony-arm64 1.3.4
+- @rolldown/binding-wasm32-wasi 1.3.4
+- @rolldown/binding-win32-arm64-msvc 1.3.4
+- @rolldown/binding-win32-x64-msvc 1.3.4
+- @rolldown/pluginutils 1.1.1
+- @types/react 19.3.3
+- @types/react-dom 19.3.0
+- @vitejs/plugin-react 6.3.1
+- csstype 3.2.4
+- fdir 6.5.0
+- fsevents 2.3.3
+- nanoid 3.3.20
+- napi-windows-process-start-time 0.1.0
+- picomatch 4.0.7
+- postcss 8.5.34
+- react 19.3.1
+- react-dom 19.3.1
+- rolldown 1.3.4
+- scheduler 0.28.0
+- tinyglobby 0.2.17
+- vite 8.4.1
+
+### Apache-2.0 OR MIT — 13
+
+- @tauri-apps/api 2.13.0
+- @tauri-apps/cli 2.13.0
+- @tauri-apps/cli-darwin-arm64 2.13.0
+- @tauri-apps/cli-darwin-x64 2.13.0
+- @tauri-apps/cli-linux-arm-gnueabihf 2.13.0
+- @tauri-apps/cli-linux-arm64-gnu 2.13.0
+- @tauri-apps/cli-linux-arm64-musl 2.13.0
+- @tauri-apps/cli-linux-riscv64-gnu 2.13.0
+- @tauri-apps/cli-linux-x64-gnu 2.13.0
+- @tauri-apps/cli-linux-x64-musl 2.13.0
+- @tauri-apps/cli-win32-arm64-msvc 2.13.0
+- @tauri-apps/cli-win32-ia32-msvc 2.13.0
+- @tauri-apps/cli-win32-x64-msvc 2.13.0
+
+### MPL-2.0 — 12
+
+- lightningcss 1.33.0
+- lightningcss-android-arm64 1.33.0
+- lightningcss-darwin-arm64 1.33.0
+- lightningcss-darwin-x64 1.33.0
+- lightningcss-freebsd-x64 1.33.0
+- lightningcss-linux-arm-gnueabihf 1.33.0
+- lightningcss-linux-arm64-gnu 1.33.0
+- lightningcss-linux-arm64-musl 1.33.0
+- lightningcss-linux-x64-gnu 1.33.0
+- lightningcss-linux-x64-musl 1.33.0
+- lightningcss-win32-arm64-msvc 1.33.0
+- lightningcss-win32-x64-msvc 1.33.0
+
+### Apache-2.0 — 2
+
+- detect-libc 2.1.2
+- typescript 6.0.3
+
+### MIT OR Apache-2.0 — 2
+
+- @tauri-apps/plugin-dialog 2.9.0
+- @tauri-apps/plugin-opener 2.7.3
+
+### BSD-3-Clause — 1
+
+- source-map-js 1.3.0
+
+### ISC — 1
+
+- picocolors 1.1.1
+
+## Notes on specific licenses
+
+- **MPL-2.0 (weak file-level copyleft)** — `cssparser`, `cssparser-macros`,
+  `dtoa-short`, `option-ext`, `selectors` (Rust) and `lightningcss` + its
+  11 platform binaries (npm, Vite's CSS engine). MPL-2.0 requires keeping
+  the license notice with the covered files; it does not require
+  open-sourcing the rest of the application. All are listed above.
+- **Unicode-3.0** — the 18 ICU crates (`icu_*`, `zerovec`, `zerotrie`,
+  `yoke`, `tinystr`, `litemap`, `writeable`, `potential_utf`, `zerofrom`)
+  plus `unicode-ident` (`(MIT OR Apache-2.0) AND Unicode-3.0`).
+- **LGPL as an option only** — `r-efi` 5.3.0 and 6.0.0 are
+  `MIT OR Apache-2.0 OR LGPL-2.1-or-later`: the permissive alternatives
+  satisfy the license, so no LGPL obligations apply.
+- **ISC** — `libloading` 0.9.1 is in `Cargo.lock` (all-platforms resolve)
+  but not in cargo-deny's Linux-target graph, so `cargo deny check
+  licenses` warns `license-not-encountered` for ISC on Linux. ISC stays
+  in the `deny.toml` allow-list deliberately: `libloading` is in the
+  Windows-target graph, and removing ISC would break the Windows CI
+  license check.
+- **Unlicense / CC0-1.0 / 0BSD / MIT-0** — public-domain dedications (with
+  a permissive alternative where stated). Listed above under their
+  published expressions.
+- **SQLite** — public domain; `libsqlite3-sys` (MIT) bundles it from
+  source (`rusqlite` `bundled` feature).
+
+## Regenerating this file
+
+1. `cargo deny check licenses` from `src-tauri/` — must print
+   `licenses ok`. If it fails, a new license landed: update `deny.toml`
+   deliberately and re-run this generator.
+2. Re-export the inventories into
+   `~/workspace/goals/weavon-gui-windows-document-workspace/hidden_files/`:
+   `cargo metadata` → `rust-licenses.json`, `package-lock.json` →
+   `npm-licenses.json` (see `generate-notices.py` header).
+3. Run this generator and review the diff before committing.
