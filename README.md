@@ -111,7 +111,7 @@ WebView2 download and user-configured AI providers.
 
 ## Engine pin
 
-Weavon **v0.2.0** (released 2026-12-04, `github.com/weavon/weavon`, MIT OR
+Weavon **v0.3.0** (`github.com/weavon/weavon`, MIT OR
 Apache-2.0).
 SHA-256 (official `SHA256SUMS.txt`):
 
