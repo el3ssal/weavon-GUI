@@ -2,7 +2,7 @@
 #
 # What this does:
 #  - PR checks: frontend typecheck + build, Rust tests.
-#  - Downloads the PINNED Weavon v0.2.0 Windows binary and verifies its
+#  - Downloads the PINNED Weavon v0.3.0 Windows binary and verifies its
 #    SHA-256 before bundling (build FAILS on mismatch).
 #  - Builds the Tauri app on windows-latest (MSVC + WebView2 preinstalled)
 #    producing .exe (NSIS) + .msi artifacts.
@@ -20,7 +20,7 @@
 name: Windows build
 
 # Least privilege: no write permission is granted anywhere in this workflow.
-# contents: read  -> actions/checkout needs to read the repo.
+# contents: read  -> reading the repo.
 # actions: read  -> setup-node's npm cache restore. Cache *save* needs
 #                  actions: write, which is deliberately NOT granted
 #                  (a failed save only warns; the build still runs).
@@ -41,10 +41,10 @@ on:
   workflow_dispatch:
 
 env:
-  WEAVON_VERSION: "0.2.0"
-  # Pinned SHA-256 of weavon-v0.2.0-x86_64-pc-windows-msvc.zip
+  WEAVON_VERSION: "0.3.0"
+  # Pinned SHA-256 of weavon-v0.3.0-x86_64-pc-windows-msvc.zip
   # (official release SHA256SUMS.txt; also docs/ENGINE_PIN.md)
-  WEAVON_WINDOWS_SHA256: "8c90513a7afa66f3ac919afbbcf997f1da1b83e3e981dfba6e7bdf9eb86fa1ea"
+  WEAVON_WINDOWS_SHA256: "489b347f1c4f491e0e9ed57233ed7da7e370b9ecca9f497ec75b83f7fedd6361"
   CARGO_BUILD_JOBS: "2"
 
 jobs:
@@ -55,11 +55,16 @@ jobs:
       run:
         shell: pwsh
     steps:
-      # Actions are pinned to commit SHAs (the tag each SHA corresponds to
-      # is shown in the trailing comment). Update the SHA and the comment
-      # together when bumping an action.
-      - name: Checkout
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      # actions/checkout cannot fetch from this SHA-256 repository
+      # ("couldn't find remote ref <sha256>", git exit 128 — every run
+      # failed here), so clone manually with a SHA-256 object format.
+      # The repo is public, so no token is needed for the fetch.
+      - name: Checkout (SHA-256 manual clone)
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://github.com/${{ github.repository }}.git"
+          git fetch --depth=1 origin ${{ github.sha }}
+          git checkout FETCH_HEAD
 
       - name: Setup Node.js
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
@@ -90,7 +95,7 @@ jobs:
       # tests. The binary is also used by the engine-dependent tests.
       - name: Download pinned Weavon engine (Windows)
         run: |
-          $zip = "weavon-v0.2.0-x86_64-pc-windows-msvc.zip"
+          $zip = "weavon-v0.3.0-x86_64-pc-windows-msvc.zip"
           $url = "https://github.com/weavon/weavon/releases/download/v$env:WEAVON_VERSION/$zip"
           Invoke-WebRequest -Uri $url -OutFile $zip
           $hash = (Get-FileHash -Path $zip -Algorithm SHA256).Hash.ToLower()
