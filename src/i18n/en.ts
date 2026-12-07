@@ -240,7 +240,7 @@ export const en = {
   settingsRunDoctor: "Run diagnostics",
   settingsAbout: "About",
   settingsAboutText:
-    "weavon-GUI is a document workspace wrapping the Weavon document-conversion engine (v0.2.0). Built with Tauri 2, React and TypeScript.",
+    "weavon-GUI is a document workspace wrapping the Weavon document-conversion engine (v0.3.0). Built with Tauri 2, React and TypeScript.",
   settingsSaved: "Settings saved.",
   settingsSaveFailed: "Could not save settings.",
 

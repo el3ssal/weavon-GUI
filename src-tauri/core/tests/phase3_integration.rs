@@ -1,4 +1,4 @@
-//! Phase 3 integration tests against the REAL Weavon binary (v0.2.0).
+//! Phase 3 integration tests against the REAL Weavon binary (v0.3.0).
 //!
 //! Covers: engine citeproc rendering (verified `--citeproc
 //! --bibliography`), metadata preview/strip via `redact`, OCR

@@ -1,4 +1,4 @@
-//! Integration tests against the REAL Weavon binary (v0.2.0).
+//! Integration tests against the REAL Weavon binary (v0.3.0).
 //!
 //! The binary is resolved via `WEAVON_GUI_ENGINE_PATH` or the dev path
 //! `src-tauri/binaries/weavon-<triple>`. If it is absent, every test SKIPS
@@ -76,16 +76,16 @@ fn engine_status_and_capabilities() {
         "engine should be available: {:?}",
         status.error
     );
-    assert_eq!(status.version.as_deref(), Some("0.2.0"));
+    assert_eq!(status.version.as_deref(), Some("0.3.0"));
     assert!(status.features.contains(&"server".to_string()));
     assert!(status.features.contains(&"lua".to_string()));
 
     let caps = discover(&engine).expect("capability discovery");
-    assert_eq!(caps.version, "0.2.0");
-    // Pinned v0.2.0 counts, measured from the real binary.
+    assert_eq!(caps.version, "0.3.0");
+    // Pinned v0.3.0 counts, measured from the real binary (2026-12-07).
     assert_eq!(
         caps.input_formats.len(),
-        54,
+        56,
         "input formats: {:?}",
         caps.input_formats
     );
@@ -457,7 +457,7 @@ fn doctor_raw_output() {
         return;
     };
     let raw = engine.doctor().unwrap();
-    assert!(raw.contains("weavon 0.2.0"));
+    assert!(raw.contains("weavon 0.3.0"));
     assert!(raw.contains("pdf engines:"));
     assert!(raw.contains("embedded: built-in"));
 }

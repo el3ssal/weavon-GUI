@@ -23,12 +23,16 @@ pub fn parse_format_list(output: &str) -> Vec<String> {
 }
 
 /// Parse the `Commands:` section of `weavon --help` into subcommand names.
-/// Real shape (v0.2.0):
+/// Real shape (v0.3.0; v0.2.0 had no category headers):
 /// ```text
 /// Commands:
-///   init         Write a starter weavon.yaml or project template
-///   build        Convert many files ...
+///   Convert:
+///     convert      Convert files or stdin ...
+///     build        Convert many files ...
+///   Check and compare:
+///     lint         Check a document ...
 /// ```
+/// Category header lines (a single token ending in `:`) are skipped.
 pub fn parse_subcommands(help: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut in_commands = false;
@@ -47,7 +51,12 @@ pub fn parse_subcommands(help: &str) -> Vec<String> {
                 break;
             }
             if let Some(name) = trimmed.split_whitespace().next() {
-                out.push(name.to_string());
+                // Skip v0.3.0 category headers ("Convert:",
+                // "AI and retrieval:", ...): a heading line ends in ':',
+                // a subcommand line never does (it carries a description).
+                if !trimmed.ends_with(':') {
+                    out.push(name.to_string());
+                }
             }
         }
     }
@@ -55,7 +64,7 @@ pub fn parse_subcommands(help: &str) -> Vec<String> {
 }
 
 /// Parse the `pdf engines:` section of `weavon doctor` into the engines
-/// that are actually available. Real shape (v0.2.0, Linux VM):
+/// that are actually available. Real shape (v0.3.0, Linux VM):
 /// ```text
 /// pdf engines:
 ///   embedded: built-in (pure Rust)
@@ -165,8 +174,12 @@ mod tests {
 
     #[test]
     fn subcommands_parse_from_real_help() {
-        let help = "Weavon converts documents between formats.\n\nCommands:\n  init         Write a starter weavon.yaml\n  build        Convert many files\n  chunk        Split a document\n\nNative options:\n  --compat=native|pandoc-3.13\n";
-        assert_eq!(parse_subcommands(help), vec!["init", "build", "chunk"]);
+        // v0.3.0 shape: category headers between subcommand groups.
+        let help = "Weavon converts documents between formats and speaks Pandoc 3.14.\n\nCommands:\n  Convert:\n    convert      Convert files or stdin\n    build        Convert many files\n  AI and retrieval:\n    chunk        Split a document\n    redact       Redact PII\n\nPandoc drop-in mode: invoke as 'pandoc'.\n";
+        assert_eq!(
+            parse_subcommands(help),
+            vec!["convert", "build", "chunk", "redact"]
+        );
     }
 
     #[test]
@@ -176,7 +189,7 @@ mod tests {
 
     #[test]
     fn pdf_engines_parse_from_real_doctor() {
-        let doctor = "weavon 0.2.0\npdf engines:\n  embedded: built-in (pure Rust)\n  pdflatex: not found\n  xelatex: not found\n";
+        let doctor = "weavon 0.3.0\nmode: native\npdf engines:\n  embedded: built-in (pure Rust)\n  pdflatex: not found\n  xelatex: not found\n";
         assert_eq!(parse_pdf_engines(doctor), vec!["embedded"]);
     }
 
@@ -187,7 +200,7 @@ mod tests {
 
     #[test]
     fn format_list_from_captured_real_output() {
-        // First lines of the real `weavon --list-input-formats` (v0.2.0).
+        // First lines of the real `weavon --list-input-formats` (v0.3.0).
         let out = "asciidoc\nbiblatex\nbibtex\nbits\ncommonmark\n";
         let formats = parse_format_list(out);
         assert_eq!(formats.len(), 5);

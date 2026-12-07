@@ -1,4 +1,4 @@
-//! Phase 2 integration tests against the REAL Weavon binary (v0.2.0).
+//! Phase 2 integration tests against the REAL Weavon binary (v0.3.0).
 //!
 //! Covers: `init --template` for all six templates, `build` batch jobs
 //! (with and without `-t`), merge/split job round-trips,

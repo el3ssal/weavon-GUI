@@ -58,7 +58,7 @@ pub fn pdf_diagnostics(engine: &Engine) -> PdfDiagnostics {
     let compress_available = !tools.is_empty();
     let encrypt_available = !tools.is_empty();
     let reason = if tools.is_empty() {
-        "no PDF compression/encryption available: Weavon v0.2.0 has no \
+        "no PDF compression/encryption available: Weavon v0.3.0 has no \
          compress/encrypt flags (verified from --help and build --help), and no \
          local tool (qpdf, gs, mutool, pdftk) is installed on this machine. \
          See docs/PDF_EVAL.md."
