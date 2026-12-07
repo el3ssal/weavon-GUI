@@ -1,0 +1,11 @@
+# CODEOWNERS — who must review which changes.
+# Syntax: <path pattern> <@owner> — GitHub requests a review from the owner.
+# The owner is the only maintainer for now; every path lists him so that
+# external PRs always require his review. Update this file when maintainers
+# are added — never grant review/merge rights implicitly.
+
+* @el3ssal
+/.github/workflows/ @el3ssal
+/src-tauri/ @el3ssal
+/src-tauri/core/ @el3ssal
+/docs/ @el3ssal

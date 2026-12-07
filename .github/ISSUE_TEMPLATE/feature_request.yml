@@ -1,0 +1,45 @@
+name: Feature request
+description: Suggest a feature for weavon-GUI
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please check the roadmap (`ROADMAP.md`) first — your idea may already
+        be planned, implemented, or deliberately deferred with reasons.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What problem would this solve? Who does it help?
+      placeholder: I convert the same folder of Markdown files every week and have to repeat the same steps.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: How should it work? Include UI ideas if you have them.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: What workarounds exist today, and why are they not enough?
+  - type: dropdown
+    id: scope
+    attributes:
+      label: Area
+      options:
+        - Conversion
+        - Reader
+        - Editor / Library
+        - AI / RAG
+        - Windows integration
+        - Android / mobile
+        - Documentation
+        - Other
+    validations:
+      required: true
