@@ -241,7 +241,7 @@ export const ar: Dict = {
   settingsRunDoctor: "تشغيل التشخيص",
   settingsAbout: "حول",
   settingsAboutText:
-    "weavon-GUI مساحة عمل للمستندات تلتف حول محرك تحويل المستندات Weavon (الإصدار 0.2.0). مبني بـ Tauri 2 وReact وTypeScript.",
+    "weavon-GUI مساحة عمل للمستندات تلتف حول محرك تحويل المستندات Weavon (الإصدار 0.3.0). مبني بـ Tauri 2 وReact وTypeScript.",
   settingsSaved: "تم حفظ الإعدادات.",
   settingsSaveFailed: "تعذّر حفظ الإعدادات.",
 
