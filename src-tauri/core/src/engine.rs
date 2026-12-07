@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 
 /// Pinned engine version (see `docs/ENGINE_PIN.md`). The adapter refuses to
 /// advertise an engine whose `--version` does not start with this.
-pub const PINNED_VERSION: &str = "0.2.0";
+pub const PINNED_VERSION: &str = "0.3.0";
 
 /// Maximum bytes captured per output stream. Anything beyond is dropped and
 /// the result is marked truncated, so a runaway engine cannot exhaust memory.
@@ -118,7 +118,7 @@ pub fn resolve_engine() -> Result<PathBuf, String> {
 
     Err(
         "Weavon engine not found: set WEAVON_GUI_ENGINE_PATH, place the \
-         bundled binary next to the app, or install weavon 0.2.0 on PATH"
+         bundled binary next to the app, or install weavon 0.3.0 on PATH"
             .to_string(),
     )
 }
@@ -149,13 +149,14 @@ fn which_weavon() -> Option<PathBuf> {
     None
 }
 
-/// Parse `weavon --version` output. Real output (v0.2.0):
+/// Parse `weavon --version` output. Real output (v0.3.0):
 /// ```text
-/// weavon 0.2.0
-/// Weavon 0.2.0 (compatible with Pandoc 3.13)
+/// weavon 0.3.0 (compatible with Pandoc 3.14)
 /// Features: +server +lua
 /// ...
 /// ```
+/// (v0.2.0 printed the version and the Pandoc-compat note on two lines;
+/// the parser accepts both shapes.)
 /// Returns `(version, features)`.
 pub fn parse_version_output(output: &str) -> Result<(String, Vec<String>), String> {
     let mut version: Option<String> = None;
@@ -405,17 +406,16 @@ mod tests {
 
     #[test]
     fn version_output_parses() {
-        let sample =
-            "weavon 0.2.0\nWeavon 0.2.0 (compatible with Pandoc 3.13)\nFeatures: +server +lua\n";
+        let sample = "weavon 0.3.0 (compatible with Pandoc 3.14)\nFeatures: +server +lua\n";
         let (version, features) = parse_version_output(sample).unwrap();
-        assert_eq!(version, "0.2.0");
+        assert_eq!(version, "0.3.0");
         assert_eq!(features, vec!["server", "lua"]);
     }
 
     #[test]
     fn version_output_without_features_parses() {
-        let (version, features) = parse_version_output("weavon 0.2.0\n").unwrap();
-        assert_eq!(version, "0.2.0");
+        let (version, features) = parse_version_output("weavon 0.3.0\n").unwrap();
+        assert_eq!(version, "0.3.0");
         assert!(features.is_empty());
     }
 

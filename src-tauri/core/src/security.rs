@@ -11,7 +11,7 @@
 
 use std::path::{Path, PathBuf};
 
-/// The verified flag allowlist (Weavon v0.2.0 only — see `docs/ENGINE_PIN.md`).
+/// The verified flag allowlist (Weavon v0.3.0 only — see `docs/ENGINE_PIN.md`).
 /// Long flag names without the leading `--`; short flags as single chars.
 /// A flag is allowed only if it appears here. Anything not on this list must
 /// be added deliberately with a test, never by parsing `--help` output.
@@ -59,7 +59,7 @@ pub const ALLOWED_LONG_FLAGS: &[&str] = &[
     // Subcommand options (chunk / diff / lint / fmt / inspect / init).
     "max-tokens",
     "overlap",
-    "dir", // init --dir (verified from `weavon init --help`, v0.2.0)
+    "dir", // init --dir (verified from `weavon init --help`, v0.2.0; re-verified v0.3.0)
     "check",
     "write",
     "columns",
@@ -127,7 +127,7 @@ pub fn validate_flag(flag: &str) -> Result<(), String> {
         }
         if !ALLOWED_LONG_FLAGS.contains(&name) {
             return Err(format!(
-                "flag --{name} is not on the verified allowlist for Weavon v0.2.0; refusing"
+                "flag --{name} is not on the verified allowlist for Weavon v0.3.0; refusing"
             ));
         }
         match (name, value) {
@@ -144,7 +144,7 @@ pub fn validate_flag(flag: &str) -> Result<(), String> {
         let c = short.chars().next().unwrap_or('\0');
         if !ALLOWED_SHORT_FLAGS.contains(&c) {
             return Err(format!(
-                "flag -{c} is not on the verified allowlist for Weavon v0.2.0; refusing"
+                "flag -{c} is not on the verified allowlist for Weavon v0.3.0; refusing"
             ));
         }
         Ok(())
@@ -270,7 +270,13 @@ mod tests {
 
     #[test]
     fn allowlist_rejects_unknown_flags() {
-        for flag in ["--evil", "--pdf-engine=typst", "--compat=pandoc-3.13", "-z"] {
+        for flag in [
+            "--evil",
+            "--pdf-engine=typst",
+            "--compat=pandoc-3.13",
+            "--compat=pandoc-3.14",
+            "-z",
+        ] {
             assert!(validate_flag(flag).is_err(), "{flag} should be rejected");
         }
     }
