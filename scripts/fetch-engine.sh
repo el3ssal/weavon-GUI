@@ -9,10 +9,10 @@
 # Windows CI does the equivalent download inside .github/workflows/windows.yml.
 set -euo pipefail
 
-VERSION="0.2.0"
+VERSION="0.3.0"
 TRIPLE="x86_64-unknown-linux-gnu"
-TARBALL_SHA256="7d85443c36619bb7328804484096a510e4b1aa67053511a62127d46492289590"
-EXPECTED_BINARY_SHA256="291b14363358502e33f893b94fc53e083ef3f440703949670c0befba249f3b8f"
+TARBALL_SHA256="ffe74a7d08e9ecf68b7690189ff8c11e1626b6caf279608a3a511109e9991712"
+EXPECTED_BINARY_SHA256="b9dedf2d1c8a2881eac8dd7607bc90b0788c0fbb023442743158e9624cbf41a5"
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT_DIR="$REPO_ROOT/src-tauri/binaries"

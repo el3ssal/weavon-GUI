@@ -157,3 +157,66 @@ plus the full Pandoc 3.13 flag set (`--citeproc`, `--reference-doc`, `--lua-filt
 4. **Preview server security:** `weavon preview` binds 127.0.0.1 and serves rendered HTML; embedding it needs sandboxing review (scripts off, no `file://` access). Do not assume it is a safe previewer.
 5. **Windows behaviour untested here:** all runs above are the Linux binary on a Linux VM. Windows binary behaviour (paths with spaces/Arabic filenames, WebView2, installer) must be tested on Windows/CI.
 6. **Legal-discussion risk:** see §3 HN thread note.
+
+## 9. v0.3.0 re-verification (2026-12-07)
+
+Upstream released **v0.3.0** on 2026-12-07 and announced it in
+el3ssal/weavon-GUI issue #3 (dvgyl), addressing several items from this
+audit. The pin was bumped from v0.2.0 to v0.3.0 after re-running the
+capability capture against the real binary. Everything below was verified
+by running the downloaded, hash-checked Linux binary — not from the
+release notes.
+
+**Artifacts (official `SHA256SUMS.txt`, verified before extraction):**
+
+| Asset | Size | SHA-256 |
+|---|---|---|
+| `weavon-v0.3.0-x86_64-pc-windows-msvc.zip` | 6,715,637 B | `489b347f1c4f491e0e9ed57233ed7da7e370b9ecca9f497ec75b83f7fedd6361` |
+| `weavon-v0.3.0-x86_64-unknown-linux-gnu.tar.gz` | 6,517,499 B | `ffe74a7d08e9ecf68b7690189ff8c11e1626b6caf279608a3a511109e9991712` |
+| extracted Linux `weavon` binary | — | `b9dedf2d1c8a2881eac8dd7607bc90b0788c0fbb023442743158e9624cbf41a5` |
+
+The release also ships `weavon-c-*` C ABI archives and musl builds
+(incl. `aarch64-unknown-linux-musl`). Whether the aarch64 musl binary is
+an Android (bionic/NDK) build or a static Linux binary that also runs on
+Android was asked upstream in issue #3 — the Android engine decision is
+**not** treated as solved until that is answered.
+
+**Verified changes vs v0.2.0:**
+
+- `--version` is now one line: `weavon 0.3.0 (compatible with Pandoc 3.14)`,
+  Features `+server +lua`. Pandoc baseline **3.13 → 3.14**;
+  `--compat=pandoc-3.13` still works as an alias (ran it), and
+  `--compat=native` is unchanged. The adapter still allows only `native`.
+- Input formats **54 → 56**; output formats **83** (unchanged).
+- All **64 allowlisted flags** from the v0.2.0 pin still exist in the
+  v0.3.0 help surface (`--help-all` + subcommand help). Allowlist unchanged.
+- `--help` groups subcommands under category headers; new subcommands:
+  `merge`, `audit`, `setup`, `completions`, `git-setup`. The capability
+  parser was fixed to skip category headers.
+- `doctor` reworded (mode/lua/server/highlight lines); `pdf engines:`
+  section unchanged, `embedded: built-in (pure Rust)`.
+- **Arabic/RTL smoke test (real binary):** Arabic Markdown → PDF
+  (`--pdf-engine=embedded`) → `weavon extract` round-trips with correct
+  shaping, logical order, and mixed RTL/LTR + digits — **but only after**
+  `weavon setup --fonts arabic` installs DroidNaskh (Apache-2.0,
+  SHA-256 verified by the engine). Without an Arabic font the embedded
+  engine warns `W_PDF_GLYPH_MISSING` and the PDF shows `?`. Font
+  provisioning is therefore part of any future Arabic-PDF promise.
+  No visual GUI check was possible in this environment; verification is
+  at the extracted-text level.
+- **Watermarks/Bates (known gap, now engine-backed):** `--pdf-watermark=TEXT`
+  and `--pdf-bates=SPEC` exist in `--help-all`; `--pdf-watermark=DRAFT`
+  was smoke-tested end-to-end (stamped PDF produced). Also new:
+  `--pdf-prepend/--pdf-append`, `--loss-report[=human|json|sarif]`,
+  `--loss-report-file`, `redact --verify`. None of these are allowlisted
+  or exposed in the UI yet — recorded here as the follow-up list.
+- **Unchanged:** no built-in OCR (`extract --ocr CMD` external only, no
+  `--ocr` on `chunk`), TikZ external, no PDF compress/encrypt flags,
+  no `reader` subcommand.
+
+**CI blocker:** `.github/workflows/windows.yml` still pins v0.2.0
+(`WEAVON_VERSION` + Windows SHA-256) because the pushing GitHub App lacks
+the `workflows` write permission. Until those two lines move to v0.3.0
+(`WEAVON_VERSION: "0.3.0"`,
+`WEAVON_WINDOWS_SHA256: "489b347f1c4f491e0e9ed57233ed7da7e370b9ecca9f497ec75b83f7fedd6361"`)
+and CI is green, this bump must not merge.
