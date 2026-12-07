@@ -29,6 +29,14 @@
     "license": "MIT OR Apache-2.0",
     "licenseFile": "../LICENSE-MIT",
     "externalBin": ["binaries/weavon"],
+    "resources": {
+      "../LICENSE-MIT": "LICENSE-MIT",
+      "../LICENSE-APACHE": "LICENSE-APACHE",
+      "resources/weavon/LICENSE-MIT": "weavon/LICENSE-MIT",
+      "resources/weavon/LICENSE-APACHE": "weavon/LICENSE-APACHE",
+      "resources/weavon/THIRD_PARTY_LICENSES.html": "weavon/THIRD_PARTY_LICENSES.html",
+      "resources/weavon/THIRD_PARTY_NOTICES.md": "weavon/THIRD_PARTY_NOTICES.md"
+    },
     "fileAssociations": [
       {
         "ext": ["md", "markdown"],

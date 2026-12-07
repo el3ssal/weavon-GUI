@@ -4,7 +4,7 @@ This directory is populated at setup / CI time, never by hand:
 
 - `weavon/LICENSE-MIT`, `weavon/LICENSE-APACHE`,
   `weavon/THIRD_PARTY_LICENSES.html`, `weavon/THIRD_PARTY_NOTICES.md` —
-  copied from the pinned Weavon v0.2.0 release archive by
+  copied from the pinned Weavon v0.3.0 release archive by
   `scripts/fetch-engine.sh` (Linux dev) and by the "Stage Weavon license
   files" step in `.github/workflows/windows.yml` (Windows CI).
 - Our own `LICENSE-MIT` / `LICENSE-APACHE` live at the repository root and
