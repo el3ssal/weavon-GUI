@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { basename, fileExtension } from "./api";
+import { listen } from "@tauri-apps/api/event";
+import { api, basename, fileExtension } from "./api";
 import { AppProvider, useApp } from "./app-context";
 import { I18nProvider, useI18n } from "./i18n";
 import { NavRail } from "./components/NavRail";
@@ -30,7 +31,7 @@ import "./components/components.css";
 import "./styles/layout.css";
 
 function Shell() {
-  const { page, statusInfo, openInReader, queueDrop, pushToast } = useApp();
+  const { page, navigate, statusInfo, openInReader, queueDrop, pushToast } = useApp();
   const { t } = useI18n();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [dragPaths, setDragPaths] = useState<string[] | null>(null);
@@ -108,6 +109,48 @@ function Shell() {
       window.removeEventListener("drop", prevent);
     };
   }, [handleDrop]);
+
+  // Files from the launch arguments or a second launch (Explorer
+  // "Open with", forwarded by the single-instance plugin) are queued
+  // in Rust; drain the queue on startup and on every "open-files"
+  // signal, routing them exactly like dropped files. The tray menu's
+  // "Open Convert" arrives as a "navigate" event. Outside Tauri
+  // (plain `vite dev`) none of this fires.
+  useEffect(() => {
+    let cancelled = false;
+    const unlisteners: Array<() => void> = [];
+    const drain = async () => {
+      try {
+        const paths = await api.takePendingOpenFiles();
+        if (!cancelled && paths.length > 0) handleDrop(paths);
+      } catch {
+        // Not running inside Tauri — no queued files.
+      }
+    };
+    void drain();
+    try {
+      void listen("open-files", () => void drain())
+        .then((fn) => {
+          if (cancelled) fn();
+          else unlisteners.push(fn);
+        })
+        .catch(() => undefined);
+      void listen<string>("navigate", (event) => {
+        if (event.payload === "convert") navigate("convert");
+      })
+        .then((fn) => {
+          if (cancelled) fn();
+          else unlisteners.push(fn);
+        })
+        .catch(() => undefined);
+    } catch {
+      // Not running inside Tauri — no native events.
+    }
+    return () => {
+      cancelled = true;
+      unlisteners.forEach((fn) => fn());
+    };
+  }, [handleDrop, navigate]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

@@ -51,6 +51,8 @@ export const DEFAULT_SETTINGS: Settings = {
   confirm_overwrite: true,
   global_hotkey_enabled: true,
   global_hotkey: "Ctrl+Alt+W",
+  close_to_tray: false,
+  minimize_to_tray: false,
 };
 
 /**

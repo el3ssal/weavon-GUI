@@ -51,18 +51,19 @@ original weavon-GUI code. Everything listed below keeps its own license.
   that lands, do not publish an installer** — it would ship `weavon.exe`
   with no license files bundled.
 
-## Direct dependencies (resolved versions, 2026-12-06; global-shortcut plugin added 2026-12-08)
+## Direct dependencies (resolved versions, 2026-12-06; global-shortcut + single-instance plugins added 2026-12-08)
 
 Versions below are the exact resolved versions from `package-lock.json` /
 `src-tauri/Cargo.lock` (both committed). The full transitive lists follow.
 
 ### Rust (direct + build)
 
-- **tauri** 2.13.0 (Apache-2.0 OR MIT) — Tauri 2 app framework
+- **tauri** 2.13.0 (Apache-2.0 OR MIT) — Tauri 2 app framework (with the built-in `tray-icon` feature for the system tray; the tray image is embedded as raw RGBA, so the `image` crate is not pulled in)
 - **tauri-build** 2.8.0 (Apache-2.0 OR MIT) — Tauri build dependency
 - **tauri-plugin-opener** 2.7.3 (Apache-2.0 OR MIT) — Tauri opener plugin
 - **tauri-plugin-dialog** 2.9.0 (Apache-2.0 OR MIT) — Tauri dialog plugin
 - **tauri-plugin-global-shortcut** 2.4.1 (Apache-2.0 OR MIT) — Tauri global-shortcut plugin (desktop only; registered from Rust, no JS bindings, no frontend permissions granted)
+- **tauri-plugin-single-instance** 2.5.5 (Apache-2.0 OR MIT) — Tauri single-instance plugin (desktop only; registered from Rust, no JS bindings, no frontend permissions granted; adds no new transitive crates — its dependencies were already in the tree)
 - **global-hotkey** 0.8.0 (Apache-2.0 OR MIT) — global hotkey registration (transitive, via the plugin; Windows `RegisterHotKey`)
 - **tauri-plugin-fs** 2.8.0 (Apache-2.0 OR MIT) — Tauri filesystem plugin (transitive, used by the plugins)
 - **serde** 1.0.229 (MIT OR Apache-2.0) — Serialization
@@ -496,6 +497,7 @@ Generated from the lockfiles, not hand-curated:
 - tauri-plugin-fs 2.8.0
 - tauri-plugin-global-shortcut 2.4.1
 - tauri-plugin-opener 2.7.3
+- tauri-plugin-single-instance 2.5.5
 - tauri-runtime 2.13.0
 - tauri-runtime-wry 2.13.0
 - tauri-utils 2.11.0

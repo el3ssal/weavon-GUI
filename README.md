@@ -94,9 +94,15 @@ means Rust tests pass; the GUI itself has not been run on Windows yet.
 - **Windows integration** — NSIS installer with Explorer context menu,
   Send To shortcut, and `.md` file association; command palette (`Ctrl+K`);
   global show/hide hotkey (default `Ctrl+Alt+W`, configurable in Settings;
-  registration conflicts are reported, not hidden); dark / light / system
-  themes; English + Arabic with full RTL. The hotkey's actual keypress
-  behaviour is pending verification on a real Windows run.
+  registration conflicts are reported, not hidden); system-tray icon
+  (left-click to show/focus, right-click menu in Arabic/English) with
+  opt-in close-to-tray and minimize-to-tray (both off by default —
+  closing quits normally; tray Quit always exits); single instance
+  (a second launch focuses the running window and forwards file
+  arguments, e.g. from Explorer "Open with"); dark / light / system
+  themes; English + Arabic with full RTL. The hotkey, tray, and
+  single-instance behaviour are pending verification on a real
+  Windows run.
 
 **Evaluated and deliberately deferred** (not implemented, not advertised as
 working): semantic search (no verified local embedding path), text-to-speech /
@@ -129,7 +135,7 @@ WebView2 download and user-configured AI providers.
 | Layer | Choice |
 |---|---|
 | Desktop shell | Tauri **2.13.0** (resolved in `src-tauri/Cargo.lock`; `Cargo.toml` requires `tauri = "2"`, a compatible range, not an exact pin — NOT Tauri 3 alpha) |
-| Backend | Rust (stable 1.100.1, edition 2024); shared core crate `weavon_gui_core` + Tauri app crate (92 commands) |
+| Backend | Rust (stable 1.100.1, edition 2024); shared core crate `weavon_gui_core` + Tauri app crate (96 commands) |
 | Frontend | React 19 + TypeScript + Vite (16 pages, i18n en/ar) |
 | Persistence | SQLite (`rusqlite` 0.32.1, bundled) — migrations v1–v3, FTS5 |
 | Engine | Weavon **v0.3.0** bundled as a sidecar binary (see `docs/ENGINE_PIN.md`) |
@@ -207,7 +213,7 @@ weavon-GUI/
     core/               weavon_gui_core: adapter, capabilities, jobs, db,
                         documents, editor, templates, workflows, OCR, AI,
                         search, mobile/* (Android-ready shared core)
-    src/                Tauri app crate: lib.rs (92 commands), main.rs
+    src/                Tauri app crate: lib.rs (96 commands), main.rs
     binaries/           Weavon engine binary (fetched at setup) + README
     capabilities/       Tauri capability sets (least privilege)
     installer/          custom NSIS template (context menu + Send To)

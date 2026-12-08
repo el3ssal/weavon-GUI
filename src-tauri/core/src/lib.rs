@@ -31,6 +31,7 @@
 //! - [`publish`] — publish targets, print preview, `llms.txt` generation.
 //! - [`pdf_tools`] — PDF compression/encryption evaluation (diagnostics only).
 //! - [`hotkey`] — global show/hide shortcut parsing/validation (pure).
+//! - [`tray`] — tray/close/minimize decisions, tray labels, launch file args (pure).
 
 pub mod ai;
 pub mod backup;
@@ -55,6 +56,7 @@ pub mod sanitize;
 pub mod search;
 pub mod security;
 pub mod templates;
+pub mod tray;
 pub mod tts;
 pub mod watch;
 pub mod workflows;

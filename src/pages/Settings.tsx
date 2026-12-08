@@ -367,6 +367,28 @@ export function Settings() {
       </section>
 
       <section className="card">
+        <h2 className="card-title">{t("settingsTray")}</h2>
+        <p className="card-sub" style={{ marginTop: 6 }}>{t("settingsTrayHint")}</p>
+        <div style={{ marginTop: 12 }}>
+          <Checkbox
+            label={t("settingsTrayCloseToTray")}
+            checked={settings.close_to_tray}
+            disabled={saving}
+            onChange={(v) => void save({ close_to_tray: v })}
+          />
+        </div>
+        <div style={{ marginTop: 8 }}>
+          <Checkbox
+            label={t("settingsTrayMinimizeToTray")}
+            checked={settings.minimize_to_tray}
+            disabled={saving}
+            onChange={(v) => void save({ minimize_to_tray: v })}
+          />
+        </div>
+        <p className="card-sub" style={{ marginTop: 8 }}>{t("settingsTrayNote")}</p>
+      </section>
+
+      <section className="card">
         <h2 className="card-title">{t("settingsEngine")}</h2>
         <dl className="kv" style={{ marginTop: 8 }}>
           <dt>{t("homeEngineVersion")}</dt>

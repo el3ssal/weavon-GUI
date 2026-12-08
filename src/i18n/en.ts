@@ -342,6 +342,13 @@ export const en = {
   settingsHotkeyUnsupported: "Not supported on this platform",
   settingsHotkeyConflictHint:
     "If registration fails, another app is probably already using that combination — pick a different one.",
+  settingsTray: "System tray",
+  settingsTrayHint:
+    "weavon-GUI lives in the Windows system tray: left-click its icon to bring the window back, right-click for Show/Hide, Open Convert and Quit. Launching the app again focuses the running window instead of opening a second copy, and files opened from Explorer are handed to it.",
+  settingsTrayCloseToTray: "Close button hides to the tray instead of quitting",
+  settingsTrayMinimizeToTray: "Minimize hides to the tray instead of the taskbar",
+  settingsTrayNote:
+    "Both are off by default, so closing quits normally. When either is on, the tray menu's Quit always exits for real, and the tray icon or the global hotkey brings the window back.",
 
   editorTitle: "Editor",
   editorSubtitle: "Edit Markdown with a live preview, outline and snapshots.",

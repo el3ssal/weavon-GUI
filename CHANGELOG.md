@@ -10,6 +10,38 @@ All notable changes to weavon-GUI are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added — System tray, close/minimize-to-tray, single instance (2026-12-08)
+
+- System-tray icon (Tauri's built-in `tray-icon` feature, driven from
+  Rust only — no JavaScript tray bindings or capability permissions).
+  The icon is the tray variant of the app logo — solid black document,
+  grey diagonal band, white outline — so it stays visible on both
+  light and dark Windows taskbars. Left-click shows/focuses the
+  window; right-click menu: Show/Hide window, Open Convert, Quit.
+  Menu labels follow the app language (Arabic/English) and are rebuilt
+  immediately when the language setting changes.
+- Close-to-tray and minimize-to-tray are **opt-in** Settings toggles,
+  both off by default: closing quits normally unless the user turns
+  close-to-tray on. Hiding additionally requires a live tray icon —
+  if tray creation ever fails, close/minimize keep their normal
+  behaviour instead of trapping the user with an invisible app. The
+  tray menu's Quit always exits for real, and the tray icon and the
+  global hotkey (Ctrl+Alt+W) always bring the window back.
+- Single instance via the official `tauri-plugin-single-instance`
+  2.5.5 (Apache-2.0 OR MIT; desktop-only, Rust-side only, no frontend
+  permissions; no new transitive crates): launching the app again
+  focuses the running window instead of opening a duplicate, and file
+  arguments (Explorer "Open with" / the `.md` association) are
+  forwarded to it and opened like dropped files. First-launch file
+  arguments are honoured the same way. Only paths that are real files
+  are opened; flags and stale paths are ignored.
+- Verified: unit tests for the close/minimize decisions (defaults,
+  opt-in, tray-missing fallback), tray labels, launch-argument
+  extraction, and settings persistence (including pre-tray settings),
+  frontend build, i18n parity, cargo-deny license check. The actual
+  tray icon, menu, and second-launch behaviour on Windows still need
+  a real run — not yet verified.
+
 ### Added — Windows global hotkey: show/hide window (2026-12-08)
 
 - Global hotkey toggles the main window from anywhere in Windows:
@@ -29,7 +61,7 @@ All notable changes to weavon-GUI are documented here. The format is based on
   (Apache-2.0 OR MIT; desktop-only target, so Android is unaffected),
   registered from Rust only: no JavaScript bindings and no
   global-shortcut capability permissions are granted to the frontend.
-  No tray icon yet — a hidden window is brought back with the hotkey.
+  (A tray icon followed in the same release cycle — see above.)
 - Verified: unit tests for parsing/validation/normalization and
   settings persistence (including loading pre-hotkey settings),
   frontend build, i18n parity, cargo-deny license check. The actual

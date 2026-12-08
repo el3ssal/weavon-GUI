@@ -280,6 +280,16 @@ pub struct Settings {
     pub global_hotkey_enabled: bool,
     #[serde(default = "default_global_hotkey")]
     pub global_hotkey: String,
+    /// Close button hides to the system tray instead of quitting.
+    /// Opt-in: defaults to false so closing quits normally and nobody
+    /// is trapped with an invisible running app. `#[serde(default)]`
+    /// so settings stored by older versions still load.
+    #[serde(default)]
+    pub close_to_tray: bool,
+    /// Minimize hides to the system tray instead of the taskbar.
+    /// Opt-in, same reasoning as `close_to_tray`.
+    #[serde(default)]
+    pub minimize_to_tray: bool,
 }
 
 fn default_true() -> bool {
@@ -301,6 +311,8 @@ impl Default for Settings {
             confirm_overwrite: true,
             global_hotkey_enabled: true,
             global_hotkey: default_global_hotkey(),
+            close_to_tray: false,
+            minimize_to_tray: false,
         }
     }
 }
