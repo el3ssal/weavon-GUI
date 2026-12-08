@@ -5,7 +5,7 @@ fonts/CDN). English: `index.html`, Arabic (RTL): `ar.html`, shared
 `style.css` + `app.js`. Screenshots are real captures from the app on
 Windows (2026-12-08), cropped of the Windows task/title bars.
 
-Design system (v2, 2026-12-09): monochrome with slate ink (#475569),
+Design system (v3 polish, 2026-12-09): monochrome with slate ink (#475569),
 alternating black/white sections, one segmented-control pattern with a
 sliding thumb, hero document fan, bottom dock with scrollspy, Ctrl+K
 palette, motion only on state change, `prefers-reduced-motion` respected.
