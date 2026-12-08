@@ -197,3 +197,46 @@ export const IconPlugin = ({ size = 18 }: IconProps) => (
     <path d="M12 16v5" />
   </svg>
 );
+
+/* weavon-GUI logo (design by Ahmed, 8 Dec 2026): a document cut by a
+   diagonal band. Light theme: solid black with a grey band. Dark theme:
+   white outline. CSS shows one variant per theme (see layout.css). */
+export const LogoMark = ({ size = 30 }: IconProps) => (
+  <>
+    <svg
+      className="logo-light"
+      width={size}
+      height={size}
+      viewBox="0 0 32 32"
+      aria-hidden
+    >
+      <path
+        d="M9,3 H18.6 L25,9.4 V27 A2,2 0 0 1 23,29 H9 A2,2 0 0 1 7,27 V5 A2,2 0 0 1 9,3 Z"
+        fill="#000000"
+      />
+      <path d="M8,23 L23,11 L23,15 L8,27 Z" fill="#9a9a9a" />
+    </svg>
+    <svg
+      className="logo-dark"
+      width={size}
+      height={size}
+      viewBox="0 0 32 32"
+      aria-hidden
+    >
+      <path
+        d="M9,3 H18.6 L25,9.4 V27 A2,2 0 0 1 23,29 H9 A2,2 0 0 1 7,27 V5 A2,2 0 0 1 9,3 Z"
+        fill="none"
+        stroke="#ffffff"
+        strokeWidth={2}
+        strokeLinejoin="miter"
+      />
+      <path
+        d="M8,23 L23,11 L23,15 L8,27 Z"
+        fill="none"
+        stroke="#ffffff"
+        strokeWidth={2}
+        strokeLinejoin="miter"
+      />
+    </svg>
+  </>
+);

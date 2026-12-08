@@ -32,15 +32,23 @@
 .nav-brand-mark {
   width: 30px;
   height: 30px;
-  border-radius: var(--radius-md);
-  background: var(--accent);
-  color: var(--accent-contrast);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-weight: 700;
-  font-size: 15px;
   flex-shrink: 0;
+}
+
+/* Logo variants: solid black in light theme, white outline in dark. */
+.logo-dark {
+  display: none;
+}
+
+:root[data-theme="dark"] .logo-dark {
+  display: block;
+}
+
+:root[data-theme="dark"] .logo-light {
+  display: none;
 }
 
 .nav-brand-name {

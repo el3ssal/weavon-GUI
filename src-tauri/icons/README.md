@@ -18,10 +18,16 @@ sibling) is committed.
 
 ## Current icons
 
-These are the default Tauri template icons (the Tauri logo) — placeholders
-until custom `weavon-GUI` branding icons are designed. When branding lands,
-replace the entries in `icons.b64.json` (regenerate it with a base64 encode
-of the new files) — do not commit binary icons directly.
+The weavon-GUI logo (designed by Ahmed, 8 Dec 2026): a document cut by a
+diagonal band. The OS icon files use the solid variant — black document,
+grey band — fitted to the canvas with ~8% padding. Inside the app the logo
+is theme-aware (`LogoMark` in `src/components/icons.tsx`): solid black in
+light mode, white outline in dark mode. Source SVGs live in `src/assets/`
+(`logo-light.svg`, `logo-dark.svg`).
+
+To regenerate after a design change, re-render every size from the source
+SVG and rewrite the entries in `icons.b64.json` (base64 of the new files) —
+do not commit binary icons directly.
 
 ## Files expected by `tauri.conf.json`
 
