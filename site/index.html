@@ -28,6 +28,7 @@
 <p class="pitch">weavon-GUI is a polished Windows workspace for converting, reading, comparing and publishing documents — local-first, in English and Arabic, powered by the open-source <a href="https://weavon.org/">Weavon</a> engine.</p>
 <a class="btn primary" href="#download">Download for Windows</a>
 <a class="btn ghost" href="https://github.com/el3ssal/weavon-GUI">View on GitHub</a>
+<div class="ticker" aria-hidden="true"><span class="fmt" id="fmt-from">Markdown</span><span class="arrow">→</span><span class="fmt" id="fmt-to">PDF</span></div>
 <div class="shot"><img src="assets/shots/home-dark.jpg" alt="weavon-GUI Home page in dark theme on Windows: engine health, quick actions and recent files" width="1280" height="738"></div>
 </div>
 
@@ -66,7 +67,7 @@
 <figure><img src="assets/shots/publish.jpg" alt="Publish page with export targets" loading="lazy"><figcaption>Publish — HTML, PDF, DOCX, EPUB, llms.txt</figcaption></figure>
 <figure><img src="assets/shots/history.jpg" alt="History page with succeeded conversion jobs" loading="lazy"><figcaption>History — every job, succeeded or explained</figcaption></figure>
 <figure><img src="assets/shots/arabic-rtl.jpg" alt="Full Arabic right-to-left interface" loading="lazy"><figcaption>Arabic RTL — the whole interface, mirrored properly</figcaption></figure>
-<figure><img src="assets/shots/palette.jpg" alt="Ctrl+K command palette open over the Home page" loading="lazy"><figcaption>Ctrl+K — command palette</figcaption></figure>
+<figure><img src="assets/shots/palette-dark.jpg" alt="Ctrl+K command palette open over the Home page" loading="lazy"><figcaption>Ctrl+K — command palette</figcaption></figure>
 <figure><img src="assets/shots/settings.jpg" alt="Settings page with theme, language and hotkey options" loading="lazy"><figcaption>Settings — theme, language, accent, global hotkey</figcaption></figure>
 </div>
 </section>
@@ -104,9 +105,6 @@
 <p><strong>weavon-GUI</strong> — built by <a href="https://github.com/el3ssal">Ahmed Ashraf Elassal</a>. Licensed MIT OR Apache-2.0.</p>
 <p>Powered by <a href="https://weavon.org/">Weavon</a> (<a href="https://github.com/weavon/weavon">github.com/weavon/weavon</a>), the open-source document engine. weavon-GUI is an independent project and is not affiliated with or endorsed by the Weavon maintainers.</p>
 </div></footer>
-<script>
-const t=document.getElementById('theme');
-t.addEventListener('click',()=>{const r=document.documentElement;const dark=r.dataset.theme?r.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;r.dataset.theme=dark?'light':'dark';});
-</script>
+<script src="app.js" defer></script>
 </body>
 </html>
