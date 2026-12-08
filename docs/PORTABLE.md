@@ -5,11 +5,7 @@ stick — and run `weavon-GUI.exe` from. No installer, no admin rights,
 no Start-menu entry, no Explorer context menu / Send To / `.md` file
 association (those are installer-only integrations). It is produced
 by CI as the `weavon-GUI-portable-windows` artifact next to the
-installer artifact; no release is published from CI. (The workflow
-change that adds this artifact is applied separately by the owner —
-`.github/workflows` edits return 403 via the GitHub App — so until
-that lands, CI uploads only the installer artifact while the app
-itself already supports portable mode.)
+installer artifact; no release is published from CI.
 
 > This file is also shipped inside the portable zip as
 > `README-PORTABLE.md`.
