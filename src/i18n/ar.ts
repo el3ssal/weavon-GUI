@@ -349,6 +349,13 @@ export const ar: Dict = {
   settingsTrayMinimizeToTray: "التصغير يخفي إلى الشريط بدل شريط المهام",
   settingsTrayNote:
     "كلاهما معطَّل افتراضيًا، فالإغلاق ينهي التطبيق كالمعتاد. وعند تفعيل أيٍّ منهما، ينهي خيار الإنهاء في قائمة الشريط التطبيق فعليًا دائمًا، وتعيد أيقونة الشريط أو الاختصار العام النافذة.",
+  settingsPortable: "الوضع المحمول (Portable)",
+  settingsPortableHint:
+    "تأتي النسخة المحمولة بملف علامة اسمه weavon-gui.portable بجانب الملف التنفيذي: عندها تعيش الإعدادات وقاعدة البيانات والإضافات وملف WebView2 في مجلد data بجانبه بدل AppData، فيمكن نقل المجلد كله بين الأجهزة. حذف ملف العلامة يعيد نفس النسخة إلى مجلدات الوضع المثبَّت. يظل وجود WebView2 نفسه على Windows ضروريًا؛ فهو غير مضمَّن في الملف المضغوط.",
+  settingsPortableModePortable: "محمول — البيانات بجانب الملف التنفيذي",
+  settingsPortableModeInstalled: "مثبَّت — البيانات في AppData",
+  settingsPortableModeFallback: "طُلب الوضع المحمول لكن المجلد غير قابل للكتابة — يُستخدم AppData",
+  settingsPortableDataDir: "مجلد البيانات",
 
   editorTitle: "المحرر",
   editorSubtitle: "حرّر Markdown مع معاينة حية ومخطط ولقطات محفوظة.",

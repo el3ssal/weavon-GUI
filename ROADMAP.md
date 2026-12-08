@@ -77,6 +77,19 @@
   extraction via `--extract-media` into a user-chosen folder.
   Backend/integration-tested; Windows GUI run pending.
 
+- [x] **Portable Windows build** (app side complete; CI workflow
+  change pending owner application, `.github/workflows` 403s via
+  the GitHub App). CI produces a portable zip
+  (`weavon-GUI-portable-windows` artifact + SHA-256 file) next to the
+  installers: app exe + `weavon.exe` sidecar + licenses +
+  `weavon-gui.portable` marker + README. Marker = data (DB/settings,
+  plugins, WebView2 profile) in `data/` next to the exe; read-only
+  folder falls back to AppData with a surfaced warning; env
+  overrides for testing. CI verifies zip contents, checksum and the
+  extracted engine version. WebView2 runtime not bundled (documented
+  in docs/PORTABLE.md). Unit-tested; USB/clean-machine run pending
+  Ahmed's Windows test.
+
 ## Next — verification (required before any release)
 
 - [ ] **Windows run #5 (CI).** First compile check of the 92 Tauri commands

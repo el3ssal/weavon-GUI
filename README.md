@@ -134,12 +134,23 @@ System requirements: Windows 10/11 64-bit, WebView2 (installed on demand),
 ~100 MB disk. No account, no telemetry, no network use except the optional
 WebView2 download and user-configured AI providers.
 
+**Portable (no install):** CI also uploads a (workflow change
+pending owner application — see docs/PORTABLE.md)
+`weavon-GUI-portable-windows` artifact — a zip
+(`weavon-GUI-<version>-portable-windows-x64-<commit>.zip` + `.sha256`)
+you unzip anywhere and run. A `weavon-gui.portable` marker file next
+to the exe keeps the database/settings, plugins and WebView2 profile
+in a `data/` folder beside it instead of AppData; a read-only folder
+falls back to AppData with a visible warning. The WebView2 runtime
+itself is not bundled and must already exist on the machine. Full
+details and limits: [docs/PORTABLE.md](docs/PORTABLE.md).
+
 ## Stack
 
 | Layer | Choice |
 |---|---|
 | Desktop shell | Tauri **2.13.0** (resolved in `src-tauri/Cargo.lock`; `Cargo.toml` requires `tauri = "2"`, a compatible range, not an exact pin — NOT Tauri 3 alpha) |
-| Backend | Rust (stable 1.100.1, edition 2024); shared core crate `weavon_gui_core` + Tauri app crate (96 commands) |
+| Backend | Rust (stable 1.100.1, edition 2024); shared core crate `weavon_gui_core` + Tauri app crate (97 commands) |
 | Frontend | React 19 + TypeScript + Vite (16 pages, i18n en/ar) |
 | Persistence | SQLite (`rusqlite` 0.32.1, bundled) — migrations v1–v3, FTS5 |
 | Engine | Weavon **v0.3.0** bundled as a sidecar binary (see `docs/ENGINE_PIN.md`) |
@@ -217,7 +228,7 @@ weavon-GUI/
     core/               weavon_gui_core: adapter, capabilities, jobs, db,
                         documents, editor, templates, workflows, OCR, AI,
                         search, mobile/* (Android-ready shared core)
-    src/                Tauri app crate: lib.rs (96 commands), main.rs
+    src/                Tauri app crate: lib.rs (97 commands), main.rs
     binaries/           Weavon engine binary (fetched at setup) + README
     capabilities/       Tauri capability sets (least privilege)
     installer/          custom NSIS template (context menu + Send To)

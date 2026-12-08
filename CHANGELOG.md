@@ -10,6 +10,52 @@ All notable changes to weavon-GUI are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added — Portable Windows build (2026-12-08)
+
+- Portable zip produced by CI alongside the installers as the
+  (workflow change pending application: `.github/workflows` edits
+  403 via the GitHub App and are applied by the owner separately;
+  the app-side portable mode below is complete without it)
+  `weavon-GUI-portable-windows` artifact (no release published):
+  `weavon-GUI-<version>-portable-windows-x64-<commit>.zip` + matching
+  `.zip.sha256`. Contents: `weavon-GUI.exe`, the Weavon sidecar as
+  `weavon.exe`, the `weavon-gui.portable` marker file,
+  `README-PORTABLE.md`, our + Weavon's licenses, and a `data/` folder.
+  CI re-opens the zip, asserts every required file, verifies the
+  checksum matches, and runs the extracted `weavon.exe --version`
+  before uploading — the artifact is proven, not assumed.
+- Portable mode: with the marker next to the exe, the database
+  (settings, jobs/logs, presets, library, templates, workflows,
+  watch folders, search index), `plugins/` + `plugin-policy.json`,
+  and the WebView2 profile (`data/webview2/`) live in `data/` beside
+  the executable instead of AppData/LocalAppData. Installed mode is
+  unchanged. Deleting the marker switches the same copy back to
+  AppData. Overrides: `WEAVON_GUI_PORTABLE=1|0`,
+  `WEAVON_GUI_DATA_DIR=<path>`. Settings → Portable mode shows the
+  active layout and data folder (Arabic + English).
+- Read-only portable folder: falls back to the installed AppData
+  folder for that run with a surfaced warning (startup log +
+  Settings) instead of crashing or silently losing data.
+- Honest limits (docs/PORTABLE.md): the WebView2 *runtime* is not
+  bundled and must exist on the machine (only its profile is
+  redirected); AI keys stay in the OS credential store; temp files
+  use `%TEMP%`; single instance is shared with the installed copy,
+  so portable + installed cannot run side by side; hotkey/tray work
+  as before. Main window is now built in `setup()` from the same
+  config (`create: false`) so portable runs can redirect the
+  WebView2 profile; installed runs keep Tauri's default.
+- Engine resolution now also checks plain `weavon.exe`/`weavon`
+  next to the app exe — the name Tauri actually gives the sidecar
+  once installed and in the portable zip (previously only the
+  target-triple names were tried).
+- Verified: 12 new unit tests (marker present/absent, env
+  force on/off, explicit data dir, read-only fallback decision +
+  warning, plain sidecar name, CI/docs wiring) — 233 core tests,
+  frontend build, i18n 766/766, command contract 97/97, fmt/clippy
+  clean. Pending Ahmed's Windows test: unzip on a clean-ish
+  machine/USB, first run, data folder creation, WebView2 profile
+  location, SmartScreen.
+
 ### Changed — White-tile OS icon, sidebar tagline removed (2026-12-08)
 
 - OS icon (installer, taskbar, desktop, Windows Store set, `.ico` with
