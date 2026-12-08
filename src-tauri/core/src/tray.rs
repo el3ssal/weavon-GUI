@@ -188,17 +188,27 @@ mod tests {
 
     #[test]
     fn file_args_skip_executable_and_flags() {
-        let args = argv(&["weavon-gui.exe", "--some-flag", "/docs/a.md", "-x"]);
-        assert_eq!(file_args_from_argv(&args, "/home/user"), vec!["/docs/a.md"]);
+        // A path that is absolute on the host running the test (a
+        // Unix-style "/docs/a.md" is merely rooted, not absolute, on
+        // Windows, and would correctly be resolved against cwd there).
+        let abs = std::env::temp_dir().join("a.md");
+        let abs = abs.to_string_lossy().into_owned();
+        let args = argv(&["weavon-gui.exe", "--some-flag", &abs, "-x"]);
+        assert_eq!(file_args_from_argv(&args, "/home/user"), vec![abs]);
     }
 
     #[test]
     fn file_args_resolve_relative_against_forwarded_cwd() {
+        let cwd = std::env::temp_dir().join("docs");
+        let cwd_str = cwd.to_string_lossy().into_owned();
         let args = argv(&["weavon-gui.exe", "notes.md", "sub/b.docx"]);
-        assert_eq!(
-            file_args_from_argv(&args, "/home/user/docs"),
-            vec!["/home/user/docs/notes.md", "/home/user/docs/sub/b.docx"]
-        );
+        // Expected values built with Path::join so the separator is
+        // the host's (backslash on Windows, slash elsewhere).
+        let expected: Vec<String> = ["notes.md", "sub/b.docx"]
+            .iter()
+            .map(|rel| cwd.join(rel).to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(file_args_from_argv(&args, &cwd_str), expected);
     }
 
     #[test]
@@ -207,7 +217,12 @@ mod tests {
         assert!(file_args_from_argv(&[], "/tmp").is_empty());
         let mut many = vec!["weavon-gui.exe".to_string()];
         for i in 0..(MAX_FORWARDED_FILES + 10) {
-            many.push(format!("/docs/{i}.md"));
+            many.push(
+                std::env::temp_dir()
+                    .join(format!("{i}.md"))
+                    .to_string_lossy()
+                    .into_owned(),
+            );
         }
         assert_eq!(
             file_args_from_argv(&many, "/tmp").len(),
