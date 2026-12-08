@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { basename, fileExtension } from "./api";
 import { AppProvider, useApp } from "./app-context";
-import { I18nProvider } from "./i18n";
+import { I18nProvider, useI18n } from "./i18n";
 import { NavRail } from "./components/NavRail";
 import { TopBar } from "./components/TopBar";
 import { StatusBar } from "./components/StatusBar";
@@ -28,8 +30,84 @@ import "./components/components.css";
 import "./styles/layout.css";
 
 function Shell() {
-  const { page, statusInfo } = useApp();
+  const { page, statusInfo, openInReader, queueDrop, pushToast } = useApp();
+  const { t } = useI18n();
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [dragPaths, setDragPaths] = useState<string[] | null>(null);
+  const pageRef = useRef(page);
+  pageRef.current = page;
+
+  /** Route files dropped anywhere on the window to the current page. */
+  const handleDrop = useCallback(
+    (paths: string[]) => {
+      if (paths.length === 0) return;
+      const current = pageRef.current;
+      if (current === "convert") {
+        queueDrop(current, paths);
+        pushToast(`${t("dropAdded")}: ${paths.length}`, "success");
+      } else if (current === "library") {
+        // Library itself toasts how many were actually added.
+        queueDrop(current, paths);
+      } else if (current === "compare") {
+        queueDrop("compare", paths.slice(0, 2));
+        if (paths.length > 2) pushToast(t("dropCompareExtra"), "info");
+      } else if (
+        current === "editor" &&
+        ["md", "markdown"].includes(fileExtension(paths[0]))
+      ) {
+        queueDrop("editor", [paths[0]]);
+        if (paths.length > 1) pushToast(t("dropFirstOnly"), "info");
+      } else if (paths.length === 1) {
+        openInReader(paths[0]);
+      } else if (current === "reader" || current === "editor") {
+        openInReader(paths[0]);
+        pushToast(t("dropFirstOnly"), "info");
+      } else {
+        // Several files from Home (or anywhere else) go to Convert.
+        queueDrop("convert", paths);
+        pushToast(`${t("dropAdded")}: ${paths.length}`, "success");
+      }
+    },
+    [openInReader, queueDrop, pushToast, t],
+  );
+
+  // Native Tauri drag-and-drop: gives real filesystem paths (HTML5 drop
+  // cannot). Outside Tauri (plain `vite dev`) this simply never fires.
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    let cancelled = false;
+    try {
+      void getCurrentWebview()
+        .onDragDropEvent((event) => {
+          const payload = event.payload;
+          if (payload.type === "enter") setDragPaths(payload.paths);
+          else if (payload.type === "leave") setDragPaths(null);
+          else if (payload.type === "drop") {
+            setDragPaths(null);
+            handleDrop(payload.paths);
+          }
+        })
+        .then((fn) => {
+          if (cancelled) fn();
+          else unlisten = fn;
+        })
+        .catch(() => undefined);
+    } catch {
+      // Not running inside Tauri — no native drop events.
+    }
+    // Never let a stray HTML5 file drop navigate the webview away.
+    const prevent = (e: DragEvent) => {
+      if (e.dataTransfer?.types.includes("Files")) e.preventDefault();
+    };
+    window.addEventListener("dragover", prevent);
+    window.addEventListener("drop", prevent);
+    return () => {
+      cancelled = true;
+      unlisten?.();
+      window.removeEventListener("dragover", prevent);
+      window.removeEventListener("drop", prevent);
+    };
+  }, [handleDrop]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -69,6 +147,24 @@ function Shell() {
       </div>
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
       <ToastHost />
+      {dragPaths ? (
+        <div className="drop-overlay" aria-hidden="true">
+          <div className="drop-overlay-card">
+            <div className="drop-overlay-title">{t("dropTitle")}</div>
+            <div className="drop-overlay-hint">{t("dropHint")}</div>
+            <div className="drop-overlay-files">
+              {dragPaths.slice(0, 4).map((path) => (
+                <span key={path} className="drop-overlay-file">
+                  {basename(path)}
+                </span>
+              ))}
+              {dragPaths.length > 4 ? (
+                <span className="drop-overlay-file">+{dragPaths.length - 4}</span>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

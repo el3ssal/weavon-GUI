@@ -82,6 +82,11 @@ export const en = {
   homeOpenDiagnostics: "Open diagnostics",
   homeLibrary: "Library",
   homeLibraryEmpty: "Your library is empty. Add documents from History.",
+  dropTitle: "Drop to open",
+  dropHint: "Files go to the current page — Convert, Reader, Compare, Editor or Library.",
+  dropAdded: "Files added",
+  dropFirstOnly: "Only the first file was opened.",
+  dropCompareExtra: "Compare uses the first two files.",
 
   convertTitle: "Convert",
   convertSubtitle: "Convert documents between formats with the Weavon engine.",

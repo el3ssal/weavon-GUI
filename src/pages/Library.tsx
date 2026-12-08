@@ -21,7 +21,7 @@ import { Spinner } from "../components/Spinner";
 import { IconClose } from "../components/icons";
 
 export function Library() {
-  const { pushToast, openInReader } = useApp();
+  const { pushToast, openInReader, pendingDrop, consumeDrop } = useApp();
   const { t } = useI18n();
 
   const [collections, setCollections] = useState<Collection[] | null>(null);
@@ -95,6 +95,27 @@ export function Library() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Files dropped on the window are added to the library.
+  useEffect(() => {
+    const dropped = consumeDrop("library");
+    if (!dropped) return;
+    void (async () => {
+      let added = 0;
+      for (const path of dropped) {
+        try {
+          await api.addLibraryItem(path);
+          added += 1;
+        } catch (err) {
+          pushToast(errMessage(err), "error");
+        }
+      }
+      if (added > 0) {
+        pushToast(`${t("dropAdded")}: ${added}`, "success");
+        await load();
+      }
+    })();
+  }, [pendingDrop, consumeDrop, load, pushToast, t]);
 
   const createCollection = async () => {
     if (!newCollection.trim()) return;

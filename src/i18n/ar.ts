@@ -84,6 +84,11 @@ export const ar: Dict = {
   homeOpenDiagnostics: "فتح التشخيص",
   homeLibrary: "المكتبة",
   homeLibraryEmpty: "مكتبتك فارغة. أضف مستندات من السجل.",
+  dropTitle: "أفلت للفتح",
+  dropHint: "تذهب الملفات إلى الصفحة الحالية — التحويل أو القارئ أو المقارنة أو المحرر أو المكتبة.",
+  dropAdded: "أُضيفت الملفات",
+  dropFirstOnly: "فُتح الملف الأول فقط.",
+  dropCompareExtra: "تستخدم المقارنة أول ملفين.",
 
   convertTitle: "تحويل",
   convertSubtitle: "حوّل المستندات بين الصيغ باستخدام محرك Weavon.",

@@ -66,7 +66,7 @@ export function Home() {
     <div className="page">
       <div className="page-header">
         <h1>{t("homeTitle")}</h1>
-        <p>{t("homeWelcome")}</p>
+        <p>{t("homeWelcome")} {t("dropHint")}</p>
       </div>
 
       {!engine?.available ? (

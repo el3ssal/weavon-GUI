@@ -36,8 +36,16 @@ interface PresetOptions {
 }
 
 export function Convert() {
-  const { capabilities, capabilitiesError, reloadCapabilities, settings, pushToast, setActiveJobs } =
-    useApp();
+  const {
+    capabilities,
+    capabilitiesError,
+    reloadCapabilities,
+    settings,
+    pushToast,
+    setActiveJobs,
+    pendingDrop,
+    consumeDrop,
+  } = useApp();
   const { t } = useI18n();
 
   const [files, setFiles] = useState<FileEntry[]>([]);
@@ -95,24 +103,34 @@ export function Convert() {
     setActiveJobs(runningCount);
   }, [runningCount, setActiveJobs]);
 
-  const addFiles = async () => {
-    setPickError(null);
-    try {
-      const picked = await pickFiles();
+  const addPaths = useCallback(
+    (picked: string[]) => {
       if (picked.length === 0) return;
       setFiles((prev) => {
         const existing = new Set(prev.map((f) => f.path));
-        const next = [...prev, ...picked.filter((p) => !existing.has(p)).map((path) => ({ path }))];
-        return next;
+        return [...prev, ...picked.filter((p) => !existing.has(p)).map((path) => ({ path }))];
       });
       // Pre-select the input format from the first new file's extension.
-      const first = picked[0];
-      const ext = fileExtension(first);
+      const ext = fileExtension(picked[0]);
       if (ext && inputFormats.includes(ext)) setFromFormat(ext);
+    },
+    [inputFormats],
+  );
+
+  const addFiles = async () => {
+    setPickError(null);
+    try {
+      addPaths(await pickFiles());
     } catch (err) {
       setPickError(errMessage(err));
     }
   };
+
+  // Files dropped on the window while Convert is (or becomes) current.
+  useEffect(() => {
+    const dropped = consumeDrop("convert");
+    if (dropped) addPaths(dropped);
+  }, [pendingDrop, consumeDrop, addPaths]);
 
   const removeFile = (path: string) => {
     setFiles((prev) => prev.filter((f) => f.path !== path));

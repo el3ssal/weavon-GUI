@@ -27,7 +27,7 @@ import { IconClose } from "../components/icons";
 type SaveStatus = "idle" | "saving" | "saved" | "error";
 
 export function Editor() {
-  const { pushToast, setStatusInfo, setActiveJobs } = useApp();
+  const { pushToast, setStatusInfo, setActiveJobs, pendingDrop, consumeDrop } = useApp();
   const { t } = useI18n();
 
   const [path, setPath] = useState<string | null>(null);
@@ -135,6 +135,12 @@ export function Editor() {
     },
     [applyDocument, loadOutline, loadFrontmatter, loadSnapshots],
   );
+
+  // A Markdown file dropped on the window opens here.
+  useEffect(() => {
+    const dropped = consumeDrop("editor");
+    if (dropped?.[0]) void loadFile(dropped[0]);
+  }, [pendingDrop, consumeDrop, loadFile]);
 
   const browse = async () => {
     try {

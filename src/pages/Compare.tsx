@@ -1,7 +1,8 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, basename, errMessage } from "../api";
 import { pickFile } from "../dialog";
 import { useI18n } from "../i18n";
+import { useApp } from "../app-context";
 import { Button } from "../components/Button";
 import { EmptyState } from "../components/EmptyState";
 import { SplitPane } from "../components/SplitPane";
@@ -66,6 +67,7 @@ export function renderCriticMarkup(text: string): ReactNode[] {
 
 export function Compare() {
   const { t } = useI18n();
+  const { pendingDrop, consumeDrop } = useApp();
   const [aPath, setAPath] = useState<string | null>(null);
   const [bPath, setBPath] = useState<string | null>(null);
   const [aText, setAText] = useState<string | null>(null);
@@ -74,27 +76,42 @@ export function Compare() {
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const loadSide = useCallback(async (which: "a" | "b", picked: string) => {
+    if (which === "a") {
+      setAPath(picked);
+      setAText(null);
+    } else {
+      setBPath(picked);
+      setBText(null);
+    }
+    setResult(null);
+    const text = await api.readTextFile(picked);
+    if (which === "a") setAText(text.content);
+    else setBText(text.content);
+  }, []);
+
   const pick = async (which: "a" | "b") => {
     try {
       const picked = await pickFile();
-      if (!picked) return;
-      if (which === "a") {
-        setAPath(picked);
-        setAText(null);
-        setResult(null);
-        const text = await api.readTextFile(picked);
-        setAText(text.content);
-      } else {
-        setBPath(picked);
-        setBText(null);
-        setResult(null);
-        const text = await api.readTextFile(picked);
-        setBText(text.content);
-      }
+      if (picked) await loadSide(which, picked);
     } catch (err) {
       setError(errMessage(err));
     }
   };
+
+  // Dropped files fill Original then Revised.
+  useEffect(() => {
+    const dropped = consumeDrop("compare");
+    if (!dropped) return;
+    void (async () => {
+      try {
+        if (dropped[0]) await loadSide("a", dropped[0]);
+        if (dropped[1]) await loadSide("b", dropped[1]);
+      } catch (err) {
+        setError(errMessage(err));
+      }
+    })();
+  }, [pendingDrop, consumeDrop, loadSide]);
 
   const run = async () => {
     if (!aPath || !bPath) return;
