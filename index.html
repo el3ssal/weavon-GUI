@@ -1,14 +1,109 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>weavon-GUI</title>
-  </head>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>weavon-GUI — a Windows document workspace powered by Weavon</title>
+<meta name="description" content="weavon-GUI is a free, open-source Windows desktop app to convert, read, compare, chunk, inspect and publish documents — local-first, English and Arabic (RTL), built on the Weavon engine.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><div class="wrap"><nav aria-label="Main">
+<a class="brand" href="./"><img src="assets/logo.svg" alt="">weavon-GUI</a>
+<a class="link" href="#features">Features</a>
+<a class="link" href="#screenshots">Screenshots</a>
+<a class="link" href="#download">Download</a>
+<a class="link" href="#faq">FAQ</a>
+<span class="spacer"></span>
+<a class="link" href="ar.html" lang="ar">العربية</a>
+<a class="link" href="https://github.com/el3ssal/weavon-GUI">GitHub</a>
+<button class="toggle" id="theme" type="button" aria-label="Toggle dark / light theme">◐ Theme</button>
+</nav></div></header>
 
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
-  </body>
+<main class="wrap">
+<div class="hero">
+<img class="logo" src="assets/logo.svg" alt="weavon-GUI icon: a slate-blue document with a diagonal band">
+<h1>Your documents,<br>ready to work.</h1>
+<p class="pitch">weavon-GUI is a polished Windows workspace for converting, reading, comparing and publishing documents — local-first, in English and Arabic, powered by the open-source <a href="https://weavon.org/">Weavon</a> engine.</p>
+<a class="btn primary" href="#download">Download for Windows</a>
+<a class="btn ghost" href="https://github.com/el3ssal/weavon-GUI">View on GitHub</a>
+<div class="shot"><img src="assets/shots/home.jpg" alt="weavon-GUI Home page on Windows: engine health, quick actions and recent files" width="1280" height="738"></div>
+</div>
+
+<section id="features">
+<h2>Everything a document needs</h2>
+<p class="lead">One calm, document-first window instead of a pile of command-line flags. Drop files anywhere — they route to the page you are on.</p>
+<div class="grid">
+<div class="card"><h3>Convert</h3><p>Markdown, HTML, PDF, DOCX, EPUB and more, single or batch, with presets, citations, PDF watermark and page numbers.</p></div>
+<div class="card"><h3>Reader</h3><p>Faithful rendered preview with outline, focus mode and <kbd>Ctrl+F</kbd> find with highlighting.</p></div>
+<div class="card"><h3>Compare</h3><p>Semantic diff between two documents — additions, deletions, moves — with change navigation and report export.</p></div>
+<div class="card"><h3>Chunk for AI / RAG</h3><p>Heading-aware chunking with token estimates and JSONL export, ready for retrieval pipelines.</p></div>
+<div class="card"><h3>Inspect</h3><p>Format, structure, metadata, outline, lint issues, and a links &amp; assets inventory with local checks and media extraction.</p></div>
+<div class="card"><h3>Editor</h3><p>Markdown editing with live preview, frontmatter, outline reordering, autosave and snapshots.</p></div>
+<div class="card"><h3>Library &amp; Search</h3><p>Collections, tags, favourites, templates, watched folders, and local full-text search over your documents.</p></div>
+<div class="card"><h3>Workflows</h3><p>Chain convert → chunk → merge → publish steps into one saved, repeatable run.</p></div>
+<div class="card"><h3>OCR</h3><p>Guided setup for a locally installed Tesseract engine, with Arabic and English recognition — nothing is uploaded.</p></div>
+<div class="card"><h3>Publish</h3><p>Export to web page, PDF, Word, EPUB, print preview, and generate <code>llms.txt</code> for AI tools.</p></div>
+<div class="card"><h3>AI edit review</h3><p>Bring your own OpenAI-compatible provider (OpenAI, OpenRouter, Groq, Ollama…): preview the diff, accept or reject. Your key stays in the OS credential store.</p></div>
+<div class="card"><h3>Windows-native comfort</h3><p><kbd>Ctrl+K</kbd> command palette, global hotkey, system tray, single instance, drag-and-drop, and a portable mode that runs from a folder or USB stick.</p></div>
+<div class="card"><h3>English &amp; Arabic</h3><p>Full Arabic interface with right-to-left layout, Arabic PDF shaping via the engine, and mixed-direction documents handled properly.</p></div>
+<div class="card"><h3>Private by design</h3><p>Local-first: no account, no telemetry. Your files stay on your machine; the only network use is an AI provider you configure yourself.</p></div>
+</div>
+</section>
+
+<section id="screenshots">
+<h2>Real screenshots</h2>
+<p class="lead">Captured from the actual app running on Windows — no mockups.</p>
+<div class="gallery">
+<figure><img src="assets/shots/convert.jpg" alt="Convert page with format pickers and PDF options" loading="lazy"><figcaption>Convert — formats, presets, PDF watermark &amp; page numbers</figcaption></figure>
+<figure><img src="assets/shots/reader.jpg" alt="Reader page" loading="lazy"><figcaption>Reader — rendered preview with outline</figcaption></figure>
+<figure><img src="assets/shots/compare.jpg" alt="Compare page" loading="lazy"><figcaption>Compare — see exactly what changed</figcaption></figure>
+<figure><img src="assets/shots/inspect.jpg" alt="Inspect page" loading="lazy"><figcaption>Inspect — structure, metadata, links &amp; assets</figcaption></figure>
+<figure><img src="assets/shots/ocr.jpg" alt="OCR page showing Tesseract detected" loading="lazy"><figcaption>OCR — local Tesseract, detected automatically</figcaption></figure>
+<figure><img src="assets/shots/ai.jpg" alt="AI page with provider configuration" loading="lazy"><figcaption>AI — your provider, your key, diff before anything is written</figcaption></figure>
+<figure><img src="assets/shots/publish.jpg" alt="Publish page with export targets" loading="lazy"><figcaption>Publish — HTML, PDF, DOCX, EPUB, llms.txt</figcaption></figure>
+<figure><img src="assets/shots/history.jpg" alt="History page with succeeded conversion jobs" loading="lazy"><figcaption>History — every job, succeeded or explained</figcaption></figure>
+<figure><img src="assets/shots/settings.jpg" alt="Settings page with theme, language and hotkey options" loading="lazy"><figcaption>Settings — theme, language, accent, global hotkey</figcaption></figure>
+</div>
+</section>
+
+<section>
+<h2>From the Weavon team</h2>
+<blockquote>
+<p>“Thanks @el3ssal for building weavon-GUI and writing ENGINE_AUDIT.md. Weavon v0.3.0 is live … and addresses several items from the audit, including removing unreferenced DOCX round-trip anchors, Arabic and RTL PDF shaping, .ttc font collections, layout-aware PDF reading…”</p>
+<footer>— <strong>dvgyl</strong>, Weavon team, on <a href="https://github.com/el3ssal/weavon-GUI/issues/3">issue #3</a> in the weavon-GUI repository</footer>
+</blockquote>
+</section>
+
+<section id="download">
+<h2>Download</h2>
+<p class="lead">The first public release is being prepared. Until it lands, builds are available as artifacts from the repository's Windows CI, and the full source is on GitHub.</p>
+<div class="grid">
+<div class="card"><h3>Installer (.exe / .msi)</h3><p>The normal way: installs weavon-GUI with Start-menu and Explorer integration. <br><a href="https://github.com/el3ssal/weavon-GUI/releases">GitHub Releases →</a></p></div>
+<div class="card"><h3>Portable (.zip)</h3><p>No installation: unzip anywhere — even a USB stick — and run. Data lives beside the executable. <br><a href="https://github.com/el3ssal/weavon-GUI/releases">GitHub Releases →</a></p></div>
+<div class="card"><h3>Source</h3><p>Free and open source under MIT OR Apache-2.0. Build it yourself or contribute. <br><a href="https://github.com/el3ssal/weavon-GUI">github.com/el3ssal/weavon-GUI →</a></p></div>
+</div>
+</section>
+
+<section id="faq">
+<h2>FAQ</h2>
+<details><summary>Is this the official Weavon app?</summary><p>No. weavon-GUI is an independent project by Ahmed Ashraf Elassal. It bundles and wraps the open-source <a href="https://weavon.org/">Weavon</a> engine (MIT OR Apache-2.0) as a sidecar; the Weavon maintainers do not endorse it, though they have kindly acknowledged it.</p></details>
+<details><summary>Which platforms are supported?</summary><p>Windows first — installer and portable builds. The architecture is Android-ready, but there is no Android build yet, and Linux is deferred.</p></details>
+<details><summary>Does OCR work out of the box?</summary><p>OCR uses a locally installed Tesseract engine; the app detects it, guides you through installing it (including Arabic language data), and never sends images to a service. The Weavon engine itself has no built-in OCR.</p></details>
+<details><summary>What about Arabic PDFs?</summary><p>Arabic and RTL shaping are handled by the engine. For correct Arabic glyphs in generated PDFs, install the engine's Arabic font once (<code>weavon setup --fonts arabic</code>); the app warns you when it is missing.</p></details>
+<details><summary>Is my data private?</summary><p>Yes. The app is local-first with no account and no telemetry. The only optional network use is an AI provider you configure with your own API key, stored in the Windows credential store and sent only to that provider, only when you run an AI action.</p></details>
+<details><summary>What does it cost?</summary><p>Nothing. weavon-GUI is free and open source under MIT OR Apache-2.0.</p></details>
+</section>
+</main>
+
+<footer class="site"><div class="wrap">
+<p><strong>weavon-GUI</strong> — built by <a href="https://github.com/el3ssal">Ahmed Ashraf Elassal</a>. Licensed MIT OR Apache-2.0.</p>
+<p>Powered by <a href="https://weavon.org/">Weavon</a> (<a href="https://github.com/weavon/weavon">github.com/weavon/weavon</a>), the open-source document engine. weavon-GUI is an independent project and is not affiliated with or endorsed by the Weavon maintainers.</p>
+</div></footer>
+<script>
+const t=document.getElementById('theme');
+t.addEventListener('click',()=>{const r=document.documentElement;const dark=r.dataset.theme?r.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;r.dataset.theme=dark?'light':'dark';});
+</script>
+</body>
 </html>
