@@ -13,6 +13,7 @@ import {
   IconOcr,
   IconPublish,
   IconReader,
+  LogoMark,
   IconSearch,
   IconSettings,
   IconTemplate,
@@ -56,7 +57,7 @@ export function NavRail() {
     <nav className="nav-rail" aria-label="Primary">
       <div className="nav-brand">
         <span className="nav-brand-mark" aria-hidden>
-          w
+          <LogoMark size={30} />
         </span>
         <span>
           <span className="nav-brand-name">{t("appName")}</span>
