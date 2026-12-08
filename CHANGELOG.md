@@ -54,6 +54,20 @@ All notable changes to weavon-GUI are documented here. The format is based on
   machine/USB, first run, data folder creation, WebView2 profile
   location, SmartScreen.
 
+### Changed — Slate-blue OS icon (2026-12-08)
+
+- OS icon (installer, taskbar, desktop, Windows Store set, `.ico` with
+  16/24/32/48/64/128/256, `.icns`, all PNG sizes) and favicon
+  recoloured at Ahmed's request after his Windows test: slate-blue
+  document (`#475569`) with a light diagonal band (`#CBD5E1`) on a
+  transparent background, replacing the white-tile design, so it reads
+  on both dark and light backgrounds. Source `src/assets/logo-os.svg`
+  updated; verified on one contact sheet at 128/64/32/16 px on dark
+  and light backgrounds. The in-app theme-aware sidebar logo (black in
+  light, white outline in dark) and the white-outline tray icon are
+  unchanged. Windows may keep showing the previous icon from its icon
+  cache until it refreshes.
+
 ### Changed — White-tile OS icon, sidebar tagline removed (2026-12-08)
 
 - OS icon (installer, taskbar, desktop, Windows Store set, `.ico` with
