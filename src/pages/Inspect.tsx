@@ -3,6 +3,8 @@ import {
   api,
   errMessage,
   wordCount,
+  type DocumentLinksResult,
+  type ExtractAssetsResult,
   type InspectResult,
   type LintResult,
   type MetadataPreview,
@@ -11,7 +13,7 @@ import {
   type RegexPreviewResult,
   type SanitizeResult,
 } from "../api";
-import { pickFile, pickSaveFile } from "../dialog";
+import { pickFile, pickFolder, pickSaveFile } from "../dialog";
 import { useI18n } from "../i18n";
 import { Button } from "../components/Button";
 import { EmptyState } from "../components/EmptyState";
@@ -34,6 +36,11 @@ export function Inspect() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<"formatted" | "original">("formatted");
+  const [links, setLinks] = useState<DocumentLinksResult | null>(null);
+  const [linksError, setLinksError] = useState<string | null>(null);
+  const [extract, setExtract] = useState<ExtractAssetsResult | null>(null);
+  const [extractBusy, setExtractBusy] = useState(false);
+  const [extractError, setExtractError] = useState<string | null>(null);
 
   /* --- Tools: regex / metadata / sanitize (preview before apply) --- */
   const [regexPattern, setRegexPattern] = useState("");
@@ -61,6 +68,10 @@ export function Inspect() {
     setLint(null);
     setFormatted(null);
     setOriginal(null);
+    setLinks(null);
+    setLinksError(null);
+    setExtract(null);
+    setExtractError(null);
     try {
       const [insp, lintRes, fmt, text] = await Promise.all([
         api.inspectDocument(filePath),
@@ -73,6 +84,13 @@ export function Inspect() {
       setFormatted(fmt);
       setOriginal(text.content);
       setStatusInfo({ format: insp.format, wordCount: wordCount(text.content) });
+      // Link inventory is best-effort: a format the engine can inspect
+      // but not turn into an AST must not fail the whole page.
+      try {
+        setLinks(await api.documentLinks(filePath));
+      } catch (err) {
+        setLinksError(errMessage(err));
+      }
     } catch (err) {
       setError(errMessage(err));
     } finally {
@@ -99,6 +117,22 @@ export function Inspect() {
       pushToast(t("toastCopied"), "success");
     } catch {
       pushToast(t("toastCopyFailed"), "error");
+    }
+  };
+
+  const runExtract = async () => {
+    if (!path) return;
+    try {
+      const dir = await pickFolder();
+      if (!dir) return;
+      setExtractBusy(true);
+      setExtractError(null);
+      setExtract(await api.extractAssets(path, dir));
+    } catch (err) {
+      setExtractError(errMessage(err));
+      setExtract(null);
+    } finally {
+      setExtractBusy(false);
     }
   };
 
@@ -242,7 +276,69 @@ export function Inspect() {
                 <h2 className="card-title">{t("inspectFormat")}</h2>
                 <p style={{ fontSize: 14, marginTop: 6 }}>
                   {inspect?.format ?? t("commonUnknown")}
+                  {inspect?.mode ? (
+                    <span className="muted">
+                      {" · "}
+                      {t("inspectMode")}: {inspect.mode}
+                    </span>
+                  ) : null}
+                  {inspect?.config ? (
+                    <span className="muted">
+                      {" · "}
+                      {t("inspectConfig")}: <span className="path">{inspect.config}</span>
+                    </span>
+                  ) : null}
                 </p>
+                {inspect?.counts ? (
+                  <>
+                    <h2 className="card-title" style={{ marginTop: 16 }}>
+                      {t("inspectCounts")}
+                    </h2>
+                    <div className="row-wrap" style={{ marginTop: 8 }}>
+                      {(
+                        [
+                          ["inspectCountBlocks", inspect.counts.blocks],
+                          ["inspectCountInlines", inspect.counts.inlines],
+                          ["inspectCountHeadings", inspect.counts.headings],
+                          ["inspectCountTables", inspect.counts.tables],
+                          ["inspectCountCode", inspect.counts.code_blocks],
+                          ["inspectCountImages", inspect.counts.images],
+                          ["inspectCountLinks", inspect.counts.links],
+                        ] as const
+                      ).map(([key, n]) => (
+                        <span key={key} className="pill pill-muted">
+                          {t(key)}: {n}
+                        </span>
+                      ))}
+                    </div>
+                  </>
+                ) : null}
+                <h2 className="card-title" style={{ marginTop: 16 }}>
+                  {t("inspectMetadataKeys")}
+                </h2>
+                {inspect && inspect.metadata_keys.length > 0 ? (
+                  <div className="row-wrap" style={{ marginTop: 8 }}>
+                    {inspect.metadata_keys.map((k) => (
+                      <span key={k} className="pill pill-muted mono">
+                        {k}
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="muted" style={{ fontSize: 13, marginTop: 6 }}>
+                    {t("inspectNoMetadata")}
+                  </p>
+                )}
+                {inspect && inspect.extensions.length > 0 ? (
+                  <>
+                    <h2 className="card-title" style={{ marginTop: 16 }}>
+                      {t("inspectExtensions")} ({inspect.extensions.length})
+                    </h2>
+                    <p className="muted mono" style={{ fontSize: 12, marginTop: 6 }}>
+                      {inspect.extensions.join(" ")}
+                    </p>
+                  </>
+                ) : null}
                 <h2 className="card-title" style={{ marginTop: 16 }}>
                   {t("inspectHeadings")}
                 </h2>
@@ -252,9 +348,17 @@ export function Inspect() {
                   </p>
                 ) : (
                   <ul className="outline-list" style={{ marginTop: 6 }}>
-                    {inspect?.headings.map((h, i) => (
-                      <li key={`${i}-${h}`}>
-                        <span className="outline-item">{h}</span>
+                    {(inspect?.outline.length
+                      ? inspect.outline
+                      : (inspect?.headings.map((title) => ({ level: 1, title })) ?? [])
+                    ).map((h, i) => (
+                      <li
+                        key={`${i}-${h.title}`}
+                        style={{ paddingInlineStart: (h.level - 1) * 16 }}
+                      >
+                        <span className="outline-item">
+                          <span className="muted mono">H{h.level}</span> {h.title}
+                        </span>
                       </li>
                     ))}
                   </ul>
@@ -267,6 +371,110 @@ export function Inspect() {
                     <pre className="mono-block" style={{ marginTop: 6 }}>
                       {inspect.raw}
                     </pre>
+                  </>
+                ) : null}
+              </section>
+
+              <section className="card">
+                <h2 className="card-title">{t("inspectLinks")}</h2>
+                <p className="card-sub" style={{ marginTop: 4 }}>{t("inspectLinksHint")}</p>
+                {linksError ? (
+                  <p className="error-text" style={{ marginTop: 8 }}>{linksError}</p>
+                ) : !links || links.links.length === 0 ? (
+                  <p className="muted" style={{ fontSize: 13, marginTop: 8 }}>
+                    {t("inspectLinksEmpty")}
+                  </p>
+                ) : (
+                  <>
+                    <p className="muted" style={{ fontSize: 13, marginTop: 8 }}>
+                      {links.links.length} · {links.broken} / {links.unchecked}{" "}
+                      {t("inspectLinksSummary")}
+                    </p>
+                    <table className="data-table" style={{ marginTop: 6 }}>
+                      <thead>
+                        <tr>
+                          <th>{t("inspectLinkKind")}</th>
+                          <th>{t("inspectLinkText")}</th>
+                          <th>{t("inspectLinkTarget")}</th>
+                          <th>{t("inspectLinkStatus")}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {links.links.map((l, i) => (
+                          <tr key={i}>
+                            <td>{l.kind === "image" ? t("inspectKindImage") : t("inspectKindLink")}</td>
+                            <td>{l.text || "—"}</td>
+                            <td className="mono" dir="ltr" style={{ wordBreak: "break-all" }}>
+                              {l.target}
+                              {l.size_bytes !== null ? (
+                                <span className="muted"> ({l.size_bytes} B)</span>
+                              ) : null}
+                            </td>
+                            <td>
+                              <span
+                                className={
+                                  l.status === "ok" || l.status === "anchor-ok"
+                                    ? "pill pill-success"
+                                    : l.status === "unchecked"
+                                      ? "pill pill-muted"
+                                      : "pill pill-warning"
+                                }
+                              >
+                                {l.status === "ok"
+                                  ? t("inspectStatusOk")
+                                  : l.status === "missing"
+                                    ? t("inspectStatusMissing")
+                                    : l.status === "anchor-ok"
+                                      ? t("inspectStatusAnchorOk")
+                                      : l.status === "anchor-missing"
+                                        ? t("inspectStatusAnchorMissing")
+                                        : t("inspectStatusUnchecked")}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </>
+                )}
+                <h3 className="card-title" style={{ marginTop: 20 }}>{t("inspectExtract")}</h3>
+                <p className="card-sub" style={{ marginTop: 4 }}>{t("inspectExtractHint")}</p>
+                <div className="row-wrap" style={{ marginTop: 12 }}>
+                  <Button onClick={() => void runExtract()} disabled={extractBusy}>
+                    {extractBusy ? <Spinner /> : null} {t("inspectExtractChoose")}
+                  </Button>
+                </div>
+                {extractError ? (
+                  <p className="error-text" style={{ marginTop: 8 }}>{extractError}</p>
+                ) : null}
+                {extract ? (
+                  extract.assets.length === 0 ? (
+                    <p className="muted" style={{ fontSize: 13, marginTop: 10 }}>
+                      {t("inspectExtractNone")}
+                    </p>
+                  ) : (
+                    <>
+                      <p className="muted" style={{ fontSize: 13, marginTop: 10 }}>
+                        {extract.assets.length} {t("inspectExtractDone")}{" "}
+                        <span className="path">{extract.output_dir}</span>
+                      </p>
+                      <ul style={{ marginTop: 6, paddingInlineStart: 18, fontSize: 13 }}>
+                        {extract.assets.map((a) => (
+                          <li key={a.path}>
+                            <span className="path">{a.path}</span>{" "}
+                            <span className="muted">({a.size_bytes} B)</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  )
+                ) : null}
+                {extract?.warnings ? (
+                  <>
+                    <p className="muted" style={{ fontSize: 13, marginTop: 10 }}>
+                      {t("inspectExtractWarnings")}:
+                    </p>
+                    <pre className="mono-block" style={{ marginTop: 6 }}>{extract.warnings}</pre>
                   </>
                 ) : null}
               </section>

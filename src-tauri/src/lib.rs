@@ -18,15 +18,15 @@ use weavon_gui_core::mobile::plugins::{Permission, PluginManifest, PolicyDecisio
 use weavon_gui_core::models::{
     AiDiagnostics, AiEditDecision, AiEditPreview, AiKeyStatus, AiProvider, BackupSummary,
     BuildRequest, Capabilities, ChunkRequest, CitationInsertResult, CitationKey, Collection,
-    ConvertRequest, DiffRequest, DiffResult, DoctorResult, DocumentContent, EngineStatus,
-    EngineTemplate, FormatPreviewResult, Frontmatter, FrontmatterField, Heading, InspectResult,
-    Job, LibraryItem, LintResult, LlmsTxtResult, MergeRequest, MetadataPreview,
-    MetadataStripResult, OcrDiagnostics, OcrRequest, PackageRepoRequest, PdfDiagnostics, Preset,
-    PreviewResult, PrintPreview, PublishExportRequest, PublishTarget, RecentFile, RegexApplyResult,
-    RegexPreviewResult, RenderCitationsResult, RenderPreviewRequest, SanitizeResult,
-    SavePresetRequest, ScaffoldResult, SearchIndexStats, SearchResult, Settings, SnapshotInfo,
-    SplitRequest, TextFileContent, TtsDiagnostics, UserTemplate, WatchEvent, WatchFolder,
-    WorkflowDef,
+    ConvertRequest, DiffRequest, DiffResult, DoctorResult, DocumentContent, DocumentLinksResult,
+    EngineStatus, EngineTemplate, ExtractAssetsResult, FormatPreviewResult, Frontmatter,
+    FrontmatterField, Heading, InspectResult, Job, LibraryItem, LintResult, LlmsTxtResult,
+    MergeRequest, MetadataPreview, MetadataStripResult, OcrDiagnostics, OcrRequest,
+    PackageRepoRequest, PdfDiagnostics, Preset, PreviewResult, PrintPreview, PublishExportRequest,
+    PublishTarget, RecentFile, RegexApplyResult, RegexPreviewResult, RenderCitationsResult,
+    RenderPreviewRequest, SanitizeResult, SavePresetRequest, ScaffoldResult, SearchIndexStats,
+    SearchResult, Settings, SnapshotInfo, SplitRequest, TextFileContent, TtsDiagnostics,
+    UserTemplate, WatchEvent, WatchFolder, WorkflowDef,
 };
 use weavon_gui_core::now_iso;
 
@@ -121,6 +121,30 @@ fn inspect_document(
     path: String,
 ) -> Result<InspectResult, String> {
     jobs::ops::inspect_document(state.manager.engine(), PathBuf::from(&path).as_path())
+}
+
+#[tauri::command]
+fn document_links(
+    state: tauri::State<'_, AppState>,
+    path: String,
+) -> Result<DocumentLinksResult, String> {
+    weavon_gui_core::inspect_extras::document_links(
+        state.manager.engine(),
+        PathBuf::from(&path).as_path(),
+    )
+}
+
+#[tauri::command]
+fn extract_assets(
+    state: tauri::State<'_, AppState>,
+    path: String,
+    output_dir: String,
+) -> Result<ExtractAssetsResult, String> {
+    weavon_gui_core::inspect_extras::extract_assets(
+        state.manager.engine(),
+        PathBuf::from(&path).as_path(),
+        PathBuf::from(&output_dir).as_path(),
+    )
 }
 
 #[tauri::command]
@@ -1050,6 +1074,8 @@ pub fn run() {
             run_diff,
             lint_document,
             inspect_document,
+            document_links,
+            extract_assets,
             format_preview,
             render_preview,
             get_job,

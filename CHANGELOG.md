@@ -10,6 +10,33 @@ All notable changes to weavon-GUI are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added — Inspect extras: structure, links & assets, extraction (2026-12-08)
+
+- Inspect page now shows everything the pinned engine's `inspect --json`
+  actually emits and the UI previously dropped: mode, project config,
+  element counts (blocks/inlines/headings/tables/code blocks/images/
+  links), metadata keys, extensions, and the leveled outline (H1/H2/…).
+- New **Links & assets** card: every link and image from the engine's
+  JSON AST (all input formats), with local file targets checked for
+  existence relative to the document folder and `#anchor` targets
+  checked against identifiers in the document. External, `mailto:` and
+  other-scheme targets are listed as **unchecked** — the app makes no
+  network calls (the engine's `--allow-network` is forbidden by the
+  security allowlist and there is no HTTP client), so no external
+  reachability is claimed. `data:` images are reported as embedded.
+- **Extract assets**: copies embedded/referenced media into a folder
+  the user chooses via the engine's `--extract-media` (with
+  `--resource-path` pointed at the document folder, without which the
+  engine resolves relative media from the process CWD and silently
+  copies nothing — verified against v0.3.0). Extracted files are
+  listed with sizes; engine warnings (e.g. a referenced image that is
+  missing) are shown, not hidden. The document is not modified.
+- Verified: unit tests (AST classification incl. Arabic anchor and
+  percent-encoded image path) and a real-engine integration test
+  (Arabic Markdown with broken local/anchor/image targets, extraction
+  of the real image, missing-image warning). Windows GUI behaviour
+  still needs a real run.
+
 ### Added — PDF page numbers (2026-12-08)
 
 - Convert page: optional page numbers for PDF output, using the

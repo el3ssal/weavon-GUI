@@ -13,6 +13,7 @@
 //! - [`db`] — SQLite persistence (jobs, logs, presets, library, settings).
 //! - [`jobs`] — background job manager (convert / chunk) with cancellation.
 //! - [`markdown`] — pure Markdown helpers (frontmatter, outline, merge/split).
+//! - [`inspect_extras`] — link/asset inventory, local link checking, asset extraction.
 //! - [`documents`] — document file I/O, rendering, snapshots.
 //! - [`templates`] — built-in engine templates (`init --template`).
 //! - [`watch`] — polling watch-folder scanner.
@@ -37,6 +38,7 @@ pub mod citations;
 pub mod db;
 pub mod documents;
 pub mod engine;
+pub mod inspect_extras;
 pub mod jobs;
 pub mod markdown;
 pub mod metadata;

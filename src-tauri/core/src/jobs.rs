@@ -1577,7 +1577,9 @@ pub(crate) fn last_lines(text: &str, n: usize) -> String {
 pub mod ops {
     use super::*;
     use crate::engine::QUICK_TIMEOUT;
-    use crate::models::{DiffResult, InspectResult, LintDiagnostic, LintResult};
+    use crate::models::{
+        DiffResult, InspectCounts, InspectResult, LintDiagnostic, LintResult, OutlineEntry,
+    };
     use std::io::Write;
 
     /// Run `weavon diff A B -t FORMAT --stats`; counts come from the
@@ -1799,59 +1801,115 @@ pub mod ops {
                 last_lines(&out.stderr, 5)
             ));
         }
-        let (format, headings) =
+        let mut result =
             parse_inspect_json(&out.stdout).unwrap_or_else(|| parse_inspect_human(&out.stdout));
-        Ok(InspectResult {
-            raw: out.stdout,
-            format,
-            headings,
-        })
+        result.raw = out.stdout;
+        Ok(result)
     }
 
-    /// Parse `weavon inspect --json`. Real shape (v0.2.0):
-    /// `{"format":"markdown","outline":[{"level":1,"title":"…"}],…}`.
-    pub fn parse_inspect_json(stdout: &str) -> Option<(Option<String>, Vec<String>)> {
+    /// Parse `weavon inspect --json`. Real shape (v0.3.0, verified):
+    /// `{"format":"markdown","mode":"native","config":null,
+    ///   "extensions":[…],"metadata":["author","title"],
+    ///   "counts":{"blocks":5,"inlines":75,"headings":1,"tables":0,
+    ///             "code_blocks":1,"images":2,"links":6},
+    ///   "outline":[{"level":1,"title":"…"}],"sniffed":null}`.
+    /// `raw` is filled in by the caller.
+    pub fn parse_inspect_json(stdout: &str) -> Option<InspectResult> {
         let value: serde_json::Value = serde_json::from_str(stdout.trim()).ok()?;
-        let format = value
-            .get("format")
-            .and_then(|v| v.as_str())
-            .map(str::to_string);
-        let mut headings = Vec::new();
-        if let Some(outline) = value.get("outline").and_then(|v| v.as_array()) {
-            for item in outline {
+        let str_field = |k: &str| value.get(k).and_then(|v| v.as_str()).map(str::to_string);
+        let str_list = |k: &str| -> Vec<String> {
+            value
+                .get(k)
+                .and_then(|v| v.as_array())
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|v| v.as_str().map(str::to_string))
+                        .collect()
+                })
+                .unwrap_or_default()
+        };
+        let mut outline = Vec::new();
+        if let Some(items) = value.get("outline").and_then(|v| v.as_array()) {
+            for item in items {
                 if let Some(title) = item.get("title").and_then(|v| v.as_str()) {
-                    headings.push(title.to_string());
+                    outline.push(OutlineEntry {
+                        level: item.get("level").and_then(|v| v.as_u64()).unwrap_or(1) as u32,
+                        title: title.to_string(),
+                    });
                 }
             }
         }
-        Some((format, headings))
+        let counts = value.get("counts").map(|c| {
+            let n = |k: &str| c.get(k).and_then(|v| v.as_u64()).unwrap_or(0);
+            InspectCounts {
+                blocks: n("blocks"),
+                inlines: n("inlines"),
+                headings: n("headings"),
+                tables: n("tables"),
+                code_blocks: n("code_blocks"),
+                images: n("images"),
+                links: n("links"),
+            }
+        });
+        Some(InspectResult {
+            raw: String::new(),
+            format: str_field("format"),
+            headings: outline.iter().map(|o| o.title.clone()).collect(),
+            mode: str_field("mode"),
+            config: str_field("config"),
+            extensions: str_list("extensions"),
+            metadata_keys: str_list("metadata"),
+            counts,
+            outline,
+        })
     }
 
     /// Fallback parser for human-readable `inspect` output:
-    /// `format: markdown` line and `  # Title` outline lines.
-    pub fn parse_inspect_human(stdout: &str) -> (Option<String>, Vec<String>) {
-        let mut format = None;
-        let mut headings = Vec::new();
+    /// `format:`/`mode:`/`metadata:`/`counts:` lines and the outline.
+    pub fn parse_inspect_human(stdout: &str) -> InspectResult {
+        let mut result = InspectResult {
+            raw: String::new(),
+            format: None,
+            headings: Vec::new(),
+            mode: None,
+            config: None,
+            extensions: Vec::new(),
+            metadata_keys: Vec::new(),
+            counts: None,
+            outline: Vec::new(),
+        };
         let mut in_outline = false;
         for line in stdout.lines() {
             if let Some(rest) = line.strip_prefix("format:") {
-                format = Some(rest.trim().to_string());
+                result.format = Some(rest.trim().to_string());
+            } else if let Some(rest) = line.strip_prefix("mode:") {
+                result.mode = Some(rest.trim().to_string());
+            } else if let Some(rest) = line.strip_prefix("metadata:") {
+                result.metadata_keys = rest
+                    .split(',')
+                    .map(|k| k.trim().to_string())
+                    .filter(|k| !k.is_empty())
+                    .collect();
             } else if line.trim() == "outline:" {
                 in_outline = true;
             } else if in_outline {
                 let trimmed = line.trim_start();
-                if let Some(title) = trimmed.strip_prefix('#') {
-                    // Strip the leading `#` run and the space after it.
-                    let title = title.trim_start_matches('#').trim();
+                if let Some(rest) = trimmed.strip_prefix('#') {
+                    let level = 1 + rest.chars().take_while(|c| *c == '#').count() as u32;
+                    let title = rest.trim_start_matches('#').trim();
                     if !title.is_empty() {
-                        headings.push(title.to_string());
+                        result.headings.push(title.to_string());
+                        result.outline.push(OutlineEntry {
+                            level,
+                            title: title.to_string(),
+                        });
                     }
                 } else if !trimmed.is_empty() {
                     break;
                 }
             }
         }
-        (format, headings)
+        result
     }
 
     /// Run `weavon fmt PATH` and compare with the file on disk.
@@ -2103,18 +2161,26 @@ mod tests {
 
     #[test]
     fn inspect_json_parses_captured_real_output() {
-        let json = r#"{"format":"markdown","outline":[{"level":1,"title":"Title One"},{"level":2,"title":"Section A"},{"level":2,"title":"Section B"}],"counts":{"blocks":6}}"#;
-        let (format, headings) = parse_inspect_json(json).unwrap();
-        assert_eq!(format.as_deref(), Some("markdown"));
-        assert_eq!(headings, vec!["Title One", "Section A", "Section B"]);
+        let json = r#"{"format":"markdown","mode":"native","config":null,"extensions":["pipe_tables"],"metadata":["title"],"outline":[{"level":1,"title":"Title One"},{"level":2,"title":"Section A"},{"level":2,"title":"Section B"}],"counts":{"blocks":6,"inlines":20,"headings":3,"tables":1,"code_blocks":0,"images":2,"links":4}}"#;
+        let r = parse_inspect_json(json).unwrap();
+        assert_eq!(r.format.as_deref(), Some("markdown"));
+        assert_eq!(r.mode.as_deref(), Some("native"));
+        assert_eq!(r.headings, vec!["Title One", "Section A", "Section B"]);
+        assert_eq!(r.outline[1].level, 2);
+        assert_eq!(r.extensions, vec!["pipe_tables"]);
+        assert_eq!(r.metadata_keys, vec!["title"]);
+        let counts = r.counts.unwrap();
+        assert_eq!((counts.blocks, counts.images, counts.links), (6, 2, 4));
     }
 
     #[test]
     fn inspect_human_fallback_parses() {
         let human = "format: markdown\nmode: native\ncounts: blocks 6\noutline:\n  # Title One\n    ## Section A\n    ## Section B\n";
-        let (format, headings) = parse_inspect_human(human);
-        assert_eq!(format.as_deref(), Some("markdown"));
-        assert_eq!(headings, vec!["Title One", "Section A", "Section B"]);
+        let r = parse_inspect_human(human);
+        assert_eq!(r.format.as_deref(), Some("markdown"));
+        assert_eq!(r.mode.as_deref(), Some("native"));
+        assert_eq!(r.headings, vec!["Title One", "Section A", "Section B"]);
+        assert_eq!(r.outline[2].level, 2);
     }
 
     #[test]
