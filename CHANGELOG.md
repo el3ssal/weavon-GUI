@@ -13,6 +13,9 @@ All notable changes to weavon-GUI are documented here. The format is based on
 ### Added — Portable Windows build (2026-12-08)
 
 - Portable zip produced by CI alongside the installers as the
+  (workflow change pending application: `.github/workflows` edits
+  403 via the GitHub App and are applied by the owner separately;
+  the app-side portable mode below is complete without it)
   `weavon-GUI-portable-windows` artifact (no release published):
   `weavon-GUI-<version>-portable-windows-x64-<commit>.zip` + matching
   `.zip.sha256`. Contents: `weavon-GUI.exe`, the Weavon sidecar as

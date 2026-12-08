@@ -134,7 +134,8 @@ System requirements: Windows 10/11 64-bit, WebView2 (installed on demand),
 ~100 MB disk. No account, no telemetry, no network use except the optional
 WebView2 download and user-configured AI providers.
 
-**Portable (no install):** the same CI run also uploads a
+**Portable (no install):** CI also uploads a (workflow change
+pending owner application — see docs/PORTABLE.md)
 `weavon-GUI-portable-windows` artifact — a zip
 (`weavon-GUI-<version>-portable-windows-x64-<commit>.zip` + `.sha256`)
 you unzip anywhere and run. A `weavon-gui.portable` marker file next

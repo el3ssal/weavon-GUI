@@ -77,7 +77,9 @@
   extraction via `--extract-media` into a user-chosen folder.
   Backend/integration-tested; Windows GUI run pending.
 
-- [x] **Portable Windows build.** CI produces a portable zip
+- [x] **Portable Windows build** (app side complete; CI workflow
+  change pending owner application, `.github/workflows` 403s via
+  the GitHub App). CI produces a portable zip
   (`weavon-GUI-portable-windows` artifact + SHA-256 file) next to the
   installers: app exe + `weavon.exe` sidecar + licenses +
   `weavon-gui.portable` marker + README. Marker = data (DB/settings,
