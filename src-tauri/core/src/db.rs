@@ -1581,13 +1581,39 @@ mod tests {
         let defaults = db.get_settings().unwrap();
         assert_eq!(defaults.theme, "system");
         assert!(defaults.confirm_overwrite);
+        assert!(defaults.global_hotkey_enabled);
+        assert_eq!(defaults.global_hotkey, crate::hotkey::DEFAULT_GLOBAL_HOTKEY);
         let mut custom = defaults.clone();
         custom.theme = "dark".to_string();
         custom.confirm_overwrite = false;
+        custom.global_hotkey_enabled = false;
+        custom.global_hotkey = "Ctrl+Shift+K".to_string();
         db.save_settings(&custom).unwrap();
         let back = db.get_settings().unwrap();
         assert_eq!(back.theme, "dark");
         assert!(!back.confirm_overwrite);
+        assert!(!back.global_hotkey_enabled);
+        assert_eq!(back.global_hotkey, "Ctrl+Shift+K");
+    }
+
+    #[test]
+    fn settings_from_older_version_without_hotkey_fields_still_load() {
+        let db = Database::open_in_memory().unwrap();
+        // Exact shape stored before the global-hotkey fields existed.
+        let old_json = r#"{"theme":"dark","language":"ar","accent":"indigo",
+            "density":"compact","default_output_dir":null,"confirm_overwrite":true}"#;
+        {
+            let conn = db.conn.lock().unwrap();
+            conn.execute(
+                "INSERT INTO settings (key, value_json) VALUES ('settings', ?1)",
+                params![old_json],
+            )
+            .unwrap();
+        }
+        let loaded = db.get_settings().unwrap();
+        assert_eq!(loaded.theme, "dark");
+        assert!(loaded.global_hotkey_enabled);
+        assert_eq!(loaded.global_hotkey, crate::hotkey::DEFAULT_GLOBAL_HOTKEY);
     }
 
     #[test]

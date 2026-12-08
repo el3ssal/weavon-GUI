@@ -328,6 +328,21 @@ export const ar: Dict = {
     "weavon-GUI مساحة عمل للمستندات تلتف حول محرك تحويل المستندات Weavon (الإصدار 0.3.0). مبني بـ Tauri 2 وReact وTypeScript.",
   settingsSaved: "تم حفظ الإعدادات.",
   settingsSaveFailed: "تعذّر حفظ الإعدادات.",
+  settingsHotkey: "اختصار لوحة مفاتيح عام",
+  settingsHotkeyHint:
+    "إظهار نافذة weavon-GUI أو إخفاؤها من أي مكان في Windows. الضغط عليه والنافذة في المقدمة يخفيها، والضغط مرة أخرى يعيدها. التغييرات تسري فورًا دون إعادة تشغيل.",
+  settingsHotkeyEnabled: "تفعيل الاختصار العام",
+  settingsHotkeyShortcut: "الاختصار",
+  settingsHotkeyShortcutHint:
+    "اكتب المفاتيح المعدِّلة أولًا ثم مفتاحًا واحدًا — مثل Ctrl+Alt+W أو Ctrl+Shift+K. يلزم Ctrl أو Alt، ومفتاح Windows غير مدعوم.",
+  settingsHotkeyApply: "تطبيق الاختصار",
+  settingsHotkeyReset: "استعادة الافتراضي (Ctrl+Alt+W)",
+  settingsHotkeyRegistered: "مفعَّل",
+  settingsHotkeyDisabled: "معطَّل",
+  settingsHotkeyFailed: "تعذّر تسجيل الاختصار العام",
+  settingsHotkeyUnsupported: "غير مدعوم على هذه المنصة",
+  settingsHotkeyConflictHint:
+    "إذا فشل التسجيل فغالبًا تطبيق آخر يستخدم هذه التركيبة بالفعل — اختر تركيبة مختلفة.",
 
   editorTitle: "المحرر",
   editorSubtitle: "حرّر Markdown مع معاينة حية ومخطط ولقطات محفوظة.",

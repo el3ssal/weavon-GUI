@@ -4,6 +4,7 @@ import {
   errMessage,
   type BackupSummary,
   type Density,
+  type HotkeyStatus,
   type Language,
   type PdfDiagnostics,
   type PluginInfo,
@@ -14,7 +15,7 @@ import { resolveAccent, useApp } from "../app-context";
 import { pickFile, pickFolder, pickSaveFile } from "../dialog";
 import { useI18n } from "../i18n";
 import { Button } from "../components/Button";
-import { Checkbox } from "../components/Input";
+import { Checkbox, Input } from "../components/Input";
 import { Select } from "../components/Select";
 import { Spinner } from "../components/Spinner";
 import { IconFolder } from "../components/icons";
@@ -38,6 +39,10 @@ export function Settings() {
   const [pdf, setPdf] = useState<PdfDiagnostics | null>(null);
   const [pdfLoading, setPdfLoading] = useState(true);
   const [pdfError, setPdfError] = useState<string | null>(null);
+  const [hotkeyStatus, setHotkeyStatus] = useState<HotkeyStatus | null>(null);
+  const [hotkeyInput, setHotkeyInput] = useState(settings.global_hotkey);
+  const [hotkeyError, setHotkeyError] = useState<string | null>(null);
+  const [hotkeyBusy, setHotkeyBusy] = useState(false);
   const [plugins, setPlugins] = useState<PluginInfo[]>([]);
   const [pluginsLoading, setPluginsLoading] = useState(true);
   const [pluginsError, setPluginsError] = useState<string | null>(null);
@@ -75,6 +80,42 @@ export function Settings() {
       cancelled = true;
     };
   }, []);
+
+  // Keep the shortcut field in sync with the saved (canonical) value,
+  // e.g. after settings load or a rejected change reverts.
+  useEffect(() => {
+    setHotkeyInput(settings.global_hotkey);
+  }, [settings.global_hotkey]);
+
+  const refreshHotkeyStatus = async () => {
+    try {
+      setHotkeyStatus(await api.getHotkeyStatus());
+    } catch {
+      setHotkeyStatus(null);
+    }
+  };
+
+  useEffect(() => {
+    void refreshHotkeyStatus();
+  }, []);
+
+  const applyHotkey = async (patch: Partial<typeof settings>) => {
+    setHotkeyBusy(true);
+    setHotkeyError(null);
+    try {
+      await updateSettings(patch);
+      pushToast(t("settingsSaved"), "success");
+    } catch (err) {
+      // Invalid combination or registration conflict: the backend kept
+      // the previous shortcut; show exactly why, inline and as a toast.
+      const message = errMessage(err);
+      setHotkeyError(message);
+      pushToast(message, "error");
+    } finally {
+      setHotkeyBusy(false);
+      await refreshHotkeyStatus();
+    }
+  };
 
   const reloadPlugins = async () => {
     setPluginsLoading(true);
@@ -259,6 +300,70 @@ export function Settings() {
             onChange={(v) => void save({ confirm_overwrite: v })}
           />
         </div>
+      </section>
+
+      <section className="card">
+        <h2 className="card-title">{t("settingsHotkey")}</h2>
+        <p className="card-sub" style={{ marginTop: 6 }}>{t("settingsHotkeyHint")}</p>
+        <div style={{ marginTop: 12 }}>
+          <Checkbox
+            label={t("settingsHotkeyEnabled")}
+            checked={settings.global_hotkey_enabled}
+            disabled={hotkeyBusy}
+            onChange={(v) => void applyHotkey({ global_hotkey_enabled: v })}
+          />
+        </div>
+        <div className="row-wrap" style={{ marginTop: 12, alignItems: "flex-end" }}>
+          <div style={{ flex: 1, minWidth: 220 }}>
+            <Input
+              label={t("settingsHotkeyShortcut")}
+              hint={t("settingsHotkeyShortcutHint")}
+              value={hotkeyInput}
+              dir="ltr"
+              disabled={hotkeyBusy || !settings.global_hotkey_enabled}
+              onChange={(e) => setHotkeyInput(e.currentTarget.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  void applyHotkey({ global_hotkey: hotkeyInput });
+                }
+              }}
+            />
+          </div>
+          <Button
+            onClick={() => void applyHotkey({ global_hotkey: hotkeyInput })}
+            disabled={hotkeyBusy || !settings.global_hotkey_enabled}
+          >
+            {hotkeyBusy ? <Spinner /> : null} {t("settingsHotkeyApply")}
+          </Button>
+          <Button
+            variant="ghost"
+            onClick={() => void applyHotkey({ global_hotkey: "Ctrl+Alt+W" })}
+            disabled={hotkeyBusy || !settings.global_hotkey_enabled}
+          >
+            {t("settingsHotkeyReset")}
+          </Button>
+        </div>
+        <div className="row-wrap" style={{ marginTop: 12 }}>
+          {hotkeyStatus === null ? null : !hotkeyStatus.supported ? (
+            <span className="pill pill-muted">{t("settingsHotkeyUnsupported")}</span>
+          ) : !hotkeyStatus.enabled ? (
+            <span className="pill pill-muted">{t("settingsHotkeyDisabled")}</span>
+          ) : hotkeyStatus.registered ? (
+            <span className="pill pill-success">
+              {t("settingsHotkeyRegistered")}: <span dir="ltr">{hotkeyStatus.shortcut}</span>
+            </span>
+          ) : (
+            <span className="pill pill-danger">
+              {t("settingsHotkeyFailed")}: <span dir="ltr">{hotkeyStatus.shortcut}</span>
+            </span>
+          )}
+        </div>
+        {hotkeyError ? (
+          <p className="error-text" style={{ marginTop: 8 }}>{hotkeyError}</p>
+        ) : hotkeyStatus?.error ? (
+          <p className="error-text" style={{ marginTop: 8 }}>{hotkeyStatus.error}</p>
+        ) : null}
+        <p className="card-sub" style={{ marginTop: 8 }}>{t("settingsHotkeyConflictHint")}</p>
       </section>
 
       <section className="card">

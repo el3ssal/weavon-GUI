@@ -327,6 +327,21 @@ export const en = {
     "weavon-GUI is a document workspace wrapping the Weavon document-conversion engine (v0.3.0). Built with Tauri 2, React and TypeScript.",
   settingsSaved: "Settings saved.",
   settingsSaveFailed: "Could not save settings.",
+  settingsHotkey: "Global hotkey",
+  settingsHotkeyHint:
+    "Show or hide the weavon-GUI window from anywhere in Windows. Pressing it while the window is focused hides it; pressing it again brings it back. Changes apply immediately, no restart needed.",
+  settingsHotkeyEnabled: "Enable global hotkey",
+  settingsHotkeyShortcut: "Shortcut",
+  settingsHotkeyShortcutHint:
+    "Write modifiers first, then one key — for example Ctrl+Alt+W or Ctrl+Shift+K. Ctrl or Alt is required; the Windows key is not supported.",
+  settingsHotkeyApply: "Apply shortcut",
+  settingsHotkeyReset: "Reset to default (Ctrl+Alt+W)",
+  settingsHotkeyRegistered: "Active",
+  settingsHotkeyDisabled: "Disabled",
+  settingsHotkeyFailed: "Could not register the global hotkey",
+  settingsHotkeyUnsupported: "Not supported on this platform",
+  settingsHotkeyConflictHint:
+    "If registration fails, another app is probably already using that combination — pick a different one.",
 
   editorTitle: "Editor",
   editorSubtitle: "Edit Markdown with a live preview, outline and snapshots.",

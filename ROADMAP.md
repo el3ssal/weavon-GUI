@@ -50,6 +50,13 @@
   built-in OCR and bundling a third-party engine binary is deliberately
   avoided. Real-engine run pending Windows verification.
 
+- [x] **Windows global hotkey.** Show/focus ↔ hide toggle from anywhere
+  (default `Ctrl+Alt+W`, configurable + enable/disable in Settings,
+  persisted, re-registered without restart; invalid/reserved/conflicting
+  combinations rejected or reported, previous shortcut kept). Official
+  `tauri-plugin-global-shortcut` (Apache-2.0 OR MIT), Rust-side only, no
+  frontend permissions. Unit-tested parsing/validation/persistence;
+  actual Windows keypress pending a real run. Tray icon still open.
 - [x] **Inspect extras.** Rich inspect output (mode/config/counts/
   metadata keys/extensions/leveled outline), links & assets inventory
   from the engine JSON AST with local-file + anchor checking (external

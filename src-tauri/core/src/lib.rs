@@ -30,6 +30,7 @@
 //! - [`tts`] — TTS / translation evaluation (diagnostics only).
 //! - [`publish`] — publish targets, print preview, `llms.txt` generation.
 //! - [`pdf_tools`] — PDF compression/encryption evaluation (diagnostics only).
+//! - [`hotkey`] — global show/hide shortcut parsing/validation (pure).
 
 pub mod ai;
 pub mod backup;
@@ -38,6 +39,7 @@ pub mod citations;
 pub mod db;
 pub mod documents;
 pub mod engine;
+pub mod hotkey;
 pub mod inspect_extras;
 pub mod jobs;
 pub mod markdown;

@@ -143,6 +143,18 @@ export interface Settings {
   density: Density;
   default_output_dir: string | null;
   confirm_overwrite: boolean;
+  global_hotkey_enabled: boolean;
+  /** Canonical shortcut spelling, e.g. "Ctrl+Alt+W". */
+  global_hotkey: string;
+}
+
+/** Live registration state of the global show/hide hotkey. */
+export interface HotkeyStatus {
+  supported: boolean;
+  enabled: boolean;
+  shortcut: string;
+  registered: boolean;
+  error: string | null;
 }
 
 export interface Preset {
@@ -526,6 +538,7 @@ export const api = {
   getSettings: () => invoke<Settings>("get_settings"),
   // Rust arg name is `settings` (not `s`).
   saveSettings: (settings: Settings) => invoke<void>("save_settings", { settings }),
+  getHotkeyStatus: () => invoke<HotkeyStatus>("get_hotkey_status"),
 
   listPresets: () => invoke<Preset[]>("list_presets"),
   savePreset: (req: { name: string; from_format: string; to_format: string; options_json: string }) =>

@@ -274,6 +274,20 @@ pub struct Settings {
     pub density: String,
     pub default_output_dir: Option<String>,
     pub confirm_overwrite: bool,
+    /// Global show/hide hotkey. `#[serde(default)]` so settings stored
+    /// by older versions (without these fields) still load.
+    #[serde(default = "default_true")]
+    pub global_hotkey_enabled: bool,
+    #[serde(default = "default_global_hotkey")]
+    pub global_hotkey: String,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn default_global_hotkey() -> String {
+    crate::hotkey::DEFAULT_GLOBAL_HOTKEY.to_string()
 }
 
 impl Default for Settings {
@@ -285,8 +299,25 @@ impl Default for Settings {
             density: "comfortable".to_string(),
             default_output_dir: None,
             confirm_overwrite: true,
+            global_hotkey_enabled: true,
+            global_hotkey: default_global_hotkey(),
         }
     }
+}
+
+/// Live registration state of the global hotkey, as shown in Settings.
+/// `error` carries the validation or OS registration failure (e.g. the
+/// combination is already claimed by another app) — never swallowed.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HotkeyStatus {
+    /// False on platforms without global shortcuts (Android/iOS).
+    pub supported: bool,
+    pub enabled: bool,
+    /// Canonical shortcut spelling (see `hotkey::normalize_shortcut`).
+    pub shortcut: String,
+    /// True only when the OS actually accepted the registration.
+    pub registered: bool,
+    pub error: Option<String>,
 }
 
 /// A saved conversion preset.

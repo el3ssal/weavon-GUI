@@ -49,6 +49,8 @@ export const DEFAULT_SETTINGS: Settings = {
   density: "comfortable",
   default_output_dir: null,
   confirm_overwrite: true,
+  global_hotkey_enabled: true,
+  global_hotkey: "Ctrl+Alt+W",
 };
 
 /**
@@ -101,7 +103,7 @@ interface AppValue {
 const AppContext = createContext<AppValue | null>(null);
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const { setLanguage } = useI18n();
+  const { setLanguage, t } = useI18n();
   const [page, setPage] = useState<PageId>("home");
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [capabilities, setCapabilities] = useState<Capabilities | null>(null);
@@ -115,6 +117,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const dropId = useRef(0);
   const [statusInfo, setStatusInfo] = useState<{ format?: string | null; wordCount?: number | null }>({});
   const toastId = useRef(0);
+  // Latest translator for the one-shot startup effect below.
+  const tRef = useRef(t);
+  tRef.current = t;
 
   const pushToast = useCallback((message: string, kind: Toast["kind"] = "info") => {
     const id = ++toastId.current;
@@ -157,18 +162,33 @@ export function AppProvider({ children }: { children: ReactNode }) {
       try {
         const s = await api.getSettings();
         if (!cancelled) {
-          setSettings(s);
+          // Merge over defaults so fields added in newer versions
+          // (e.g. the global hotkey) always have a value.
+          setSettings({ ...DEFAULT_SETTINGS, ...s });
           setLanguage(s.language);
         }
       } catch {
         // Keep defaults; pages surface errors where it matters.
+      }
+      // Surface a failed global-hotkey registration (e.g. another app
+      // already owns the combination) instead of failing silently.
+      try {
+        const hotkey = await api.getHotkeyStatus();
+        if (!cancelled && hotkey.supported && hotkey.enabled && hotkey.error) {
+          pushToast(
+            `${tRef.current("settingsHotkeyFailed")} (${hotkey.shortcut})`,
+            "error",
+          );
+        }
+      } catch {
+        // Status is also shown in Settings; nothing else to do here.
       }
       await Promise.all([reloadCapabilities(), reloadEngine()]);
     })();
     return () => {
       cancelled = true;
     };
-  }, [reloadCapabilities, reloadEngine, setLanguage]);
+  }, [reloadCapabilities, reloadEngine, setLanguage, pushToast]);
 
   // Apply theme / density / accent to <html>.
   useEffect(() => {
@@ -191,10 +211,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const updateSettings = useCallback(
     async (patch: Partial<Settings>) => {
+      const previous = settings;
       const next = { ...settings, ...patch };
       setSettings(next);
       if (patch.language) setLanguage(patch.language as Language);
-      await api.saveSettings(next);
+      try {
+        await api.saveSettings(next);
+      } catch (err) {
+        // The backend rejected the change (e.g. an invalid or
+        // conflicting global hotkey): revert so the UI never shows
+        // settings that were not actually saved.
+        setSettings(previous);
+        if (patch.language) setLanguage(previous.language);
+        throw err;
+      }
     },
     [settings, setLanguage],
   );
