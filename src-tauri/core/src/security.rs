@@ -30,6 +30,7 @@ pub const ALLOWED_LONG_FLAGS: &[&str] = &[
     "pdf-preset",
     "pdf-standard",
     "pdf-watermark",
+    "pdf-bates",
     "self-contained",
     "embed-resources",
     "resource-path",
@@ -142,6 +143,10 @@ pub fn validate_flag(flag: &str) -> Result<(), String> {
                 Some(text) => validate_watermark_text(text).map(|_| ()),
                 None => Err("--pdf-watermark requires =TEXT".to_string()),
             },
+            ("pdf-bates", v) => match v {
+                Some(spec) => validate_bates_spec(spec),
+                None => Err("--pdf-bates requires =SPEC".to_string()),
+            },
             _ => Ok(()),
         }
     } else if let Some(short) = flag.strip_prefix('-') {
@@ -184,6 +189,47 @@ pub fn validate_watermark_text(text: &str) -> Result<String, String> {
         return Err("watermark text must not contain control characters".to_string());
     }
     Ok(trimmed.to_string())
+}
+
+/// Build the engine `--pdf-bates=SPEC` value for a page-number style and
+/// start. Verified v0.3.0 semantics: SPEC is an optional prefix plus a
+/// trailing integer; the integer is the first page's number, increments
+/// per page, and its digit count is the zero-pad width (001, 002, ...;
+/// 9 is followed by 10). There is no total-pages placeholder — a spec
+/// like "1 / 8" increments the trailing 8 — and Arabic-Indic digits are
+/// rejected by the engine, so neither is offered.
+pub fn page_number_spec(style: &str, start: u32) -> Result<String, String> {
+    if !(1..=999_999).contains(&start) {
+        return Err("page numbers must start between 1 and 999999".to_string());
+    }
+    match style {
+        "plain" => Ok(start.to_string()),
+        "page" => Ok(format!("Page {start}")),
+        "arabic" => Ok(format!("\u{635}\u{641}\u{62d}\u{629} {start}")),
+        "padded" => Ok(format!("{start:03}")),
+        other => Err(format!("unknown page-number style: {other}")),
+    }
+}
+
+/// Validate a `--pdf-bates=SPEC` value. Only the shapes
+/// [`page_number_spec`] can produce are allowed through the allowlist:
+/// digits, optionally zero-padded, with an optional "Page " / Arabic
+/// prefix. Arbitrary Bates prefixes are not exposed by this app.
+pub fn validate_bates_spec(spec: &str) -> Result<(), String> {
+    let digits = spec
+        .strip_prefix("Page ")
+        .or_else(|| spec.strip_prefix("\u{635}\u{641}\u{62d}\u{629} "))
+        .unwrap_or(spec);
+    if digits.is_empty()
+        || digits.len() > 6
+        || !digits.bytes().all(|b| b.is_ascii_digit())
+        || digits.parse::<u32>().map(|n| n == 0).unwrap_or(true)
+    {
+        return Err(format!(
+            "invalid --pdf-bates spec {spec:?}: expected page numbers such as 1, Page 1, or 001"
+        ));
+    }
+    Ok(())
 }
 
 /// Validate a whole argv slice: every token starting with `-` must pass
@@ -330,6 +376,32 @@ mod tests {
         assert!(validate_watermark_text("   ").is_err());
         assert!(validate_watermark_text(&"x".repeat(MAX_WATERMARK_CHARS + 1)).is_err());
         assert!(validate_watermark_text("a\nb").is_err());
+    }
+
+    #[test]
+    fn bates_flag_and_spec_validation() {
+        for ok in ["--pdf-bates=1", "--pdf-bates=Page 5", "--pdf-bates=001"] {
+            assert!(validate_flag(ok).is_ok(), "{ok}");
+        }
+        assert!(validate_flag("--pdf-bates=\u{635}\u{641}\u{62d}\u{629} 1").is_ok());
+        for bad in [
+            "--pdf-bates=",
+            "--pdf-bates",
+            "--pdf-bates=0",
+            "--pdf-bates=CASE-000001",
+            "--pdf-bates=1 / 8",
+            "--pdf-bates=\u{661}",
+            "--pdf-bates=-1",
+        ] {
+            assert!(validate_flag(bad).is_err(), "{bad} should be rejected");
+        }
+        assert_eq!(page_number_spec("plain", 5).unwrap(), "5");
+        assert_eq!(page_number_spec("page", 5).unwrap(), "Page 5");
+        assert_eq!(page_number_spec("padded", 5).unwrap(), "005");
+        assert_eq!(page_number_spec("padded", 1234).unwrap(), "1234");
+        assert!(page_number_spec("plain", 0).is_err());
+        assert!(page_number_spec("plain", 1_000_000).is_err());
+        assert!(page_number_spec("footer", 1).is_err());
     }
 
     #[test]

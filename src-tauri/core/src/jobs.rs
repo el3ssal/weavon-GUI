@@ -220,6 +220,23 @@ impl JobManager {
                 return fail(&mut job, e);
             }
         }
+        if let Some(page_numbers) = &req.pdf_page_numbers {
+            // Same engine constraint as the watermark: PDF output with
+            // the embedded engine only (verified v0.3.0, exit 6 for
+            // HTML/DOCX/EPUB); fail early with a clear message.
+            if req.to_format != "pdf" {
+                return fail(
+                    &mut job,
+                    format!(
+                        "page numbers are only available for PDF output, not {}",
+                        req.to_format
+                    ),
+                );
+            }
+            if let Err(e) = security::page_number_spec(&page_numbers.style, page_numbers.start) {
+                return fail(&mut job, e);
+            }
+        }
 
         let output = self.resolve_convert_output(&req, &input);
         let output = match output {
@@ -956,13 +973,23 @@ fn build_convert_argv(req: &ConvertRequest, output_path: &str) -> Vec<String> {
     if req.toc {
         argv.push("--toc".to_string());
     }
-    // A watermark requires the embedded PDF engine (engine-enforced), so
-    // requesting one implies it even if the picker was left unset.
-    if req.pdf_engine.as_deref() == Some("embedded") || req.pdf_watermark.is_some() {
+    // A watermark / page numbers require the embedded PDF engine
+    // (engine-enforced), so requesting either implies it even if the
+    // picker was left unset. Both together are supported by the engine
+    // (verified v0.3.0: diagonal watermark + bottom-right numbers).
+    if req.pdf_engine.as_deref() == Some("embedded")
+        || req.pdf_watermark.is_some()
+        || req.pdf_page_numbers.is_some()
+    {
         argv.push("--pdf-engine=embedded".to_string());
     }
     if let Some(watermark) = &req.pdf_watermark {
         argv.push(format!("--pdf-watermark={}", watermark.trim()));
+    }
+    if let Some(page_numbers) = &req.pdf_page_numbers
+        && let Ok(spec) = security::page_number_spec(&page_numbers.style, page_numbers.start)
+    {
+        argv.push(format!("--pdf-bates={spec}"));
     }
     argv
 }
@@ -1512,6 +1539,7 @@ fn run_publish_export(
         standalone: true,
         toc: false,
         pdf_watermark: None,
+        pdf_page_numbers: None,
     };
     run_convert(engine, db, job_id, &convert_req, cancel);
 }
@@ -2142,6 +2170,7 @@ mod tests {
             standalone: false,
             toc: false,
             pdf_watermark: Some("  DRAFT  ".to_string()),
+            pdf_page_numbers: None,
         };
         let argv = build_convert_argv(&req, "out.pdf");
         assert!(
@@ -2160,6 +2189,37 @@ mod tests {
         };
         let argv = build_convert_argv(&plain, "out.pdf");
         assert!(!argv.iter().any(|a| a.starts_with("--pdf-")), "{argv:?}");
+    }
+
+    #[test]
+    fn convert_argv_page_numbers_imply_embedded_and_combine_with_watermark() {
+        let req = ConvertRequest {
+            input_path: "in.md".to_string(),
+            from_format: "markdown".to_string(),
+            to_format: "pdf".to_string(),
+            output_path: Some("out.pdf".to_string()),
+            output_dir: None,
+            overwrite: true,
+            pdf_engine: None,
+            standalone: false,
+            toc: false,
+            pdf_watermark: Some("DRAFT".to_string()),
+            pdf_page_numbers: Some(crate::models::PageNumbers {
+                style: "page".to_string(),
+                start: 5,
+            }),
+        };
+        let argv = build_convert_argv(&req, "out.pdf");
+        assert!(
+            argv.contains(&"--pdf-engine=embedded".to_string()),
+            "{argv:?}"
+        );
+        assert!(
+            argv.contains(&"--pdf-watermark=DRAFT".to_string()),
+            "{argv:?}"
+        );
+        assert!(argv.contains(&"--pdf-bates=Page 5".to_string()), "{argv:?}");
+        assert!(security::validate_argv(&argv).is_ok());
     }
 
     #[test]

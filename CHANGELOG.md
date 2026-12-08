@@ -10,6 +10,30 @@ All notable changes to weavon-GUI are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added — PDF page numbers (2026-12-08)
+
+- Convert page: optional page numbers for PDF output, using the
+  engine's `--pdf-bates=SPEC` (verified against pinned Weavon v0.3.0).
+  The engine stamps sequential numbers at the fixed bottom-right
+  corner; SPEC is a prefix plus a trailing integer (the first page's
+  number, zero-pad width from its digit count). Styles offered:
+  number only (`1`), `Page 1`, Arabic label (`صفحة 1`, needs the
+  engine Arabic font), zero-padded (`001`), with a start-at number
+  (1–999999) and an approximate preview. No position or total-pages
+  (`1 / N`) control is faked — the engine has neither (a spec like
+  `1 / 8` increments the trailing 8), and Arabic-Indic digits are
+  rejected by the engine.
+- PDF output + embedded engine only: the engine rejects the flag for
+  HTML/DOCX/EPUB (exit 6; EPUB/HTML reflow has no fixed pages), so the
+  control is disabled with a note for non-PDF formats and the backend
+  fails such requests before spawning. Page numbers combine with the
+  watermark in one conversion (verified). Saved in presets.
+- Verified: unit tests (allowlist/spec/argv), integration tests
+  against the real engine (multi-page PDF with watermark + `Page 5…`
+  numbering checked per page via `pdftotext` where available;
+  non-PDF/bad-start rejection). Windows GUI behaviour still needs a
+  real run.
+
 ### Added — PDF watermark (2026-12-08)
 
 - Convert page: optional text watermark for PDF output, using the

@@ -75,6 +75,22 @@ pub struct ConvertRequest {
     /// keeps pre-watermark job requests (retry) deserializable.
     #[serde(default)]
     pub pdf_watermark: Option<String>,
+    /// Optional page numbers for PDF output (engine `--pdf-bates=SPEC`,
+    /// embedded PDF engine only). `serde(default)` keeps older job
+    /// requests (retry) deserializable.
+    #[serde(default)]
+    pub pdf_page_numbers: Option<PageNumbers>,
+}
+
+/// Page-number style/start for PDF output. The engine's Bates stamp is
+/// fixed at the bottom-right corner with no position/size/total-pages
+/// options (verified v0.3.0), so only style and start are exposed.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PageNumbers {
+    /// "plain" (1), "page" (Page 1), "arabic" (صفحة 1), "padded" (001).
+    pub style: String,
+    /// First page's number, 1..=999999.
+    pub start: u32,
 }
 
 /// Request body for `submit_chunk`.

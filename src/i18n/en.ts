@@ -116,6 +116,19 @@ export const en = {
   convertWatermarkArabicWarning:
     "Arabic watermark text needs the engine's Arabic font (weavon setup --fonts arabic). Without it, the PDF shows ? instead of the Arabic characters — check the job log for a glyph warning.",
   convertWatermarkEmpty: "Enter watermark text, or turn the watermark off.",
+  convertPageNumbers: "PDF page numbers",
+  convertPageNumbersHint:
+    "Number every page of the PDF output (embedded PDF engine). The engine stamps them at the bottom-right corner and offers no position or total-pages (1 / N) option, so only the style and starting number can be chosen. Other formats have no fixed pages to number (EPUB/HTML reflow; the engine rejects the flag for DOCX too).",
+  convertPageNumbersPdfOnly: "Available only when the output format is PDF — other formats have no fixed pages.",
+  convertPageNumbersStyle: "Style",
+  convertPageNumbersStylePlain: "Number only (1, 2, 3)",
+  convertPageNumbersStylePage: "Page N (Page 1, Page 2)",
+  convertPageNumbersStyleArabic: "Arabic label (صفحة 1)",
+  convertPageNumbersStylePadded: "Zero-padded (001, 002)",
+  convertPageNumbersStart: "Start at",
+  convertPageNumbersArabicWarning:
+    "The Arabic label needs the engine's Arabic font (weavon setup --fonts arabic). Without it, the label shows ? instead of the Arabic characters — the digits still print.",
+  convertPageNumbersInvalidStart: "Page numbers must start at a whole number between 1 and 999999.",
   convertOverwrite: "Overwrite existing outputs",
   convertOverwriteHint: "When off, converting over an existing file asks first.",
   convertPresets: "Presets",

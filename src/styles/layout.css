@@ -707,6 +707,24 @@ kbd {
   border-radius: var(--radius-md);
   background: var(--panel-muted);
 }
+/* Page-number preview: engine stamps bottom-right, fixed. */
+.page-number-preview {
+  position: relative;
+  width: 180px;
+  height: 120px;
+  margin-top: 6px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel-muted);
+}
+.page-number-preview-text {
+  position: absolute;
+  right: 10px;
+  bottom: 8px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
 .watermark-preview-text {
   position: absolute;
   inset: 0;

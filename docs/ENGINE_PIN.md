@@ -69,7 +69,7 @@ setup, not committed) has SHA-256
   engine emits `W_PDF_GLYPH_MISSING` and the PDF shows `?` — the app must
   not promise Arabic PDF output until font provisioning is handled.
 - New flags verified present in `--help-all` but **NOT** allowlisted or
-  exposed in the UI yet (follow-up): `--pdf-bates=SPEC`,
+  exposed in the UI yet (follow-up):
   `--pdf-prepend=FILE`, `--pdf-append=FILE`,
   `--loss-report[=human|json|sarif]`, `--loss-report-file=PATH`, and
   `redact --verify` (help-verified only). `--pdf-watermark=TEXT` was
@@ -78,7 +78,16 @@ setup, not committed) has SHA-256
   exit 6), fixed centered diagonal style (45°, light gray, `/ca 0.16`,
   no style options), empty text rejected by the engine, Arabic text
   shaped correctly only with the Arabic font installed (otherwise
-  `W_PDF_GLYPH_MISSING` and `?` glyphs).
+  `W_PDF_GLYPH_MISSING` and `?` glyphs). `--pdf-bates=SPEC` was
+  allowlisted and exposed as PDF page numbers on 2026-12-08 after
+  re-verification: SPEC is a prefix plus a trailing integer (first
+  page's number; digit count = zero-pad width; 9 → 10), stamped fixed
+  bottom-right, PDF + embedded engine only (HTML/DOCX/EPUB exit 6),
+  combinable with `--pdf-watermark`, no total-pages placeholder
+  (`1 / 8` increments the 8), Arabic-Indic digits rejected, Arabic
+  prefix (`صفحة 1`) shaped correctly with the Arabic font installed.
+  The allowlist accepts only the spec shapes the UI can produce
+  (`1`, `Page 1`, `صفحة 1`, `001`).
 - **No built-in OCR** (unchanged): `extract --ocr CMD` delegates to an
   external command; `chunk` has no `--ocr` flag. TikZ remains external.
 - **No PDF compression/encryption flags** (unchanged, re-verified).
@@ -90,7 +99,9 @@ Conversion: `-f/--from`, `-t/--to`, `-o/--output`, `--standalone`,
 `--toc/--table-of-contents`, `--toc-depth`, `--metadata`, `--template`,
 `--pdf-engine=embedded` (only value allowed), `--pdf-preset`,
 `--pdf-standard`, `--pdf-watermark=TEXT` (PDF output + embedded engine
-only; text validated, max 60 chars), `--self-contained`, `--embed-resources`, `--resource-path`,
+only; text validated, max 60 chars), `--pdf-bates=SPEC` (PDF page
+numbers, PDF + embedded only; spec restricted to UI-producible shapes),
+`--self-contained`, `--embed-resources`, `--resource-path`,
 `--extract-media`, `--number-sections`, `--wrap`, `--eol`, `--dpi`,
 `--citeproc`, `--reference-doc`, `--sandbox`, `--offline`, `--output-dir`.
 Native: `--compat=native` (default; never silently switch to a pandoc-*
