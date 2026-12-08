@@ -10,6 +10,14 @@ All notable changes to weavon-GUI are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added — Reader find (2026-12-08)
+
+- `Ctrl+F` (and `F3` / `Shift+F3`) in the Reader opens a find bar with
+  match count, previous/next navigation (Enter / Shift+Enter), and a
+  match-case toggle. Matches are highlighted in both the rendered Preview
+  and the Source tab; the active match is scrolled into view.
+
+
 ### Added — drag and drop (2026-12-08)
 
 - Drop document files anywhere on the window (native Tauri drag-and-drop

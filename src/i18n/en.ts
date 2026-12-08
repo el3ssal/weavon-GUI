@@ -148,6 +148,12 @@ export const en = {
   readerPreviewUnavailable: "Preview is not available for this format.",
   readerLocation: "Location",
   readerOf: "of",
+  readerFind: "Find",
+  readerFindPlaceholder: "Find in document…",
+  readerFindNoResults: "No results",
+  readerFindPrev: "Previous match",
+  readerFindNext: "Next match",
+  readerFindCase: "Match case",
 
   compareTitle: "Compare",
   compareSubtitle: "Compare two documents and see exactly what changed.",

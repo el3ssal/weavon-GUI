@@ -644,3 +644,40 @@ kbd {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* ---------- Reader find ---------- */
+.find-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+}
+
+.find-input {
+  flex: 1;
+  min-width: 160px;
+}
+
+.find-count {
+  font-size: 12px;
+  color: var(--text-secondary);
+  min-width: 64px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.find-mark {
+  background: #ffe58a;
+  color: #1a1a1c;
+  border-radius: 2px;
+  padding: 0 1px;
+}
+
+.find-mark-active {
+  background: #ffb020;
+  outline: 2px solid var(--warning);
+}

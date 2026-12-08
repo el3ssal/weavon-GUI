@@ -149,6 +149,12 @@ export const ar: Dict = {
   readerPreviewUnavailable: "المعاينة غير متاحة لهذه الصيغة.",
   readerLocation: "الموضع",
   readerOf: "من",
+  readerFind: "بحث",
+  readerFindPlaceholder: "ابحث في المستند…",
+  readerFindNoResults: "لا نتائج",
+  readerFindPrev: "النتيجة السابقة",
+  readerFindNext: "النتيجة التالية",
+  readerFindCase: "مطابقة حالة الأحرف",
 
   compareTitle: "مقارنة",
   compareSubtitle: "قارن مستندين واعرف بالضبط ما تغيّر.",
