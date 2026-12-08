@@ -1405,7 +1405,7 @@ pub fn run() {
             return;
         };
         match event {
-            tauri::WindowEvent::CloseRequested { api } => {
+            tauri::WindowEvent::CloseRequested { api, .. } => {
                 let settings = state.manager.db().get_settings().unwrap_or_default();
                 if weavon_gui_core::tray::decide_close(
                     settings.close_to_tray,
