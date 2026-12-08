@@ -50,8 +50,13 @@ export interface DoctorResult {
 
 export interface DiffResult {
   output: string;
+  /** Blocks added / removed (engine --stats; CriticMarkup spans as fallback). */
   added: number;
   removed: number;
+  unchanged: number;
+  modified: number;
+  words_added: number;
+  words_removed: number;
   format: string;
 }
 

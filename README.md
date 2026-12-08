@@ -38,15 +38,19 @@ upstream copyright notices and license files are preserved (see
 `THIRD_PARTY_NOTICES.md`). The application's own license is **MIT OR Apache-2.0**
 (see `LICENSE-MIT` and `LICENSE-APACHE`).
 
-## Features (actual state, 2026-12-06)
+## Features (actual state, 2026-12-08)
 
 Implemented and backend-tested against the real engine. "Backend-tested"
 means Rust tests pass; the GUI itself has not been run on Windows yet.
 
 - **Convert Studio** — single-file and batch conversion, presets, overwrite
   confirmation, per-file job status, cancellation, job history.
-- **Reader** — render supported formats, outline navigation, reading controls.
-- **Compare** — semantic diff with additions/deletions/moves and a summary.
+- **Reader** — render supported formats, outline navigation, reading controls,
+  `Ctrl+F` find with highlighting and match navigation.
+- **Compare** — semantic diff with additions/deletions/moves, change
+  navigation, block/word summary, and Markdown/text report export.
+- **Drag and drop** — drop document files anywhere on the window; they are
+  routed to the current page (Convert, Reader, Compare, Editor, Library).
 - **Chunk (AI/RAG)** — heading-aware chunking with token estimates and JSONL
   export; chunk-size and overlap controls.
 - **Inspect / Lint / Format** — document inspection, linting, formatting.

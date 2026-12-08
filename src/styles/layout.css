@@ -477,7 +477,7 @@
 
 .diff-summary-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
   gap: 10px;
 }
 
@@ -680,4 +680,10 @@ kbd {
 .find-mark-active {
   background: #ffb020;
   outline: 2px solid var(--warning);
+}
+
+.diff-change-active {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-radius: 3px;
 }

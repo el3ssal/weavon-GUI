@@ -1,80 +1,74 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { api, basename, errMessage } from "../api";
-import { pickFile } from "../dialog";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { api, basename, errMessage, fileExtension, type DiffResult } from "../api";
+import { pickFile, pickSaveFile } from "../dialog";
 import { useI18n } from "../i18n";
 import { useApp } from "../app-context";
 import { Button } from "../components/Button";
 import { EmptyState } from "../components/EmptyState";
 import { SplitPane } from "../components/SplitPane";
 import { Spinner } from "../components/Spinner";
-import type { DiffResult } from "../api";
+import {
+  buildCompareReport,
+  parseCriticMarkup,
+  summarizeSegments,
+  type DiffSegment,
+} from "../diff";
 
-/**
- * Render CriticMarkup inline: {++added++}, {--removed--},
- * {~~old~>new~~}, {==highlight==}, {>>comment<<}.
- * Anything unrecognised is shown as plain text.
- */
-export function renderCriticMarkup(text: string): ReactNode[] {
-  const nodes: ReactNode[] = [];
-  const re =
-    /\{\+\+([\s\S]*?)\+\+\}|\{--([\s\S]*?)--\}|\{~~([\s\S]*?)~>([\s\S]*?)~~\}|\{==([\s\S]*?)==\}|\{>>([\s\S]*?)<<\}/g;
-  let last = 0;
-  let m: RegExpExecArray | null;
-  let key = 0;
-  while ((m = re.exec(text)) !== null) {
-    if (m.index > last) nodes.push(text.slice(last, m.index));
-    if (m[1] !== undefined) {
-      nodes.push(
-        <span key={key++} className="diff-added-text">
-          {m[1]}
-        </span>,
-      );
-    } else if (m[2] !== undefined) {
-      nodes.push(
-        <span key={key++} className="diff-removed-text">
-          {m[2]}
-        </span>,
-      );
-    } else if (m[3] !== undefined) {
-      nodes.push(
-        <span key={key++} className="diff-removed-text">
-          {m[3]}
-        </span>,
-      );
-      nodes.push(
-        <span key={key++} className="diff-added-text">
-          {m[4]}
-        </span>,
-      );
-    } else if (m[5] !== undefined) {
-      nodes.push(
-        <span key={key++} className="diff-moved-text">
-          {m[5]}
-        </span>,
-      );
-    } else if (m[6] !== undefined) {
-      nodes.push(
-        <span key={key++} className="diff-moved-text">
-          {m[6]}
-        </span>,
-      );
+/** Render parsed CriticMarkup segments with change navigation targets. */
+export function renderSegments(segments: DiffSegment[], activeChange: number): ReactNode[] {
+  return segments.map((seg, i) => {
+    const active = seg.changeIndex !== undefined && seg.changeIndex === activeChange;
+    const cls = (base: string) => (active ? `${base} diff-change-active` : base);
+    switch (seg.kind) {
+      case "added":
+        return (
+          <span key={i} data-change-index={seg.changeIndex} className={cls("diff-added-text")}>
+            {seg.text}
+          </span>
+        );
+      case "removed":
+        return (
+          <span key={i} data-change-index={seg.changeIndex} className={cls("diff-removed-text")}>
+            {seg.text}
+          </span>
+        );
+      case "substitution":
+        return (
+          <span
+            key={i}
+            data-change-index={seg.changeIndex}
+            className={active ? "diff-change-active" : undefined}
+          >
+            <span className="diff-removed-text">{seg.oldText}</span>
+            <span className="diff-added-text">{seg.newText}</span>
+          </span>
+        );
+      case "highlight":
+      case "comment":
+        return (
+          <span key={i} className="diff-moved-text">
+            {seg.text}
+          </span>
+        );
+      default:
+        return seg.text;
     }
-    last = m.index + m[0].length;
-  }
-  if (last < text.length) nodes.push(text.slice(last));
-  return nodes;
+  });
 }
 
 export function Compare() {
   const { t } = useI18n();
-  const { pendingDrop, consumeDrop } = useApp();
+  const { pendingDrop, consumeDrop, pushToast } = useApp();
   const [aPath, setAPath] = useState<string | null>(null);
   const [bPath, setBPath] = useState<string | null>(null);
   const [aText, setAText] = useState<string | null>(null);
   const [bText, setBText] = useState<string | null>(null);
   const [result, setResult] = useState<DiffResult | null>(null);
   const [running, setRunning] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [activeChange, setActiveChange] = useState(-1);
   const [error, setError] = useState<string | null>(null);
+  const mergedRef = useRef<HTMLDivElement>(null);
 
   const loadSide = useCallback(async (which: "a" | "b", picked: string) => {
     if (which === "a") {
@@ -85,6 +79,7 @@ export function Compare() {
       setBText(null);
     }
     setResult(null);
+    setActiveChange(-1);
     const text = await api.readTextFile(picked);
     if (which === "a") setAText(text.content);
     else setBText(text.content);
@@ -118,6 +113,7 @@ export function Compare() {
     setRunning(true);
     setError(null);
     setResult(null);
+    setActiveChange(-1);
     try {
       // The engine's diff output is CriticMarkup, which this page renders
       // with added/removed highlighting below.
@@ -130,7 +126,119 @@ export function Compare() {
     }
   };
 
-  const merged = useMemo(() => (result ? renderCriticMarkup(result.output) : null), [result]);
+  const segments = useMemo(
+    () => (result ? parseCriticMarkup(result.output) : []),
+    [result],
+  );
+  const summary = useMemo(() => summarizeSegments(segments), [segments]);
+  const merged = useMemo(
+    () => (result ? renderSegments(segments, activeChange) : null),
+    [result, segments, activeChange],
+  );
+
+  const stepChange = useCallback(
+    (delta: number) => {
+      if (summary.changes === 0) return;
+      setActiveChange((i) => {
+        if (i === -1) return delta > 0 ? 0 : summary.changes - 1;
+        return (i + delta + summary.changes) % summary.changes;
+      });
+    },
+    [summary.changes],
+  );
+
+  // Scroll the active change into view inside the merged pane.
+  useEffect(() => {
+    if (activeChange < 0) return;
+    mergedRef.current
+      ?.querySelector(`[data-change-index="${activeChange}"]`)
+      ?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [activeChange]);
+
+  // Alt+ArrowDown / Alt+ArrowUp step through changes.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.altKey) return;
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        stepChange(1);
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        stepChange(-1);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [stepChange]);
+
+  const exportReport = async () => {
+    if (!result || !aPath || !bPath) return;
+    try {
+      const target = await pickSaveFile("compare-report.md", [
+        { name: "Markdown", extensions: ["md"] },
+        { name: "Text", extensions: ["txt"] },
+      ]);
+      if (!target) return;
+      const normalize = (p: string) => p.replace(/\\/g, "/").toLowerCase();
+      if (normalize(target) === normalize(aPath) || normalize(target) === normalize(bPath)) {
+        setError(t("compareExportSameFile"));
+        return;
+      }
+      setExporting(true);
+      const markdown = fileExtension(target) !== "txt";
+      const report = buildCompareReport(
+        {
+          originalName: basename(aPath),
+          revisedName: basename(bPath),
+          date: new Date().toISOString().slice(0, 10),
+          blocksAdded: result.added,
+          blocksRemoved: result.removed,
+          unchanged: result.unchanged,
+          modified: result.modified,
+          wordsAdded: result.words_added,
+          wordsRemoved: result.words_removed,
+          segments,
+          criticMarkup: result.output,
+        },
+        markdown,
+      );
+      await api.saveDocument(target, report);
+      pushToast(t("compareExported"), "success");
+    } catch (err) {
+      setError(errMessage(err));
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const summaryCards: { value: string; label: string; color?: string }[] = result
+    ? [
+        { value: String(summary.changes), label: t("compareChanges") },
+        {
+          value: `+${result.added}`,
+          label: t("compareBlocksAdded"),
+          color: "var(--diff-added)",
+        },
+        {
+          value: `−${result.removed}`,
+          label: t("compareBlocksRemoved"),
+          color: "var(--diff-removed)",
+        },
+        { value: String(result.modified), label: t("compareModified") },
+        { value: String(result.unchanged), label: t("compareUnchanged") },
+        {
+          value: `+${result.words_added}`,
+          label: t("compareWordsAdded"),
+          color: "var(--diff-added)",
+        },
+        {
+          value: `−${result.words_removed}`,
+          label: t("compareWordsRemoved"),
+          color: "var(--diff-removed)",
+        },
+        { value: String(summary.substitutions), label: t("compareSubstitutions") },
+      ]
+    : [];
 
   return (
     <div className="page page-wide" style={{ height: "100%" }}>
@@ -155,6 +263,12 @@ export function Compare() {
           {running ? <Spinner /> : null}
           {t("compareRun")}
         </Button>
+        {result ? (
+          <Button onClick={() => void exportReport()} disabled={exporting}>
+            {exporting ? <Spinner /> : null}
+            {t("compareExport")}
+          </Button>
+        ) : null}
       </div>
 
       {error ? (
@@ -170,18 +284,14 @@ export function Compare() {
         <section className="card">
           <h2 className="card-title">{t("compareSummary")}</h2>
           <div className="diff-summary-grid" style={{ marginTop: 10 }}>
-            <div className="diff-count">
-              <div className="diff-count-num" style={{ color: "var(--diff-added)" }}>
-                +{result.added}
+            {summaryCards.map((card) => (
+              <div key={card.label} className="diff-count">
+                <div className="diff-count-num" style={card.color ? { color: card.color } : undefined}>
+                  {card.value}
+                </div>
+                <div className="diff-count-label">{card.label}</div>
               </div>
-              <div className="diff-count-label">{t("compareAdded")}</div>
-            </div>
-            <div className="diff-count">
-              <div className="diff-count-num" style={{ color: "var(--diff-removed)" }}>
-                −{result.removed}
-              </div>
-              <div className="diff-count-label">{t("compareRemoved")}</div>
-            </div>
+            ))}
           </div>
           <div className="diff-legend" style={{ marginTop: 12 }}>
             <span>
@@ -233,8 +343,41 @@ export function Compare() {
 
       {result ? (
         <section className="card">
-          <h2 className="card-title">{t("compareMerged")}</h2>
-          <div className="diff-pane" style={{ border: "1px solid var(--border)", borderRadius: "var(--radius-md)", marginTop: 10 }}>
+          <div className="row-wrap" style={{ alignItems: "center" }}>
+            <h2 className="card-title">{t("compareMerged")}</h2>
+            <span style={{ flex: 1 }} />
+            <span className="find-count" aria-live="polite">
+              {summary.changes === 0
+                ? t("compareNoChanges")
+                : `${Math.max(activeChange + 1, 0)} / ${summary.changes}`}
+            </span>
+            <Button
+              size="sm"
+              onClick={() => stepChange(-1)}
+              disabled={summary.changes === 0}
+              aria-label={t("comparePrevChange")}
+            >
+              ↑ {t("comparePrevChange")}
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => stepChange(1)}
+              disabled={summary.changes === 0}
+              aria-label={t("compareNextChange")}
+            >
+              ↓ {t("compareNextChange")}
+            </Button>
+          </div>
+          <div
+            ref={mergedRef}
+            className="diff-pane"
+            style={{
+              border: "1px solid var(--border)",
+              borderRadius: "var(--radius-md)",
+              marginTop: 10,
+              maxHeight: 520,
+            }}
+          >
             {merged}
           </div>
         </section>

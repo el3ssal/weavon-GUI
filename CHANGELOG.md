@@ -10,6 +10,19 @@ All notable changes to weavon-GUI are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added — Compare navigation, summary and export (2026-12-08)
+
+- Step through changes in the merged diff (Previous/Next buttons or
+  `Alt+ArrowUp` / `Alt+ArrowDown`) with the active change highlighted and
+  scrolled into view.
+- Summary now shows total changes, blocks added/removed/modified/
+  unchanged, words added/removed (parsed from the engine `--stats` line),
+  and substitution count.
+- Export a Markdown or plain-text comparison report (summary, numbered
+  change list, full CriticMarkup) via the save dialog; exporting over an
+  input document is refused.
+
+
 ### Added — Reader find (2026-12-08)
 
 - `Ctrl+F` (and `F3` / `Shift+F3`) in the Reader opens a find bar with

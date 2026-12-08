@@ -118,8 +118,18 @@ pub struct Capabilities {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DiffResult {
     pub output: String,
+    /// Blocks added / removed (from the engine `--stats` line; falls back
+    /// to counting CriticMarkup spans when stats are unavailable).
     pub added: u32,
     pub removed: u32,
+    #[serde(default)]
+    pub unchanged: u32,
+    #[serde(default)]
+    pub modified: u32,
+    #[serde(default)]
+    pub words_added: u32,
+    #[serde(default)]
+    pub words_removed: u32,
     pub format: String,
 }
 
