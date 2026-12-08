@@ -10,6 +10,14 @@ All notable changes to weavon-GUI are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added — Project website (2026-12-08)
+
+- Static bilingual (English + Arabic RTL) website in `site/`, published
+  via GitHub Pages from the `gh-pages` branch at
+  https://el3ssal.github.io/weavon-GUI/ — real Windows screenshots,
+  honest feature/privacy/FAQ content, Weavon credit, no trackers.
+
+
 ### Added — Real AI providers (OpenAI-compatible) (2026-12-08)
 
 - The AI edit-review flow now talks to real providers over the
