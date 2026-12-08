@@ -69,11 +69,16 @@ setup, not committed) has SHA-256
   engine emits `W_PDF_GLYPH_MISSING` and the PDF shows `?` — the app must
   not promise Arabic PDF output until font provisioning is handled.
 - New flags verified present in `--help-all` but **NOT** allowlisted or
-  exposed in the UI yet (follow-up): `--pdf-watermark=TEXT`,
-  `--pdf-bates=SPEC`, `--pdf-prepend=FILE`, `--pdf-append=FILE`,
+  exposed in the UI yet (follow-up): `--pdf-bates=SPEC`,
+  `--pdf-prepend=FILE`, `--pdf-append=FILE`,
   `--loss-report[=human|json|sarif]`, `--loss-report-file=PATH`, and
-  `redact --verify`. `--pdf-watermark` was smoke-tested end-to-end
-  (produces a stamped PDF); the rest are help-verified only.
+  `redact --verify` (help-verified only). `--pdf-watermark=TEXT` was
+  allowlisted and exposed in the Convert UI on 2026-12-08 after
+  re-verification: PDF output + embedded engine only (other formats
+  exit 6), fixed centered diagonal style (45°, light gray, `/ca 0.16`,
+  no style options), empty text rejected by the engine, Arabic text
+  shaped correctly only with the Arabic font installed (otherwise
+  `W_PDF_GLYPH_MISSING` and `?` glyphs).
 - **No built-in OCR** (unchanged): `extract --ocr CMD` delegates to an
   external command; `chunk` has no `--ocr` flag. TikZ remains external.
 - **No PDF compression/encryption flags** (unchanged, re-verified).
@@ -84,7 +89,8 @@ setup, not committed) has SHA-256
 Conversion: `-f/--from`, `-t/--to`, `-o/--output`, `--standalone`,
 `--toc/--table-of-contents`, `--toc-depth`, `--metadata`, `--template`,
 `--pdf-engine=embedded` (only value allowed), `--pdf-preset`,
-`--pdf-standard`, `--self-contained`, `--embed-resources`, `--resource-path`,
+`--pdf-standard`, `--pdf-watermark=TEXT` (PDF output + embedded engine
+only; text validated, max 60 chars), `--self-contained`, `--embed-resources`, `--resource-path`,
 `--extract-media`, `--number-sections`, `--wrap`, `--eol`, `--dpi`,
 `--citeproc`, `--reference-doc`, `--sandbox`, `--offline`, `--output-dir`.
 Native: `--compat=native` (default; never silently switch to a pandoc-*

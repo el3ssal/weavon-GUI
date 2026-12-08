@@ -203,6 +203,23 @@ impl JobManager {
                 format!("only --pdf-engine=embedded is allowed, got {pdf_engine}"),
             );
         }
+        if let Some(watermark) = &req.pdf_watermark {
+            // The engine rejects --pdf-watermark for non-PDF output and
+            // without the embedded PDF engine (verified v0.3.0); fail
+            // early with a clear message instead of an engine exit code.
+            if req.to_format != "pdf" {
+                return fail(
+                    &mut job,
+                    format!(
+                        "watermark is only available for PDF output, not {}",
+                        req.to_format
+                    ),
+                );
+            }
+            if let Err(e) = security::validate_watermark_text(watermark) {
+                return fail(&mut job, e);
+            }
+        }
 
         let output = self.resolve_convert_output(&req, &input);
         let output = match output {
@@ -838,30 +855,7 @@ fn run_convert(
     );
     let _ = db.update_job(&job);
 
-    let mut argv: Vec<String> = vec![
-        req.input_path.clone(),
-        "-f".to_string(),
-        req.from_format.clone(),
-        "-t".to_string(),
-        req.to_format.clone(),
-    ];
-    if req.output_dir.is_some() && req.output_path.is_none() {
-        // Verified behaviour: --output-dir DIR writes DIR/<stem>.<to>.
-        argv.push("--output-dir".to_string());
-        argv.push(req.output_dir.clone().unwrap());
-    } else {
-        argv.push("-o".to_string());
-        argv.push(output_path.clone());
-    }
-    if req.standalone {
-        argv.push("--standalone".to_string());
-    }
-    if req.toc {
-        argv.push("--toc".to_string());
-    }
-    if req.pdf_engine.as_deref() == Some("embedded") {
-        argv.push("--pdf-engine=embedded".to_string());
-    }
+    let argv = build_convert_argv(req, &output_path);
 
     if let Err(e) = security::validate_argv(&argv) {
         job.status = "failed".to_string();
@@ -936,6 +930,41 @@ fn run_convert(
             finish_job(db, &job);
         }
     }
+}
+
+/// Build the engine argv for a conversion (no shell; every token is
+/// checked against the allowlist by the caller before spawning).
+fn build_convert_argv(req: &ConvertRequest, output_path: &str) -> Vec<String> {
+    let mut argv: Vec<String> = vec![
+        req.input_path.clone(),
+        "-f".to_string(),
+        req.from_format.clone(),
+        "-t".to_string(),
+        req.to_format.clone(),
+    ];
+    if req.output_dir.is_some() && req.output_path.is_none() {
+        // Verified behaviour: --output-dir DIR writes DIR/<stem>.<to>.
+        argv.push("--output-dir".to_string());
+        argv.push(req.output_dir.clone().unwrap());
+    } else {
+        argv.push("-o".to_string());
+        argv.push(output_path.to_string());
+    }
+    if req.standalone {
+        argv.push("--standalone".to_string());
+    }
+    if req.toc {
+        argv.push("--toc".to_string());
+    }
+    // A watermark requires the embedded PDF engine (engine-enforced), so
+    // requesting one implies it even if the picker was left unset.
+    if req.pdf_engine.as_deref() == Some("embedded") || req.pdf_watermark.is_some() {
+        argv.push("--pdf-engine=embedded".to_string());
+    }
+    if let Some(watermark) = &req.pdf_watermark {
+        argv.push(format!("--pdf-watermark={}", watermark.trim()));
+    }
+    argv
 }
 
 fn run_chunk(
@@ -1482,6 +1511,7 @@ fn run_publish_export(
         pdf_engine: None,
         standalone: true,
         toc: false,
+        pdf_watermark: None,
     };
     run_convert(engine, db, job_id, &convert_req, cancel);
 }
@@ -2097,6 +2127,39 @@ mod tests {
         .unwrap();
         assert_eq!(count_chunks(&path).unwrap(), (3, 37));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn convert_argv_watermark_implies_embedded_pdf() {
+        let req = ConvertRequest {
+            input_path: "in.md".to_string(),
+            from_format: "markdown".to_string(),
+            to_format: "pdf".to_string(),
+            output_path: Some("out.pdf".to_string()),
+            output_dir: None,
+            overwrite: true,
+            pdf_engine: None,
+            standalone: false,
+            toc: false,
+            pdf_watermark: Some("  DRAFT  ".to_string()),
+        };
+        let argv = build_convert_argv(&req, "out.pdf");
+        assert!(
+            argv.contains(&"--pdf-engine=embedded".to_string()),
+            "{argv:?}"
+        );
+        assert!(
+            argv.contains(&"--pdf-watermark=DRAFT".to_string()),
+            "{argv:?}"
+        );
+        assert!(security::validate_argv(&argv).is_ok());
+        // Without a watermark neither flag appears.
+        let plain = ConvertRequest {
+            pdf_watermark: None,
+            ..req
+        };
+        let argv = build_convert_argv(&plain, "out.pdf");
+        assert!(!argv.iter().any(|a| a.starts_with("--pdf-")), "{argv:?}");
     }
 
     #[test]

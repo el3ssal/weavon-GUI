@@ -131,6 +131,7 @@ fn convert_markdown_to_html() {
             pdf_engine: None,
             standalone: false,
             toc: false,
+            pdf_watermark: None,
         })
         .unwrap();
     assert_eq!(job.status, "queued");
@@ -173,6 +174,7 @@ fn convert_markdown_to_pdf_embedded() {
             pdf_engine: Some("embedded".to_string()),
             standalone: false,
             toc: false,
+            pdf_watermark: None,
         })
         .unwrap();
     let done = wait_for_terminal(&db, &job.id, 120);
@@ -188,6 +190,77 @@ fn convert_markdown_to_pdf_embedded() {
         "PDF suspiciously small: {}",
         bytes.len()
     );
+}
+
+#[test]
+fn convert_markdown_to_pdf_with_watermark() {
+    let Some(engine) = engine_or_skip() else {
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let input = sample_md(tmp.path());
+    let db = Arc::new(Database::open_in_memory().unwrap());
+    let manager = JobManager::new(engine, Arc::clone(&db));
+
+    let out = tmp.path().join("watermarked.pdf");
+    let job = manager
+        .submit_convert(ConvertRequest {
+            input_path: input.display().to_string(),
+            from_format: "markdown".to_string(),
+            to_format: "pdf".to_string(),
+            output_path: Some(out.display().to_string()),
+            output_dir: None,
+            overwrite: false,
+            // No pdf_engine picked: a watermark must imply embedded.
+            pdf_engine: None,
+            standalone: false,
+            toc: false,
+            pdf_watermark: Some("DRAFT".to_string()),
+        })
+        .unwrap();
+    let done = wait_for_terminal(&db, &job.id, 120);
+    assert_eq!(
+        done.status, "succeeded",
+        "log: {}\nerror: {:?}",
+        done.log, done.error
+    );
+    let bytes = std::fs::read(&out).unwrap();
+    assert!(bytes.starts_with(b"%PDF-"), "output is not a PDF");
+    // The engine stamps the watermark as a background artifact with its
+    // own ExtGState (WvnWmGs, /ca 0.16 in v0.3.0); its presence in the
+    // file proves the stamp was applied, not just requested.
+    let text = String::from_utf8_lossy(&bytes);
+    assert!(text.contains("WvnWmGs"), "watermark ExtGState missing");
+}
+
+#[test]
+fn convert_watermark_rejected_for_non_pdf_and_empty_text() {
+    let Some(engine) = engine_or_skip() else {
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let input = sample_md(tmp.path());
+    let db = Arc::new(Database::open_in_memory().unwrap());
+    let manager = JobManager::new(engine, Arc::clone(&db));
+
+    for (to_format, watermark) in [("html", "DRAFT"), ("pdf", "   ")] {
+        let job = manager
+            .submit_convert(ConvertRequest {
+                input_path: input.display().to_string(),
+                from_format: "markdown".to_string(),
+                to_format: to_format.to_string(),
+                output_path: Some(tmp.path().join("x.out").display().to_string()),
+                output_dir: None,
+                overwrite: true,
+                pdf_engine: None,
+                standalone: false,
+                toc: false,
+                pdf_watermark: Some(watermark.to_string()),
+            })
+            .unwrap();
+        assert_eq!(job.status, "failed", "{to_format}/{watermark:?}");
+        assert!(job.error.is_some());
+    }
 }
 
 #[test]
@@ -213,6 +286,7 @@ fn convert_arabic_filename_with_spaces() {
             pdf_engine: None,
             standalone: true,
             toc: false,
+            pdf_watermark: None,
         })
         .unwrap();
     let done = wait_for_terminal(&db, &job.id, 60);
@@ -253,6 +327,7 @@ fn convert_overwrite_refused_without_flag() {
             pdf_engine: None,
             standalone: false,
             toc: false,
+            pdf_watermark: None,
         })
         .unwrap();
     assert_eq!(job.status, "failed");
@@ -413,6 +488,7 @@ fn cancel_unknown_and_finished_jobs() {
             pdf_engine: None,
             standalone: false,
             toc: false,
+            pdf_watermark: None,
         })
         .unwrap();
     let done = wait_for_terminal(&db, &job.id, 60);
@@ -441,6 +517,7 @@ fn retry_job_resubmits() {
             pdf_engine: None,
             standalone: false,
             toc: false,
+            pdf_watermark: None,
         })
         .unwrap();
     let done = wait_for_terminal(&db, &job.id, 60);

@@ -70,6 +70,11 @@ pub struct ConvertRequest {
     pub pdf_engine: Option<String>,
     pub standalone: bool,
     pub toc: bool,
+    /// Optional diagonal text watermark for PDF output (engine
+    /// `--pdf-watermark=TEXT`, embedded PDF engine only). `serde(default)`
+    /// keeps pre-watermark job requests (retry) deserializable.
+    #[serde(default)]
+    pub pdf_watermark: Option<String>,
 }
 
 /// Request body for `submit_chunk`.

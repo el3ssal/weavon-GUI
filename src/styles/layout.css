@@ -687,3 +687,37 @@ kbd {
   outline-offset: 1px;
   border-radius: 3px;
 }
+
+/* Watermark controls (Convert page): text field + approximate preview.
+   The engine stamps a centered diagonal in light gray at low opacity;
+   the preview mirrors that with theme tokens (dark/light/system). */
+.watermark-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: flex-start;
+}
+.watermark-preview {
+  position: relative;
+  width: 180px;
+  height: 120px;
+  margin-top: 6px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel-muted);
+}
+.watermark-preview-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: rotate(-45deg);
+  white-space: nowrap;
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  opacity: 0.45;
+}

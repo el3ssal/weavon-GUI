@@ -33,7 +33,12 @@ interface PresetOptions {
   standalone?: boolean;
   toc?: boolean;
   pdf_engine?: string | null;
+  pdf_watermark?: string | null;
 }
+
+/** Arabic-script ranges: watermark text in these needs the engine's
+ * Arabic font, otherwise the PDF shows ? (see the warning in the UI). */
+const ARABIC_SCRIPT = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
 
 export function Convert() {
   const {
@@ -55,6 +60,8 @@ export function Convert() {
   const [standalone, setStandalone] = useState(false);
   const [toc, setToc] = useState(false);
   const [pdfEngine, setPdfEngine] = useState("");
+  const [watermarkOn, setWatermarkOn] = useState(false);
+  const [watermarkText, setWatermarkText] = useState("");
   const [presets, setPresets] = useState<Preset[]>([]);
   const [presetName, setPresetName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -153,6 +160,12 @@ export function Convert() {
       if (typeof opts.standalone === "boolean") setStandalone(opts.standalone);
       if (typeof opts.toc === "boolean") setToc(opts.toc);
       if (typeof opts.pdf_engine === "string") setPdfEngine(opts.pdf_engine);
+      if (typeof opts.pdf_watermark === "string" && opts.pdf_watermark) {
+        setWatermarkOn(true);
+        setWatermarkText(opts.pdf_watermark);
+      } else {
+        setWatermarkOn(false);
+      }
     } catch {
       // A preset with unparseable options still applies its formats.
     }
@@ -165,6 +178,7 @@ export function Convert() {
         standalone,
         toc,
         pdf_engine: pdfEngine || null,
+        pdf_watermark: watermarkOn && watermarkText.trim() ? watermarkText.trim() : null,
       };
       await api.savePreset({
         name: presetName.trim(),
@@ -190,14 +204,24 @@ export function Convert() {
     }
   };
 
+  const watermarkActive = watermarkOn && toFormat === "pdf";
+  const watermarkMissingText = watermarkActive && watermarkText.trim() === "";
+
   const canConvert =
-    files.length > 0 && fromFormat !== "" && toFormat !== "" && !busy && !!capabilities;
+    files.length > 0 &&
+    fromFormat !== "" &&
+    toFormat !== "" &&
+    !busy &&
+    !!capabilities &&
+    !watermarkMissingText;
 
   const convertReason = !capabilities
     ? t("convertNoCaps")
     : files.length === 0 || fromFormat === "" || toFormat === ""
       ? t("convertStartHint")
-      : undefined;
+      : watermarkMissingText
+        ? t("convertWatermarkEmpty")
+        : undefined;
 
   const doConvert = useCallback(async () => {
     setConfirmOpen(false);
@@ -222,6 +246,7 @@ export function Convert() {
               pdf_engine: pdfEngine || null,
               standalone,
               toc,
+              pdf_watermark: watermarkActive ? watermarkText.trim() : null,
             });
             jobs.push(job);
             setFiles((prev) => prev.map((e) => (e.path === f.path ? { ...e, job } : e)));
@@ -258,7 +283,7 @@ export function Convert() {
     } finally {
       if (runId.current === myRun) setBusy(false);
     }
-  }, [files, fromFormat, toFormat, outputDir, pdfEngine, standalone, toc]);
+  }, [files, fromFormat, toFormat, outputDir, pdfEngine, standalone, toc, watermarkActive, watermarkText]);
 
   const startConvert = () => {
     if (!canConvert) return;
@@ -488,6 +513,40 @@ export function Convert() {
           </div>
           <Checkbox label={t("convertStandalone")} hint={t("convertStandaloneHint")} checked={standalone} onChange={setStandalone} />
           <Checkbox label={t("convertToc")} hint={t("convertTocHint")} checked={toc} onChange={setToc} />
+          <Checkbox
+            label={t("convertWatermark")}
+            hint={toFormat === "pdf" ? t("convertWatermarkHint") : t("convertWatermarkPdfOnly")}
+            checked={watermarkOn}
+            onChange={setWatermarkOn}
+            disabled={busy || toFormat !== "pdf"}
+          />
+          {watermarkOn && toFormat === "pdf" ? (
+            <div className="watermark-row">
+              <div style={{ flex: 1, minWidth: 220 }}>
+                <Input
+                  label={t("convertWatermarkText")}
+                  value={watermarkText}
+                  maxLength={60}
+                  disabled={busy}
+                  onChange={(e) => setWatermarkText(e.currentTarget.value)}
+                  placeholder={t("convertWatermarkPlaceholder")}
+                />
+                {ARABIC_SCRIPT.test(watermarkText) ? (
+                  <p className="field-hint" role="note" style={{ marginTop: 6 }}>
+                    {t("convertWatermarkArabicWarning")}
+                  </p>
+                ) : null}
+              </div>
+              <div>
+                <span className="field-label">{t("convertWatermarkPreview")}</span>
+                <div className="watermark-preview" aria-hidden="true">
+                  <span className="watermark-preview-text">
+                    {watermarkText.trim() || t("convertWatermarkPlaceholder")}
+                  </span>
+                </div>
+              </div>
+            </div>
+          ) : null}
         </div>
         <div className="row-wrap" style={{ marginTop: 16 }}>
           <Button variant="primary" onClick={startConvert} disabled={!canConvert} reason={convertReason}>

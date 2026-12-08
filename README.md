@@ -44,7 +44,10 @@ Implemented and backend-tested against the real engine. "Backend-tested"
 means Rust tests pass; the GUI itself has not been run on Windows yet.
 
 - **Convert Studio** — single-file and batch conversion, presets, overwrite
-  confirmation, per-file job status, cancellation, job history.
+  confirmation, per-file job status, cancellation, job history. Optional
+  text watermark for PDF output (engine `--pdf-watermark`: centered
+  diagonal, light gray, fixed style — only the text is configurable;
+  Arabic text needs the engine's Arabic font, warned about in the UI).
 - **Reader** — render supported formats, outline navigation, reading controls,
   `Ctrl+F` find with highlighting and match navigation.
 - **Compare** — semantic diff with additions/deletions/moves, change
