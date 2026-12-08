@@ -170,12 +170,95 @@ pub struct LintResult {
     pub raw: String,
 }
 
+/// Element counts from `weavon inspect --json` (`counts` object).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct InspectCounts {
+    #[serde(default)]
+    pub blocks: u64,
+    #[serde(default)]
+    pub inlines: u64,
+    #[serde(default)]
+    pub headings: u64,
+    #[serde(default)]
+    pub tables: u64,
+    #[serde(default)]
+    pub code_blocks: u64,
+    #[serde(default)]
+    pub images: u64,
+    #[serde(default)]
+    pub links: u64,
+}
+
+/// One outline entry (heading level + title) from `inspect --json`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OutlineEntry {
+    pub level: u32,
+    pub title: String,
+}
+
 /// Result of `inspect_document`. `raw` keeps the engine's own output.
+/// Fields beyond `format`/`headings` mirror what the pinned engine
+/// (v0.3.0) actually emits in `inspect --json`: mode, config, extensions,
+/// metadata keys, element counts and the leveled outline.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InspectResult {
     pub raw: String,
     pub format: Option<String>,
     pub headings: Vec<String>,
+    #[serde(default)]
+    pub mode: Option<String>,
+    #[serde(default)]
+    pub config: Option<String>,
+    #[serde(default)]
+    pub extensions: Vec<String>,
+    #[serde(default)]
+    pub metadata_keys: Vec<String>,
+    #[serde(default)]
+    pub counts: Option<InspectCounts>,
+    #[serde(default)]
+    pub outline: Vec<OutlineEntry>,
+}
+
+/// One link or image found in a document (engine JSON AST).
+/// `category`: external | anchor | local | email | embedded | other.
+/// `status`: ok | missing | anchor-ok | anchor-missing | unchecked.
+/// External/email/other targets are never fetched (no network calls);
+/// they are reported `unchecked`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DocumentLink {
+    /// "link" or "image".
+    pub kind: String,
+    pub text: String,
+    pub target: String,
+    pub title: String,
+    pub category: String,
+    pub status: String,
+    pub resolved_path: Option<String>,
+    pub size_bytes: Option<u64>,
+}
+
+/// Result of `document_links`: every link/image plus honest tallies.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DocumentLinksResult {
+    pub links: Vec<DocumentLink>,
+    pub broken: u32,
+    pub unchecked: u32,
+}
+
+/// One file written by asset extraction.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExtractedAsset {
+    pub path: String,
+    pub size_bytes: u64,
+}
+
+/// Result of `extract_assets` (engine `--extract-media`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExtractAssetsResult {
+    pub output_dir: String,
+    pub assets: Vec<ExtractedAsset>,
+    /// Engine stderr warnings (e.g. a referenced image that is missing).
+    pub warnings: String,
 }
 
 // ---------------------------------------------------------------------------

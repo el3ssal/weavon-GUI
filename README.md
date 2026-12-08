@@ -60,7 +60,12 @@ means Rust tests pass; the GUI itself has not been run on Windows yet.
   routed to the current page (Convert, Reader, Compare, Editor, Library).
 - **Chunk (AI/RAG)** — heading-aware chunking with token estimates and JSONL
   export; chunk-size and overlap controls.
-- **Inspect / Lint / Format** — document inspection, linting, formatting.
+- **Inspect / Lint / Format** — document inspection (format, mode,
+  structure counts, metadata keys, extensions, leveled outline),
+  linting, formatting, a links & assets inventory with local-file and
+  in-document anchor checking (external links are listed unchecked —
+  the app makes no network calls), and asset extraction of embedded/
+  referenced media into a folder you choose (`--extract-media`).
 - **Editor** — Markdown editing with live preview, frontmatter editor,
   outline with heading reorder, autosave and snapshots.
 - **Library** — collections, tags, favorites, recent files, templates

@@ -72,10 +72,59 @@ export interface LintResult {
   raw: string;
 }
 
+export interface InspectCounts {
+  blocks: number;
+  inlines: number;
+  headings: number;
+  tables: number;
+  code_blocks: number;
+  images: number;
+  links: number;
+}
+
+export interface OutlineEntry {
+  level: number;
+  title: string;
+}
+
 export interface InspectResult {
   raw: string;
   format: string | null;
   headings: string[];
+  mode: string | null;
+  config: string | null;
+  extensions: string[];
+  metadata_keys: string[];
+  counts: InspectCounts | null;
+  outline: OutlineEntry[];
+}
+
+export interface DocumentLink {
+  kind: "link" | "image";
+  text: string;
+  target: string;
+  title: string;
+  category: "external" | "anchor" | "local" | "email" | "embedded" | "other";
+  status: "ok" | "missing" | "anchor-ok" | "anchor-missing" | "unchecked";
+  resolved_path: string | null;
+  size_bytes: number | null;
+}
+
+export interface DocumentLinksResult {
+  links: DocumentLink[];
+  broken: number;
+  unchecked: number;
+}
+
+export interface ExtractedAsset {
+  path: string;
+  size_bytes: number;
+}
+
+export interface ExtractAssetsResult {
+  output_dir: string;
+  assets: ExtractedAsset[];
+  warnings: string;
 }
 
 export interface FormatPreviewResult {
@@ -464,6 +513,9 @@ export const api = {
   runDiff: (req: DiffRequest) => invoke<DiffResult>("run_diff", { req }),
   lintDocument: (path: string) => invoke<LintResult>("lint_document", { path }),
   inspectDocument: (path: string) => invoke<InspectResult>("inspect_document", { path }),
+  documentLinks: (path: string) => invoke<DocumentLinksResult>("document_links", { path }),
+  extractAssets: (path: string, output_dir: string) =>
+    invoke<ExtractAssetsResult>("extract_assets", { path, output_dir }),
   formatPreview: (path: string) => invoke<FormatPreviewResult>("format_preview", { path }),
 
   getJob: (id: string) => invoke<Job | null>("get_job", { id }),

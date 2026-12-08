@@ -50,6 +50,13 @@
   built-in OCR and bundling a third-party engine binary is deliberately
   avoided. Real-engine run pending Windows verification.
 
+- [x] **Inspect extras.** Rich inspect output (mode/config/counts/
+  metadata keys/extensions/leveled outline), links & assets inventory
+  from the engine JSON AST with local-file + anchor checking (external
+  links listed unchecked — no network calls by design), and asset
+  extraction via `--extract-media` into a user-chosen folder.
+  Backend/integration-tested; Windows GUI run pending.
+
 ## Next — verification (required before any release)
 
 - [ ] **Windows run #5 (CI).** First compile check of the 92 Tauri commands

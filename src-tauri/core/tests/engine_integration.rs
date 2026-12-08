@@ -662,3 +662,80 @@ fn doctor_raw_output() {
     assert!(raw.contains("pdf engines:"));
     assert!(raw.contains("embedded: built-in"));
 }
+
+#[test]
+fn inspect_extras_links_and_asset_extraction() {
+    let Some(engine) = engine_or_skip() else {
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join("assets")).unwrap();
+    // 1x1 PNG.
+    let png: Vec<u8> = vec![
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44,
+        0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F,
+        0x15, 0xC4, 0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0x00,
+        0x01, 0x00, 0x00, 0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49,
+        0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+    ];
+    std::fs::write(dir.path().join("assets/pic.png"), &png).unwrap();
+    std::fs::write(dir.path().join("exists.md"), "hello").unwrap();
+    let doc = dir.path().join("doc.md");
+    std::fs::write(
+        &doc,
+        "---\ntitle: Test\nauthor: Ahmed\n---\n\n# عنوان رئيسي\n\n[ext](https://example.com) [ok](exists.md) [gone](missing.md) \
+         [anchor](#عنوان-رئيسي) [bad](#nope)\n\n![صورة](assets/pic.png)\n\n![gone](assets/gone.jpg)\n",
+    )
+    .unwrap();
+
+    // Rich inspect fields come from the engine, not invented.
+    let insp = ops::inspect_document(&engine, &doc).unwrap();
+    assert_eq!(insp.format.as_deref(), Some("markdown"));
+    assert_eq!(insp.mode.as_deref(), Some("native"));
+    assert!(insp.metadata_keys.contains(&"title".to_string()));
+    assert!(!insp.extensions.is_empty());
+    let counts = insp.counts.expect("counts present");
+    assert_eq!(counts.images, 2);
+    assert_eq!(counts.links, 5);
+    assert_eq!(insp.outline[0].level, 1);
+
+    // Local/anchor checking; external stays unchecked (no network).
+    let links = weavon_gui_core::inspect_extras::document_links(&engine, &doc).unwrap();
+    assert_eq!(links.links.len(), 7);
+    assert_eq!(
+        links.broken, 3,
+        "missing.md + #nope + gone.jpg: {:?}",
+        links.links
+    );
+    assert_eq!(links.unchecked, 1);
+    assert!(
+        links
+            .links
+            .iter()
+            .any(|l| l.target == "https://example.com" && l.status == "unchecked")
+    );
+    assert!(
+        links.links.iter().any(|l| l.kind == "image"
+            && l.status == "ok"
+            && l.size_bytes == Some(png.len() as u64))
+    );
+
+    // Asset extraction copies the real image; the missing one warns.
+    let out_dir = dir.path().join("extracted");
+    std::fs::create_dir_all(&out_dir).unwrap();
+    let res = weavon_gui_core::inspect_extras::extract_assets(&engine, &doc, &out_dir).unwrap();
+    assert_eq!(res.assets.len(), 1, "{:?}", res.assets);
+    assert!(res.assets[0].path.ends_with("pic.png"));
+    assert_eq!(res.assets[0].size_bytes, png.len() as u64);
+    assert!(
+        res.warnings.contains("gone.jpg"),
+        "warnings: {}",
+        res.warnings
+    );
+
+    // Nonexistent output folder is an honest error, not a silent create.
+    assert!(
+        weavon_gui_core::inspect_extras::extract_assets(&engine, &doc, &dir.path().join("nope"))
+            .is_err()
+    );
+}
