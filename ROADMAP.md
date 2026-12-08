@@ -31,6 +31,12 @@
   Preview and Source.
 - [x] **Compare navigation + export.** Step through changes, richer
   summary (blocks/words from engine `--stats`), Markdown/text report export.
+- [x] **OCR guided setup.** Local Tesseract detection on `PATH` + common
+  Windows install folders, installed-language selector (Arabic+English
+  default when present), copyable winget command + installer link +
+  recheck when absent. Zero-install OCR is not possible: Weavon has no
+  built-in OCR and bundling a third-party engine binary is deliberately
+  avoided. Real-engine run pending Windows verification.
 
 ## Next — verification (required before any release)
 

@@ -242,6 +242,7 @@ export interface OcrDiagnostics {
   version: string | null;
   languages: string[];
   reason: string;
+  path: string | null;
   pdftotext_available: boolean;
 }
 
