@@ -641,7 +641,7 @@ export const en = {
   aiTitle: "AI",
   aiSubtitle: "Configure AI providers and review proposed edits before they touch a file.",
   aiStubNotice:
-    "The built-in provider is a local stub: it works fully offline, makes no network calls and needs no API key. Its edits are deterministic rules (uppercase, lowercase, trim, or capitalise line starts), not real AI. Real providers can be configured below, but they are not yet connected — asking one to propose an edit will fail with a clear message.",
+    "Real providers use the OpenAI-compatible chat API with your own API key — OpenAI, OpenRouter, Groq, Together, or a local server (Ollama, LM Studio) via its endpoint. Your text is sent only to the endpoint you configured, only when you run an edit, and your key stays in the OS credential store. The built-in local stub also remains: fully offline deterministic rules (uppercase, lowercase, trim, or capitalise line starts), no network, no key, not real AI.",
   aiProviders: "Providers",
   aiProviderId: "Provider id",
   aiProviderName: "Provider",
@@ -685,7 +685,28 @@ export const en = {
   aiNoPreview: "No edit preview yet.",
   aiProviderLocal: "Local stub (built in)",
   aiProviderLocalDesc: "Deterministic offline rules. No network, no key, no real model.",
-  aiProviderNotConnected: "Not connected — no network implementation in this version.",
+  aiProviderConnected:
+    "OpenAI-compatible — text is sent only to this endpoint, only when you run an edit.",
+  aiEndpointHint:
+    "Optional. Empty = OpenAI (https://api.openai.com/v1). Examples: OpenRouter https://openrouter.ai/api/v1 · Groq https://api.groq.com/openai/v1 · Ollama (local) http://localhost:11434/v1. HTTPS required except localhost.",
+  aiModelHint:
+    "The model name exactly as the provider lists it, e.g. gpt-4o-mini, or a local model name for Ollama.",
+  aiProviderNameHint: "A label for you, e.g. OpenRouter, Groq, Ollama.",
+  aiErrAuth: "The provider rejected the API key (check the key and that it is active).",
+  aiErrNotFound: "Endpoint or model not found (check the endpoint URL and model name).",
+  aiErrRateLimit: "Rate limit or quota reached at the provider. Wait, or check your plan.",
+  aiErrServer: "The provider returned a server error. Try again later.",
+  aiErrHttp: "The provider returned an error.",
+  aiErrNetwork: "Could not reach the provider endpoint (network or DNS).",
+  aiErrTimeout: "The provider did not answer in time.",
+  aiErrMalformed: "The provider returned a response this app could not read.",
+  aiErrEmptyResponse: "The provider returned an empty edit.",
+  aiErrInsecureEndpoint: "Plain http is only allowed for localhost endpoints. Use https.",
+  aiErrInvalidEndpoint: "The endpoint URL is not valid.",
+  aiErrMissingKey: "No API key stored for this provider. Add your key in the provider form.",
+  aiErrDisabled: "This provider is disabled. Enable it in the provider form.",
+  aiErrUnknownProvider: "That provider is not configured.",
+  aiErrKeyring: "Could not read the key from the OS credential store.",
 
   publishTitle: "Publish",
   publishSubtitle: "Export documents to publishing targets, preview for print, and generate llms.txt.",

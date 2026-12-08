@@ -10,6 +10,28 @@ All notable changes to weavon-GUI are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added — Real AI providers (OpenAI-compatible) (2026-12-08)
+
+- The AI edit-review flow now talks to real providers over the
+  OpenAI-compatible chat-completions API (`POST {endpoint}/chat/completions`):
+  OpenAI (default endpoint `https://api.openai.com/v1`), OpenRouter, Groq,
+  Together, or a local server (Ollama `http://localhost:11434/v1`, LM Studio)
+  via a custom endpoint. The provider form shows endpoint/model examples.
+- Privacy: each user's own API key, stored only in the OS credential store,
+  sent only to the endpoint the user configured, only when the user
+  explicitly runs an edit. Document text leaves the machine only in that
+  call. HTTPS is required except for loopback endpoints; URLs with embedded
+  credentials are rejected; redirects are not followed; keys and document
+  text are never logged. Nothing is written before the user accepts the diff.
+- Clear localised (Arabic/English) errors: rejected key, unknown
+  endpoint/model, rate limit, server error, network, timeout (120 s),
+  unreadable or empty response, missing key, disabled provider.
+- The built-in local stub remains as a fully offline option. Verified with
+  a local mock HTTP server in unit tests (success, auth, rate limit,
+  malformed, timeout, http-remote rejection, localhost allowed); no real
+  provider call with a real key has been made yet — that test is the
+  owner's, with his own key.
+
 ### Added — Portable Windows build (2026-12-08)
 
 - Portable zip produced by CI alongside the installers as the

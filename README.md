@@ -87,10 +87,14 @@ means Rust tests pass; the GUI itself has not been run on Windows yet.
   controls. Real-engine OCR is pending verification on Windows.
 - **Citations, regex tools, metadata stripping, sanitization, repo-to-document
   packaging, publishing / print preview** — implemented with documented limits.
-- **AI review** — provider settings with keys in the OS keyring (never in
-  plaintext), edit preview with explicit accept/reject. A local stub provider
-  is used for testing; nothing is sent to an external provider without a
-  user-configured key.
+- **AI review** — real OpenAI-compatible providers (OpenAI, OpenRouter,
+  Groq, Together, or a local Ollama/LM Studio endpoint) with your own API
+  key in the OS keyring (never in plaintext), edit preview with explicit
+  accept/reject. Text is sent only to the endpoint you configured, only
+  when you run an edit; HTTPS is required except for localhost. A
+  deterministic local stub remains as a fully offline option. Verified
+  against a local mock server; a real-key provider call is pending the
+  owner's test.
 - **Windows integration** — NSIS installer with Explorer context menu,
   Send To shortcut, and `.md` file association; command palette (`Ctrl+K`);
   global show/hide hotkey (default `Ctrl+Alt+W`, configurable in Settings;
