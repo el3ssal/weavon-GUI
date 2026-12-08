@@ -14,13 +14,20 @@
 //!   headless Linux VM has no Secret Service daemon), [`ai_diagnostics`]
 //!   says so explicitly with the underlying error; key operations then
 //!   fail with that reason instead of silently falling back to disk.
-//! - NO real HTTP provider is implemented in this round and NO network
-//!   code to external providers exists here. [`AiProviderClient`] is the
-//!   extension point; [`LocalStubProvider`] is a deterministic, offline
-//!   stub used by the edit-review flow and tests. The edit flow is:
-//!   submit text + instruction → stub proposes an edit → preview returns
-//!   a diff → the user explicitly accepts (writes the file) or rejects
-//!   (discards). Nothing is applied without an explicit accept.
+//! - Real providers speak the OpenAI-compatible chat-completions API
+//!   ([`OpenAiCompatibleClient`]): POST `{endpoint}/chat/completions`
+//!   with the user's own key as a Bearer token. That covers OpenAI,
+//!   OpenRouter, Groq, Together and local servers (Ollama, LM Studio)
+//!   via a custom endpoint. The key is read from the secret store at
+//!   call time and sent ONLY to the endpoint the user configured, only
+//!   when the user explicitly runs an AI action. Document text leaves
+//!   the machine only in that same call. HTTPS is required, except for
+//!   loopback endpoints (localhost / 127.0.0.1 / [::1]) so local
+//!   servers work. [`LocalStubProvider`] remains as a deterministic,
+//!   offline option that makes no network calls. The edit flow is:
+//!   submit text + instruction → provider proposes an edit → preview
+//!   returns a diff → the user explicitly accepts (writes the file) or
+//!   rejects (discards). Nothing is applied without an explicit accept.
 
 use crate::db::Database;
 use crate::models::{AiDiagnostics, AiEditDecision, AiEditPreview, AiKeyStatus, AiProvider};
@@ -236,12 +243,9 @@ pub fn save_provider(
         return Err("AI provider name and model must not be empty".to_string());
     }
     if let Some(ep) = &provider.endpoint
-        && !ep.starts_with("https://")
-        && !ep.starts_with("http://")
+        && !ep.trim().is_empty()
     {
-        return Err(format!(
-            "AI provider endpoint must be an http(s) URL, got {ep:?}"
-        ));
+        validate_endpoint(ep)?;
     }
     let mut providers = list_providers(db)?;
     providers.retain(|p| p.id != LOCAL_STUB_ID && p.id != provider.id);
@@ -309,10 +313,9 @@ pub fn ai_diagnostics(db: &Database) -> Result<AiDiagnostics, String> {
 // Edit review flow (provider trait + deterministic local stub)
 // ---------------------------------------------------------------------------
 
-/// Extension point for a real AI provider. A future implementation
-/// would call the provider's HTTP API here (with the key read from the
-/// secret store at call time, never logged). NOT implemented in this
-/// round: no network code to external providers exists in the app.
+/// A provider that can propose an edit. Implementations: the offline
+/// [`LocalStubProvider`] and [`OpenAiCompatibleClient`] (real HTTP,
+/// user's own key, user-configured endpoint only).
 pub trait AiProviderClient: Send + Sync {
     fn name(&self) -> &str;
     fn propose_edit(&self, text: &str, instruction: &str) -> Result<String, String>;
@@ -369,19 +372,308 @@ impl AiProviderClient for LocalStubProvider {
     }
 }
 
-/// Resolve the client for a provider id. Only the local stub exists in
-/// this round; any other id errors with an explicit "not implemented"
-/// message (it does NOT silently fall back to the stub).
-pub fn client_for_provider(provider_id: &str) -> Result<Box<dyn AiProviderClient>, String> {
-    if provider_id == LOCAL_STUB_ID {
-        Ok(Box::new(LocalStubProvider))
-    } else {
-        Err(format!(
-            "AI provider {provider_id:?} has no network implementation in this round: \
-             configure the local-stub provider for offline review, or wait for a \
-             future provider integration"
-        ))
+/// Default base URL when a provider has no endpoint configured.
+pub const DEFAULT_ENDPOINT: &str = "https://api.openai.com/v1";
+
+/// Errors from the AI layer carry a stable machine-readable code as
+/// `ai_error:<code>:<detail>` so the frontend can show a localised
+/// (Arabic/English) message. The detail is provider/transport text,
+/// sanitised by [`sanitise_detail`] — it never contains the API key
+/// or the document text.
+fn ai_error(code: &str, detail: impl std::fmt::Display) -> String {
+    format!("ai_error:{code}:{detail}")
+}
+
+fn sanitise_detail(detail: &str, api_key: Option<&str>) -> String {
+    let mut out = detail.replace(['\n', '\r'], " ");
+    if let Some(key) = api_key
+        && !key.is_empty()
+    {
+        out = out.replace(key, "[redacted]");
     }
+    if out.chars().count() > 300 {
+        out = out.chars().take(300).collect::<String>() + "…";
+    }
+    out.trim().to_string()
+}
+
+/// True for loopback hosts, where plain HTTP is acceptable because the
+/// traffic never leaves the machine (Ollama, LM Studio, …).
+fn is_loopback_host(host: &str) -> bool {
+    let h = host.trim_matches(['[', ']']).to_ascii_lowercase();
+    h == "localhost" || h == "127.0.0.1" || h == "::1"
+}
+
+/// Validate + normalise a provider endpoint (base URL, no trailing
+/// slash). HTTPS is required; plain HTTP is allowed only for loopback
+/// hosts. URLs with embedded credentials, query or fragment are
+/// rejected — the key belongs in the credential store, not the URL.
+pub fn validate_endpoint(endpoint: &str) -> Result<String, String> {
+    let ep = endpoint.trim().trim_end_matches('/');
+    let (scheme, rest) = ep
+        .split_once("://")
+        .ok_or_else(|| ai_error("invalid_endpoint", format!("not a URL: {ep:?}")))?;
+    if scheme != "https" && scheme != "http" {
+        return Err(ai_error(
+            "invalid_endpoint",
+            format!("endpoint must be an http(s) URL, got {ep:?}"),
+        ));
+    }
+    if rest.is_empty() || rest.contains(['?', '#', ' ', '\t']) {
+        return Err(ai_error(
+            "invalid_endpoint",
+            format!("endpoint URL is malformed: {ep:?}"),
+        ));
+    }
+    let authority = rest.split('/').next().unwrap_or("");
+    if authority.contains('@') {
+        return Err(ai_error(
+            "invalid_endpoint",
+            "endpoint must not contain embedded credentials",
+        ));
+    }
+    let host = if let Some(stripped) = authority.strip_prefix('[') {
+        stripped.split(']').next().unwrap_or("")
+    } else {
+        authority.split(':').next().unwrap_or("")
+    };
+    if host.is_empty() {
+        return Err(ai_error(
+            "invalid_endpoint",
+            format!("endpoint URL has no host: {ep:?}"),
+        ));
+    }
+    if scheme == "http" && !is_loopback_host(host) {
+        return Err(ai_error(
+            "insecure_endpoint",
+            format!("plain http is only allowed for localhost endpoints, got {ep:?}; use https"),
+        ));
+    }
+    Ok(ep.to_string())
+}
+
+fn chat_completions_url(base: &str) -> String {
+    if base.ends_with("/chat/completions") {
+        base.to_string()
+    } else {
+        format!("{base}/chat/completions")
+    }
+}
+
+/// Real OpenAI-compatible chat-completions client. The API key is the
+/// user's own, read from the OS credential store by the caller and
+/// sent only to the configured endpoint. Nothing is logged.
+pub struct OpenAiCompatibleClient {
+    provider: AiProvider,
+    api_key: Option<String>,
+    timeout: std::time::Duration,
+}
+
+impl OpenAiCompatibleClient {
+    pub fn new(provider: AiProvider, api_key: Option<String>) -> Self {
+        Self {
+            provider,
+            api_key,
+            timeout: std::time::Duration::from_secs(120),
+        }
+    }
+
+    #[cfg(test)]
+    fn with_timeout(mut self, timeout: std::time::Duration) -> Self {
+        self.timeout = timeout;
+        self
+    }
+
+    fn endpoint_base(&self) -> Result<String, String> {
+        match &self.provider.endpoint {
+            Some(ep) if !ep.trim().is_empty() => validate_endpoint(ep),
+            _ => Ok(DEFAULT_ENDPOINT.to_string()),
+        }
+    }
+}
+
+impl AiProviderClient for OpenAiCompatibleClient {
+    fn name(&self) -> &str {
+        &self.provider.provider
+    }
+
+    fn propose_edit(&self, text: &str, instruction: &str) -> Result<String, String> {
+        let base = self.endpoint_base()?;
+        let url = chat_completions_url(&base);
+        let key = self
+            .api_key
+            .as_deref()
+            .map(str::trim)
+            .filter(|k| !k.is_empty());
+        let loopback = base.starts_with("http://");
+        if key.is_none() && !loopback {
+            return Err(ai_error(
+                "missing_key",
+                "no API key stored for this provider; add your key in the provider form",
+            ));
+        }
+        let body = serde_json::json!({
+            "model": self.provider.model,
+            "stream": false,
+            "messages": [
+                {
+                    "role": "system",
+                    "content": "You are an editing assistant inside a document editor.                         Apply the user's instruction to the document text and return ONLY                         the complete revised text. No explanations, no preamble, no code fences."
+                },
+                {
+                    "role": "user",
+                    "content": format!(
+                        "Instruction: {instruction}\n\nDocument text:\n{text}"
+                    )
+                }
+            ]
+        });
+        let config = ureq::Agent::config_builder()
+            .timeout_global(Some(self.timeout))
+            .http_status_as_error(false)
+            .max_redirects(0)
+            .build();
+        let agent = ureq::Agent::new_with_config(config);
+        let mut request = agent.post(&url).header("Accept", "application/json");
+        if let Some(key) = key {
+            request = request.header("Authorization", &format!("Bearer {key}"));
+        }
+        let mut response = request.send_json(&body).map_err(|e| match e {
+            ureq::Error::Timeout(_) => ai_error(
+                "timeout",
+                format!(
+                    "the provider did not answer within {}s",
+                    self.timeout.as_secs()
+                ),
+            ),
+            ureq::Error::HostNotFound => ai_error("network", "could not resolve the endpoint host"),
+            other => ai_error("network", sanitise_detail(&other.to_string(), key)),
+        })?;
+        let status = response.status().as_u16();
+        let raw = response
+            .body_mut()
+            .with_config()
+            .limit(8 * 1024 * 1024)
+            .read_to_string()
+            .map_err(|e| {
+                ai_error(
+                    "malformed",
+                    sanitise_detail(&format!("could not read provider response: {e}"), key),
+                )
+            })?;
+        if !(200..300).contains(&status) {
+            let detail = serde_json::from_str::<serde_json::Value>(&raw)
+                .ok()
+                .and_then(|v| {
+                    v.pointer("/error/message")
+                        .and_then(|m| m.as_str())
+                        .map(str::to_string)
+                })
+                .unwrap_or_else(|| raw.clone());
+            let code = match status {
+                401 | 403 => "auth",
+                404 => "not_found",
+                429 => "rate_limit",
+                500..=599 => "server",
+                _ => "http",
+            };
+            return Err(ai_error(
+                code,
+                format!("HTTP {status}: {}", sanitise_detail(&detail, key)),
+            ));
+        }
+        parse_chat_completion(&raw, key)
+    }
+}
+
+/// Extract `choices[0].message.content` from a chat-completions
+/// response. Content may be a plain string or an array of parts
+/// (some providers); text parts are joined.
+fn parse_chat_completion(raw: &str, api_key: Option<&str>) -> Result<String, String> {
+    let value: serde_json::Value = serde_json::from_str(raw).map_err(|e| {
+        ai_error(
+            "malformed",
+            sanitise_detail(&format!("provider returned invalid JSON: {e}"), api_key),
+        )
+    })?;
+    if let Some(message) = value.pointer("/error/message").and_then(|m| m.as_str()) {
+        return Err(ai_error("http", sanitise_detail(message, api_key)));
+    }
+    let content = value.pointer("/choices/0/message/content");
+    let text = match content {
+        Some(serde_json::Value::String(s)) => s.clone(),
+        Some(serde_json::Value::Array(parts)) => parts
+            .iter()
+            .filter_map(|p| p.get("text").and_then(|t| t.as_str()))
+            .collect::<Vec<_>>()
+            .join(""),
+        _ => {
+            return Err(ai_error(
+                "malformed",
+                "provider response has no choices[0].message.content",
+            ));
+        }
+    };
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return Err(ai_error(
+            "empty_response",
+            "the provider returned an empty edit",
+        ));
+    }
+    Ok(strip_wrapping_fence(&text))
+}
+
+/// Models sometimes wrap the whole answer in a code fence despite
+/// instructions; remove one wrapping fence when it encloses everything.
+fn strip_wrapping_fence(text: &str) -> String {
+    let t = text.trim();
+    if let Some(rest) = t.strip_prefix("```")
+        && let Some(end) = rest.rfind("```")
+        && rest[end + 3..].trim().is_empty()
+    {
+        let inner = &rest[..end];
+        let inner = match inner.find('\n') {
+            Some(i) => &inner[i + 1..],
+            None => inner,
+        };
+        return inner.trim_end_matches('\n').to_string() + "\n";
+    }
+    text.to_string()
+}
+
+/// Resolve the client for a provider id: the offline stub, or a real
+/// OpenAI-compatible client built from the stored config + the key in
+/// the secret store. Unknown or disabled providers error explicitly —
+/// there is no silent fallback to the stub.
+pub fn client_for_provider(
+    db: &Database,
+    secrets: &dyn SecretStore,
+    provider_id: &str,
+) -> Result<Box<dyn AiProviderClient>, String> {
+    if provider_id == LOCAL_STUB_ID {
+        return Ok(Box::new(LocalStubProvider));
+    }
+    let providers = list_providers(db)?;
+    let provider = providers
+        .into_iter()
+        .find(|p| p.id == provider_id)
+        .ok_or_else(|| {
+            ai_error(
+                "unknown_provider",
+                format!("no AI provider configured with id {provider_id:?}"),
+            )
+        })?;
+    if !provider.enabled {
+        return Err(ai_error(
+            "disabled",
+            format!("AI provider {:?} is disabled", provider.provider),
+        ));
+    }
+    let api_key = secrets
+        .get_secret(provider_id)
+        .map_err(|e| ai_error("keyring", e))?;
+    Ok(Box::new(OpenAiCompatibleClient::new(provider, api_key)))
 }
 
 /// A pending AI edit: created by preview, resolved by accept/reject.
@@ -496,6 +788,8 @@ pub fn line_diff(original: &str, proposed: &str) -> String {
 /// as a diff. Nothing is written to disk at this step.
 pub fn preview_edit(
     store: &AiEditStore,
+    db: &Database,
+    secrets: &dyn SecretStore,
     provider_id: &str,
     path: &str,
     text: &str,
@@ -504,7 +798,7 @@ pub fn preview_edit(
     if instruction.trim().is_empty() {
         return Err("AI edit instruction must not be empty".to_string());
     }
-    let client = client_for_provider(provider_id)?;
+    let client = client_for_provider(db, secrets, provider_id)?;
     let proposed = client.propose_edit(text, instruction)?;
     let diff = line_diff(text, &proposed);
     let edit_id = store.insert(PendingEdit {
@@ -639,12 +933,16 @@ mod tests {
     #[test]
     fn edit_flow_preview_accept_reject() {
         let db_store = AiEditStore::new();
+        let db = Database::open_in_memory().unwrap();
+        let secrets = MemorySecretStore::new();
         let dir = std::env::temp_dir().join("weavon-gui-ai-test");
         let _ = std::fs::create_dir_all(&dir);
         let file = dir.join("doc.md");
         std::fs::write(&file, "hello\n").unwrap();
         let preview = preview_edit(
             &db_store,
+            &db,
+            &secrets,
             LOCAL_STUB_ID,
             &file.display().to_string(),
             "hello\n",
@@ -661,6 +959,8 @@ mod tests {
 
         let preview2 = preview_edit(
             &db_store,
+            &db,
+            &secrets,
             LOCAL_STUB_ID,
             &file.display().to_string(),
             "Hello\n",
@@ -671,7 +971,8 @@ mod tests {
         assert!(!rejected.accepted);
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "Hello\n");
         // Unknown provider: no silent stub fallback.
-        assert!(preview_edit(&db_store, "openai", "x", "hi", "do it").is_err());
+        let err = preview_edit(&db_store, &db, &secrets, "openai", "x", "hi", "do it").unwrap_err();
+        assert!(err.starts_with("ai_error:unknown_provider:"), "{err}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -683,5 +984,257 @@ mod tests {
         match result {
             Ok(_) | Err(_) => {}
         }
+    }
+
+    // -- OpenAI-compatible client (local mock server, no real network) --
+
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::sync::mpsc;
+
+    /// One-shot mock HTTP server on 127.0.0.1. Returns the base URL and
+    /// a receiver for the captured raw request.
+    fn mock_server(status: u16, body: &str, delay_ms: u64) -> (String, mpsc::Receiver<String>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let (tx, rx) = mpsc::channel();
+        let body = body.to_string();
+        std::thread::spawn(move || {
+            if let Ok((mut stream, _)) = listener.accept() {
+                let mut buf = Vec::new();
+                let mut chunk = [0u8; 4096];
+                // Read headers, then the Content-Length body.
+                let mut header_end = None;
+                let mut content_length = 0usize;
+                loop {
+                    match stream.read(&mut chunk) {
+                        Ok(0) => break,
+                        Ok(n) => {
+                            buf.extend_from_slice(&chunk[..n]);
+                            if header_end.is_none()
+                                && let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n")
+                            {
+                                header_end = Some(pos + 4);
+                                let head = String::from_utf8_lossy(&buf[..pos]).to_lowercase();
+                                for line in head.lines() {
+                                    if let Some(v) = line.strip_prefix("content-length:") {
+                                        content_length = v.trim().parse().unwrap_or(0);
+                                    }
+                                }
+                            }
+                            if let Some(end) = header_end
+                                && buf.len() >= end + content_length
+                            {
+                                break;
+                            }
+                        }
+                        Err(_) => break,
+                    }
+                }
+                let _ = tx.send(String::from_utf8_lossy(&buf).to_string());
+                if delay_ms > 0 {
+                    std::thread::sleep(std::time::Duration::from_millis(delay_ms));
+                }
+                let reason = match status {
+                    200 => "OK",
+                    401 => "Unauthorized",
+                    429 => "Too Many Requests",
+                    _ => "Error",
+                };
+                let response = format!(
+                    "HTTP/1.1 {status} {reason}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = stream.write_all(response.as_bytes());
+            }
+        });
+        (format!("http://{addr}/v1"), rx)
+    }
+
+    fn mock_client(base: &str, key: Option<&str>) -> OpenAiCompatibleClient {
+        OpenAiCompatibleClient::new(
+            AiProvider {
+                id: "mock".to_string(),
+                provider: "mock".to_string(),
+                model: "mock-model-1".to_string(),
+                endpoint: Some(base.to_string()),
+                enabled: true,
+            },
+            key.map(str::to_string),
+        )
+    }
+
+    #[test]
+    fn endpoint_validation_https_and_loopback() {
+        assert_eq!(
+            validate_endpoint("https://openrouter.ai/api/v1/").unwrap(),
+            "https://openrouter.ai/api/v1"
+        );
+        assert!(validate_endpoint("http://localhost:11434/v1").is_ok());
+        assert!(validate_endpoint("http://127.0.0.1:1234/v1").is_ok());
+        assert!(validate_endpoint("http://[::1]:11434/v1").is_ok());
+        let err = validate_endpoint("http://api.example.com/v1").unwrap_err();
+        assert!(err.starts_with("ai_error:insecure_endpoint:"), "{err}");
+        assert!(validate_endpoint("ftp://example.com").is_err());
+        assert!(validate_endpoint("https://user:pass@api.example.com/v1").is_err());
+        assert!(validate_endpoint("api.example.com/v1").is_err());
+        assert_eq!(
+            chat_completions_url("https://api.openai.com/v1"),
+            "https://api.openai.com/v1/chat/completions"
+        );
+        assert_eq!(
+            chat_completions_url("https://x.example/v1/chat/completions"),
+            "https://x.example/v1/chat/completions"
+        );
+    }
+
+    #[test]
+    fn openai_compatible_success_sends_key_model_and_text() {
+        let (base, rx) = mock_server(
+            200,
+            r#"{"choices":[{"message":{"role":"assistant","content":"Hello, world.\n"}}]}"#,
+            0,
+        );
+        let client = mock_client(&base, Some("sk-test-key"));
+        let out = client
+            .propose_edit("hello world", "fix punctuation")
+            .unwrap();
+        assert_eq!(out, "Hello, world.\n");
+        let request = rx.recv().unwrap();
+        assert!(
+            request.starts_with("POST /v1/chat/completions"),
+            "{request}"
+        );
+        assert!(
+            request
+                .to_lowercase()
+                .contains("authorization: bearer sk-test-key"),
+            "{request}"
+        );
+        assert!(request.contains("mock-model-1"), "{request}");
+        assert!(request.contains("hello world"), "{request}");
+        assert!(request.contains("fix punctuation"), "{request}");
+    }
+
+    #[test]
+    fn openai_compatible_localhost_without_key() {
+        let (base, rx) = mock_server(200, r#"{"choices":[{"message":{"content":"Edited."}}]}"#, 0);
+        let client = mock_client(&base, None);
+        assert_eq!(client.propose_edit("x", "edit").unwrap(), "Edited.");
+        let request = rx.recv().unwrap();
+        assert!(
+            !request.to_lowercase().contains("authorization:"),
+            "no key -> no Authorization header: {request}"
+        );
+    }
+
+    #[test]
+    fn openai_compatible_error_mapping() {
+        let (base, _rx) = mock_server(
+            401,
+            r#"{"error":{"message":"Invalid API key provided"}}"#,
+            0,
+        );
+        let err = mock_client(&base, Some("sk-bad"))
+            .propose_edit("x", "edit")
+            .unwrap_err();
+        assert!(err.starts_with("ai_error:auth:"), "{err}");
+        assert!(err.contains("Invalid API key"), "{err}");
+        assert!(!err.contains("sk-bad"), "key must not leak: {err}");
+
+        let (base, _rx) = mock_server(429, r#"{"error":{"message":"Rate limit reached"}}"#, 0);
+        let err = mock_client(&base, Some("sk-x"))
+            .propose_edit("x", "edit")
+            .unwrap_err();
+        assert!(err.starts_with("ai_error:rate_limit:"), "{err}");
+
+        let (base, _rx) = mock_server(404, r#"{"error":{"message":"model not found"}}"#, 0);
+        let err = mock_client(&base, Some("sk-x"))
+            .propose_edit("x", "edit")
+            .unwrap_err();
+        assert!(err.starts_with("ai_error:not_found:"), "{err}");
+    }
+
+    #[test]
+    fn openai_compatible_malformed_and_empty() {
+        let (base, _rx) = mock_server(200, "this is not json", 0);
+        let err = mock_client(&base, Some("sk-x"))
+            .propose_edit("x", "edit")
+            .unwrap_err();
+        assert!(err.starts_with("ai_error:malformed:"), "{err}");
+
+        let (base, _rx) = mock_server(200, r#"{"choices":[]}"#, 0);
+        let err = mock_client(&base, Some("sk-x"))
+            .propose_edit("x", "edit")
+            .unwrap_err();
+        assert!(err.starts_with("ai_error:malformed:"), "{err}");
+
+        let (base, _rx) = mock_server(200, r#"{"choices":[{"message":{"content":"  "}}]}"#, 0);
+        let err = mock_client(&base, Some("sk-x"))
+            .propose_edit("x", "edit")
+            .unwrap_err();
+        assert!(err.starts_with("ai_error:empty_response:"), "{err}");
+    }
+
+    #[test]
+    fn openai_compatible_timeout_and_missing_key() {
+        let (base, _rx) = mock_server(200, "{}", 800);
+        let client =
+            mock_client(&base, Some("sk-x")).with_timeout(std::time::Duration::from_millis(150));
+        let err = client.propose_edit("x", "edit").unwrap_err();
+        assert!(err.starts_with("ai_error:timeout:"), "{err}");
+
+        // Remote endpoint without a key fails before any network call.
+        let client = OpenAiCompatibleClient::new(
+            AiProvider {
+                id: "remote".to_string(),
+                provider: "remote".to_string(),
+                model: "m".to_string(),
+                endpoint: Some("https://api.example.com/v1".to_string()),
+                enabled: true,
+            },
+            None,
+        );
+        let err = client.propose_edit("x", "edit").unwrap_err();
+        assert!(err.starts_with("ai_error:missing_key:"), "{err}");
+    }
+
+    #[test]
+    fn real_provider_flow_through_preview_edit() {
+        let (base, _rx) = mock_server(
+            200,
+            r#"{"choices":[{"message":{"content":"```markdown\n# Title\n```"}}]}"#,
+            0,
+        );
+        let db = Database::open_in_memory().unwrap();
+        let secrets = MemorySecretStore::new();
+        let provider = AiProvider {
+            id: "mock".to_string(),
+            provider: "mock".to_string(),
+            model: "mock-model-1".to_string(),
+            endpoint: Some(base),
+            enabled: true,
+        };
+        save_provider(&db, &secrets, &provider, Some("sk-test")).unwrap();
+        let store = AiEditStore::new();
+        let preview = preview_edit(
+            &store,
+            &db,
+            &secrets,
+            "mock",
+            "doc.md",
+            "title\n",
+            "make it a heading",
+        )
+        .unwrap();
+        assert_eq!(preview.proposed_text, "# Title\n");
+        assert!(preview.diff.contains("+ # Title"));
+
+        // Disabled providers refuse explicitly.
+        let mut disabled = provider.clone();
+        disabled.enabled = false;
+        save_provider(&db, &secrets, &disabled, None).unwrap();
+        let err = preview_edit(&store, &db, &secrets, "mock", "doc.md", "x", "edit").unwrap_err();
+        assert!(err.starts_with("ai_error:disabled:"), "{err}");
     }
 }

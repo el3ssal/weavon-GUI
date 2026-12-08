@@ -1172,15 +1172,33 @@ fn ai_diagnostics(state: tauri::State<'_, AppState>) -> Result<AiDiagnostics, St
     weavon_gui_core::ai::ai_diagnostics(state_manager(&state).db())
 }
 
+/// Async + spawn_blocking: a real provider call is blocking HTTP and
+/// must never freeze the UI thread. The key is read from the OS
+/// credential store inside the core call, at call time only.
 #[tauri::command]
-fn ai_preview_edit(
+async fn ai_preview_edit(
     state: tauri::State<'_, AppState>,
     provider_id: String,
     path: String,
     text: String,
     instruction: String,
 ) -> Result<AiEditPreview, String> {
-    weavon_gui_core::ai::preview_edit(&state.ai_edits, &provider_id, &path, &text, &instruction)
+    let edits = Arc::clone(&state.ai_edits);
+    let db = Arc::clone(state_manager(&state).db());
+    tauri::async_runtime::spawn_blocking(move || {
+        let secrets = KeyringSecretStore::new();
+        weavon_gui_core::ai::preview_edit(
+            &edits,
+            &db,
+            &secrets,
+            &provider_id,
+            &path,
+            &text,
+            &instruction,
+        )
+    })
+    .await
+    .map_err(|e| format!("AI preview task failed: {e}"))?
 }
 
 #[tauri::command]

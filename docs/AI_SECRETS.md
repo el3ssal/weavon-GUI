@@ -1,6 +1,6 @@
 # AI Secrets — Storage Design (Phase 3)
 
-**Date:** 2026-12-06 | **Status:** Implemented (`core/src/ai.rs`).
+**Date:** 2026-12-06, updated 2026-12-08 (real providers) | **Status:** Implemented (`core/src/ai.rs`).
 
 ## Rule
 
@@ -41,19 +41,30 @@ disk fallback by design.
 3. `ai_reject_edit(edit_id)` → discards the proposal; the file is untouched.
 4. An edit id resolves exactly once; a second accept/reject errors.
 
-## Providers in this round
+## Providers
 
 - `local-stub` — built-in, deterministic, offline, needs no key. Rules:
   instruction containing "uppercase" → uppercase; "lowercase" →
   lowercase; "trim" → strip trailing whitespace per line; otherwise
   capitalise the first letter of each line. Same input always yields
-  the same output (unit-tested).
-- Any other provider id → `preview_edit` errors with an explicit
-  "no network implementation in this round" message. **No real HTTP
-  provider is implemented and no network code to external providers
-  exists in this round.** `AiProviderClient` is the extension point: a
-  future implementation reads the key from the secret store at call
-  time (never logs it) and calls the provider's API.
+  the same output (unit-tested). Makes no network calls.
+- Any configured provider — real OpenAI-compatible chat-completions
+  call (`OpenAiCompatibleClient`, added 2026-12-08):
+  `POST {endpoint}/chat/completions`, default endpoint
+  `https://api.openai.com/v1` when none is configured. Covers OpenAI,
+  OpenRouter (`https://openrouter.ai/api/v1`), Groq
+  (`https://api.groq.com/openai/v1`), Together, and local servers
+  (Ollama `http://localhost:11434/v1`, LM Studio) via a custom
+  endpoint. The key is read from the secret store at call time, sent
+  as a Bearer token only to that endpoint, and never logged; document
+  text leaves the machine only in that explicit, user-triggered call.
+  HTTPS is required except for loopback hosts (localhost / 127.0.0.1 /
+  [::1], where no key is required); endpoint URLs with embedded
+  credentials are rejected; redirects are not followed; timeout
+  120 s; response size capped. Errors carry stable codes
+  (`ai_error:<code>:<detail>`) that the UI localises (Arabic/English);
+  the detail is sanitised and never contains the key. Disabled or
+  unknown providers error explicitly — no silent stub fallback.
 
 ## What is NOT stored, ever
 
@@ -67,6 +78,13 @@ disk fallback by design.
 without keys in settings JSON (asserted: the raw settings value does
 not contain the key), provider validation, stub determinism, line diff,
 and the full preview → accept / preview → reject flow including
-double-resolve rejection. Integration tests in
+double-resolve rejection. The OpenAI-compatible client is tested
+against a local mock HTTP server on 127.0.0.1 (no real network, no
+real keys): success (asserts path, Bearer header, model, text),
+localhost without a key, 401/404/429 error mapping with key
+non-leakage, malformed/empty responses, timeout, missing-key and
+disabled-provider refusal, endpoint validation (https required,
+loopback http allowed). Integration tests in
 `core/tests/phase3_integration.rs` cover diagnostics + the stub flow
-end to end.
+end to end. **Not yet verified:** a real call to a real provider with
+a real key — that is the owner's test with his own key.

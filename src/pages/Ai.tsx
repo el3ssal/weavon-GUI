@@ -18,6 +18,39 @@ import { Spinner } from "../components/Spinner";
 
 const LOCAL_STUB_ID = "local-stub";
 
+// Backend AI errors arrive as `ai_error:<code>:<detail>`; map the code
+// to a localised message and keep the (sanitised) provider detail.
+const AI_ERROR_KEYS: Record<string, string> = {
+  auth: "aiErrAuth",
+  not_found: "aiErrNotFound",
+  rate_limit: "aiErrRateLimit",
+  server: "aiErrServer",
+  http: "aiErrHttp",
+  network: "aiErrNetwork",
+  timeout: "aiErrTimeout",
+  malformed: "aiErrMalformed",
+  empty_response: "aiErrEmptyResponse",
+  insecure_endpoint: "aiErrInsecureEndpoint",
+  invalid_endpoint: "aiErrInvalidEndpoint",
+  missing_key: "aiErrMissingKey",
+  disabled: "aiErrDisabled",
+  unknown_provider: "aiErrUnknownProvider",
+  keyring: "aiErrKeyring",
+};
+
+function localiseAiError(
+  message: string,
+  t: (key: never) => string,
+): string {
+  const match = /^ai_error:([a-z_]+):(.*)$/s.exec(message);
+  if (!match) return message;
+  const key = AI_ERROR_KEYS[match[1]];
+  if (!key) return message;
+  const detail = match[2].trim();
+  const localised = t(key as never);
+  return detail ? `${localised} (${detail})` : localised;
+}
+
 interface ProviderForm {
   id: string;
   provider: string;
@@ -129,7 +162,7 @@ export function Ai() {
       startAdd();
       await loadAll();
     } catch (err) {
-      setSaveError(errMessage(err));
+      setSaveError(localiseAiError(errMessage(err), t));
     } finally {
       setApiKey("");
       setSaving(false);
@@ -179,7 +212,7 @@ export function Ai() {
       );
       setPreview(p);
     } catch (err) {
-      setPreviewError(errMessage(err));
+      setPreviewError(localiseAiError(errMessage(err), t));
     } finally {
       setPreviewing(false);
     }
@@ -291,7 +324,7 @@ export function Ai() {
                               : t("aiApiKeyNotSet")
                             : ""}
                           {" · "}
-                          {t("aiProviderNotConnected")}
+                          {t("aiProviderConnected")}
                         </>
                       )}
                     </div>
@@ -333,17 +366,24 @@ export function Ai() {
           />
           <Input
             label={t("aiProviderName")}
+            hint={t("aiProviderNameHint")}
+            placeholder="OpenRouter"
             value={form.provider}
             onChange={(e) => setForm((f) => ({ ...f, provider: e.currentTarget.value }))}
           />
           <Input
             label={t("aiProviderModel")}
+            hint={t("aiModelHint")}
+            placeholder="gpt-4o-mini"
+            dir="ltr"
             value={form.model}
             onChange={(e) => setForm((f) => ({ ...f, model: e.currentTarget.value }))}
           />
           <Input
             label={t("aiProviderEndpoint")}
-            hint={t("commonOptional")}
+            hint={t("aiEndpointHint")}
+            placeholder="https://openrouter.ai/api/v1"
+            dir="ltr"
             value={form.endpoint}
             onChange={(e) => setForm((f) => ({ ...f, endpoint: e.currentTarget.value }))}
           />

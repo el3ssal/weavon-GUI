@@ -51,7 +51,7 @@ original weavon-GUI code. Everything listed below keeps its own license.
   that lands, do not publish an installer** — it would ship `weavon.exe`
   with no license files bundled.
 
-## Direct dependencies (resolved versions, 2026-12-06; global-shortcut + single-instance plugins added 2026-12-08)
+## Direct dependencies (resolved versions, 2026-12-06; global-shortcut + single-instance plugins and ureq added 2026-12-08)
 
 Versions below are the exact resolved versions from `package-lock.json` /
 `src-tauri/Cargo.lock` (both committed). The full transitive lists follow.
@@ -72,6 +72,11 @@ Versions below are the exact resolved versions from `package-lock.json` /
 - **libsqlite3-sys** 0.30.1 (MIT) — Bundled SQLite (public domain) compiled from source
 - **regex** 1.13.2 (MIT OR Apache-2.0) — Regular expressions (search/replace tools)
 - **keyring** 3.6.3 (MIT OR Apache-2.0) — OS keyring for AI provider secrets
+- **ureq** 3.6.0 (MIT OR Apache-2.0) — blocking HTTP client for the
+  OpenAI-compatible AI provider calls (`native-tls-no-default` feature:
+  TLS via the OS stack — Schannel on Windows, OpenSSL on Linux — no
+  bundled root store, no cookies/gzip/proxy features)
+- **native-tls** 0.2.18 (MIT OR Apache-2.0) — OS TLS bindings (transitive, via ureq)
 - **tempfile** 3.27.0 (MIT OR Apache-2.0) — Temporary files in tests (dev-only)
 
 ### JavaScript / npm (direct + dev)
@@ -112,12 +117,12 @@ Versions below are the exact resolved versions from `package-lock.json` /
 - **Fixtures** — `fixtures/*.md` are original test documents written for
   this project.
 
-## Complete transitive dependency lists (generated 2026-12-06; Rust list regenerated 2026-12-08 for the global-hotkey plugin)
+## Complete transitive dependency lists (generated 2026-12-06; Rust list regenerated 2026-12-08 for the global-hotkey plugin and ureq)
 
 Generated from the lockfiles, not hand-curated:
 
 - Rust: `cargo metadata --format-version 1 --locked` over
-  `src-tauri/Cargo.lock` — **475 crates.io packages** (plus the 2 local
+  `src-tauri/Cargo.lock` — **496 crates.io packages** (plus the 2 local
   workspace crates `weavon-gui` and `weavon_gui_core`, MIT OR Apache-2.0).
   License expressions are the SPDX expressions published by each crate.
 - npm: `package-lock.json` (v3) — **65 packages**. License strings are the
@@ -129,8 +134,7 @@ Generated from the lockfiles, not hand-curated:
 
 ### Rust crates by license
 
-### MIT OR Apache-2.0 — 204
-
+### MIT OR Apache-2.0 — 215
 - ahash 0.8.16
 - android_system_properties 0.1.7
 - anyhow 1.0.105
@@ -149,6 +153,7 @@ Generated from the lockfiles, not hand-curated:
 - cfg-if 1.0.5
 - chrono 0.4.45
 - cookie 0.18.3
+- cookie_store 0.22.1
 - core-foundation 0.10.1
 - core-foundation-sys 0.8.7
 - core-graphics 0.25.0
@@ -163,6 +168,7 @@ Generated from the lockfiles, not hand-curated:
 - dirs 7.0.0
 - dirs-sys 0.5.0
 - displaydoc 0.2.7
+- document-features 0.2.12
 - dtoa 1.0.11
 - dyn-clone 1.0.20
 - embed_plist 1.2.2
@@ -211,16 +217,19 @@ Generated from the lockfiles, not hand-curated:
 - keyboard-types 0.8.3
 - keyring 3.6.3
 - libc 0.2.191
+- litrs 1.1.0
 - lock_api 0.4.14
 - log 0.4.35
 - markup5ever 0.40.0
 - mime 0.3.18
+- native-tls 0.2.18
 - ndk 0.9.0
 - ndk-context 0.1.1
 - ndk-sys 0.6.0+11769913
 - num-conv 0.2.2
 - num-traits 0.2.19
 - once_cell 1.21.4
+- openssl-probe 0.2.2
 - ordered-stream 0.2.0
 - parking_lot 0.12.5
 - parking_lot_core 0.9.12
@@ -239,8 +248,11 @@ Generated from the lockfiles, not hand-curated:
 - regex-syntax 0.8.12
 - reqwest 0.13.5
 - rustc_version 0.4.1
+- rustls-pki-types 1.16.0
 - rustversion 1.0.23
 - scopeguard 1.2.0
+- security-framework 3.7.0
+- security-framework-sys 2.17.0
 - semver 1.0.28
 - serde 1.0.229
 - serde-untagged 0.1.9
@@ -289,7 +301,10 @@ Generated from the lockfiles, not hand-curated:
 - typeid 1.0.3
 - typenum 1.20.1
 - unicode-segmentation 1.13.3
+- ureq 3.6.0
+- ureq-proto 0.7.2
 - url 2.5.9
+- utf8-zero 0.8.1
 - wasm-bindgen 0.2.130
 - wasm-bindgen-futures 0.4.80
 - wasm-bindgen-macro 0.2.130
@@ -336,8 +351,7 @@ Generated from the lockfiles, not hand-curated:
 - x11rb 0.13.2
 - x11rb-protocol 0.13.2
 
-### MIT — 112
-
+### MIT — 114
 - atk 0.19.0
 - atk-sys 0.19.0
 - block2 0.6.2
@@ -392,6 +406,7 @@ Generated from the lockfiles, not hand-curated:
 - objc2-encode 4.1.0
 - objc2-foundation 0.3.2
 - open 5.4.5
+- openssl-sys 0.9.118
 - pango 0.22.9
 - pango-sys 0.22.11
 - phf 0.14.0
@@ -406,6 +421,7 @@ Generated from the lockfiles, not hand-curated:
 - redox_users 0.5.3
 - rfd 0.18.0
 - rusqlite 0.32.1
+- schannel 0.1.30
 - schemars 0.8.22
 - schemars 0.9.0
 - schemars 1.2.3
@@ -451,8 +467,7 @@ Generated from the lockfiles, not hand-curated:
 - zvariant_derive 5.15.1
 - zvariant_utils 4.2.0
 
-### Apache-2.0 OR MIT — 53
-
+### Apache-2.0 OR MIT — 57
 - async-channel 2.5.0
 - async-executor 1.14.1
 - async-io 2.6.0
@@ -462,6 +477,7 @@ Generated from the lockfiles, not hand-curated:
 - async-task 4.8.0
 - atomic-waker 1.1.2
 - autocfg 1.5.1
+- base64ct 1.8.3
 - bit-set 0.11.1
 - bit-vec 0.10.2
 - blocking 1.7.0
@@ -469,6 +485,7 @@ Generated from the lockfiles, not hand-curated:
 - concurrent-queue 2.5.0
 - const-oid 0.10.3
 - ctor 1.0.14
+- der 0.8.3
 - equivalent 1.0.3
 - event-listener 5.4.2
 - event-listener-strategy 0.5.4
@@ -483,6 +500,7 @@ Generated from the lockfiles, not hand-curated:
 - link-section 0.19.4
 - muda 0.22.2
 - parking 2.2.1
+- pem-rfc7468 1.0.0
 - pin-project-lite 0.2.19
 - polling 3.12.0
 - portable-atomic 1.15.0
@@ -508,29 +526,7 @@ Generated from the lockfiles, not hand-curated:
 - wry 0.58.2
 - zeroize 1.9.2
 
-### Unicode-3.0 — 18
-
-- icu_collections 2.4.0
-- icu_locale_core 2.4.0
-- icu_normalizer 2.4.0
-- icu_normalizer_data 2.4.0
-- icu_properties 2.4.0
-- icu_properties_data 2.4.0
-- icu_provider 2.4.0
-- litemap 0.8.3
-- potential_utf 0.1.6
-- tinystr 0.8.5
-- writeable 0.6.4
-- yoke 0.8.4
-- yoke-derive 0.8.4
-- zerofrom 0.1.8
-- zerofrom-derive 0.1.8
-- zerotrie 0.2.5
-- zerovec 0.11.9
-- zerovec-derive 0.11.7
-
 ### Zlib OR Apache-2.0 OR MIT — 18
-
 - bytemuck 1.25.2
 - dispatch2 0.3.1
 - objc2-app-kit 0.3.2
@@ -550,17 +546,39 @@ Generated from the lockfiles, not hand-curated:
 - objc2-web-kit 0.3.2
 - tinyvec 1.13.3
 
-### MIT/Apache-2.0 — 14
+### Unicode-3.0 — 18
+- icu_collections 2.4.0
+- icu_locale_core 2.4.0
+- icu_normalizer 2.4.0
+- icu_normalizer_data 2.4.0
+- icu_properties 2.4.0
+- icu_properties_data 2.4.0
+- icu_provider 2.4.0
+- litemap 0.8.3
+- potential_utf 0.1.6
+- tinystr 0.8.5
+- writeable 0.6.4
+- yoke 0.8.4
+- yoke-derive 0.8.4
+- zerofrom 0.1.8
+- zerofrom-derive 0.1.8
+- zerotrie 0.2.5
+- zerovec 0.11.9
+- zerovec-derive 0.11.7
 
+### MIT/Apache-2.0 — 17
 - bs58 0.5.1
 - fallible-iterator 0.3.0
 - fallible-streaming-iterator 0.1.9
+- foreign-types 0.3.2
 - foreign-types 0.5.0
 - foreign-types-macros 0.2.4
+- foreign-types-shared 0.1.1
 - foreign-types-shared 0.3.1
 - ident_case 1.0.1
 - jni 0.21.1
 - json-patch 5.0.0
+- openssl-macros 0.1.1
 - vcpkg 0.2.15
 - version_check 0.9.5
 - winapi 0.3.9
@@ -568,7 +586,6 @@ Generated from the lockfiles, not hand-curated:
 - winapi-x86_64-pc-windows-gnu 0.4.0
 
 ### Unlicense OR MIT — 14
-
 - aho-corasick 1.1.5
 - byteorder 1.5.1
 - jiff 0.2.46
@@ -584,110 +601,90 @@ Generated from the lockfiles, not hand-curated:
 - memchr 2.8.4
 - winapi-util 0.1.11
 
-### Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT — 5
-
-- linux-raw-sys 0.12.1
-- rustix 1.1.6
-- wasi 0.11.1+wasi-snapshot-preview1
-- wasip2 1.0.4+wasi-0.2.12
-- wit-bindgen 0.57.1
-
 ### MPL-2.0 — 5
-
 - cssparser 0.38.0
 - cssparser-macros 0.7.1
 - dtoa-short 0.3.5
 - option-ext 0.2.0
 - selectors 0.41.0
 
-### Apache-2.0 — 3
+### Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT — 5
+- linux-raw-sys 0.12.1
+- rustix 1.1.6
+- wasi 0.11.1+wasi-snapshot-preview1
+- wasip2 1.0.4+wasi-0.2.12
+- wit-bindgen 0.57.1
 
+### Apache-2.0 — 4
 - gethostname 1.1.0
+- openssl 0.10.82
 - sync_wrapper 1.0.3
 - tao 0.38.0
 
 ### Apache-2.0/MIT — 3
-
 - cesu8 1.1.0
 - dbus 0.9.12
 - libdbus-sys 0.2.7
 
 ### MIT OR Apache-2.0 OR Zlib — 3
-
 - raw-window-handle 0.6.2
 - static_vcruntime 3.0.0
 - xkeysym 0.2.1
 
-### BSD-2-Clause OR Apache-2.0 OR MIT — 2
-
-- zerocopy 0.8.66
-- zerocopy-derive 0.8.66
-
 ### BSD-3-Clause — 2
-
 - alloc-no-stdlib 3.0.0
 - alloc-stdlib 0.3.0
 
-### BSD-3-Clause OR MIT OR Apache-2.0 — 2
+### Zlib — 2
+- foldhash 0.2.0
+- zlib-rs 0.6.9
 
+### MIT OR Zlib OR Apache-2.0 — 2
+- miniz_oxide 0.8.9
+- miniz_oxide 0.9.1
+
+### BSD-3-Clause OR MIT OR Apache-2.0 — 2
 - num_enum 0.7.6
 - num_enum_derive 0.7.6
 
 ### MIT OR Apache-2.0 OR LGPL-2.1-or-later — 2
-
 - r-efi 5.3.0
 - r-efi 6.0.0
 
-### MIT OR Zlib OR Apache-2.0 — 2
-
-- miniz_oxide 0.8.9
-- miniz_oxide 0.9.1
-
 ### Unlicense/MIT — 2
-
 - same-file 1.0.6
 - walkdir 2.5.1
 
-### Zlib — 2
-
-- foldhash 0.2.0
-- zlib-rs 0.6.9
-
-### (MIT OR Apache-2.0) AND Unicode-3.0 — 1
-
-- unicode-ident 1.0.27
+### BSD-2-Clause OR Apache-2.0 OR MIT — 2
+- zerocopy 0.8.66
+- zerocopy-derive 0.8.66
 
 ### 0BSD OR MIT OR Apache-2.0 — 1
-
 - adler2 2.0.1
 
-### Apache-2.0 / MIT — 1
-
-- fnv 1.0.7
-
-### Apache-2.0 AND MIT — 1
-
-- dpi 0.1.2
-
-### Apache-2.0 WITH LLVM-exception — 1
-
-- target-lexicon 0.13.5
-
 ### BSD-3-Clause AND MIT — 1
-
 - brotli 9.1.5
 
 ### BSD-3-Clause/MIT — 1
-
 - brotli-decompressor 6.4.2
 
-### CC0-1.0 OR MIT-0 OR Apache-2.0 — 1
+### Apache-2.0 AND MIT — 1
+- dpi 0.1.2
 
+### CC0-1.0 OR MIT-0 OR Apache-2.0 — 1
 - dunce 1.0.5
 
-### ISC — 1
+### Apache-2.0 / MIT — 1
+- fnv 1.0.7
 
+### ISC — 1
 - libloading 0.9.1
+
+### Apache-2.0 WITH LLVM-exception — 1
+- target-lexicon 0.13.5
+
+### (MIT OR Apache-2.0) AND Unicode-3.0 — 1
+- unicode-ident 1.0.27
 
 ### npm packages by license
 

@@ -16,7 +16,7 @@
   Explorer context menu + Send To, NSIS template.
 - [x] **Phase 3 — Intelligent and publishing tools.** OCR adapter, citations,
   regex tools, metadata tools, sanitization, repo-to-document, FTS5 search,
-  AI review (keyring + stub provider), publishing + print preview.
+  AI review (keyring + OpenAI-compatible providers + offline stub), publishing + print preview.
 - [x] **Phase 4 — Mobile and ecosystem (core level).** Shared-core readiness
   review, Android architecture spike, minimal shell scaffolding, share/scan/
   transfer/reader at protocol level, plugin permission model + prototype.
