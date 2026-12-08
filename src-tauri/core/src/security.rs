@@ -29,6 +29,7 @@ pub const ALLOWED_LONG_FLAGS: &[&str] = &[
     "pdf-engine",
     "pdf-preset",
     "pdf-standard",
+    "pdf-watermark",
     "self-contained",
     "embed-resources",
     "resource-path",
@@ -137,6 +138,10 @@ pub fn validate_flag(flag: &str) -> Result<(), String> {
             ("compat", Some(v)) if v != "native" => {
                 Err(format!("only --compat=native is allowed, got --compat={v}"))
             }
+            ("pdf-watermark", v) => match v {
+                Some(text) => validate_watermark_text(text).map(|_| ()),
+                None => Err("--pdf-watermark requires =TEXT".to_string()),
+            },
             _ => Ok(()),
         }
     } else if let Some(short) = flag.strip_prefix('-') {
@@ -153,6 +158,32 @@ pub fn validate_flag(flag: &str) -> Result<(), String> {
         // values are validated by the path checks, not here.
         Ok(())
     }
+}
+
+/// Maximum watermark length, in characters. The engine shrinks the font
+/// for long text but does not wrap it, so very long text runs off the
+/// page (verified against v0.3.0 with a 200-character watermark); 60
+/// characters keeps a diagonal stamp readable on a normal page.
+pub const MAX_WATERMARK_CHARS: usize = 60;
+
+/// Validate watermark text for `--pdf-watermark=TEXT`. Returns the trimmed
+/// text to pass to the engine. Rejects empty/whitespace-only text (the
+/// engine errors on it too), over-long text, and control characters
+/// (newlines/tabs have no meaning in a one-line diagonal stamp).
+pub fn validate_watermark_text(text: &str) -> Result<String, String> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return Err("watermark text must not be empty".to_string());
+    }
+    if trimmed.chars().count() > MAX_WATERMARK_CHARS {
+        return Err(format!(
+            "watermark text must be at most {MAX_WATERMARK_CHARS} characters"
+        ));
+    }
+    if trimmed.chars().any(|c| c.is_control()) {
+        return Err("watermark text must not contain control characters".to_string());
+    }
+    Ok(trimmed.to_string())
 }
 
 /// Validate a whole argv slice: every token starting with `-` must pass
@@ -285,6 +316,20 @@ mod tests {
     fn allowlist_rejects_pdf_engine_other_values() {
         assert!(validate_flag("--pdf-engine=xelatex").is_err());
         assert!(validate_flag("--pdf-engine=embedded").is_ok());
+    }
+
+    #[test]
+    fn watermark_flag_and_text_validation() {
+        assert!(validate_flag("--pdf-watermark=DRAFT").is_ok());
+        // Arabic text is a valid value; glyph availability is the engine
+        // font's concern and is warned about in the UI / job log.
+        assert!(validate_flag("--pdf-watermark=مسودة").is_ok());
+        assert!(validate_flag("--pdf-watermark=").is_err());
+        assert!(validate_flag("--pdf-watermark").is_err());
+        assert_eq!(validate_watermark_text("  DRAFT  ").unwrap(), "DRAFT");
+        assert!(validate_watermark_text("   ").is_err());
+        assert!(validate_watermark_text(&"x".repeat(MAX_WATERMARK_CHARS + 1)).is_err());
+        assert!(validate_watermark_text("a\nb").is_err());
     }
 
     #[test]

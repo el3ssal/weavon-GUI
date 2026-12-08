@@ -108,6 +108,16 @@ export const ar: Dict = {
   convertToc: "جدول المحتويات",
   convertTocHint: "تضمين جدول محتويات مولّد حيث تدعم الصيغة ذلك.",
   convertPdfEngine: "محرك PDF",
+  convertWatermark: "علامة مائية PDF",
+  convertWatermarkHint:
+    "ختم نص قطري على كل صفحة من مخرجات PDF (بمحرك PDF المدمج). المحرك يثبّت الأسلوب — في المنتصف وقطري ورمادي فاتح — فلا يمكن اختيار سوى النص.",
+  convertWatermarkText: "نص العلامة المائية",
+  convertWatermarkPlaceholder: "مثال: مسودة",
+  convertWatermarkPdfOnly: "متاحة فقط عندما تكون صيغة الإخراج PDF.",
+  convertWatermarkPreview: "معاينة (تقريبية)",
+  convertWatermarkArabicWarning:
+    "نص العلامة المائية العربي يحتاج خط المحرك العربي (weavon setup --fonts arabic). بدونه يُظهر PDF علامة ؟ بدل الحروف العربية — راجع سجل المهمة بحثًا عن تحذير الحروف.",
+  convertWatermarkEmpty: "أدخل نص العلامة المائية أو أوقفها.",
   convertOverwrite: "الكتابة فوق المخرجات الموجودة",
   convertOverwriteHint: "عند إيقافه، يُسأل أولًا قبل الكتابة فوق ملف موجود.",
   convertPresets: "إعدادات محفوظة",

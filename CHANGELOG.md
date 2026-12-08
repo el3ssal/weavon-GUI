@@ -10,6 +10,29 @@ All notable changes to weavon-GUI are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added — PDF watermark (2026-12-08)
+
+- Convert page: optional text watermark for PDF output, using the
+  engine's `--pdf-watermark=TEXT` (verified against pinned Weavon
+  v0.3.0). The engine stamps a centered diagonal in light gray at low
+  opacity on every page and offers no opacity/position/size/rotation/
+  color options, so the UI exposes only the text (max 60 characters)
+  with an approximate preview — no fake style controls.
+- The control is disabled with an explanation for non-PDF output
+  formats (the engine rejects the flag there); requesting a watermark
+  implies the embedded PDF engine. Watermark text is saved in presets.
+- Arabic watermark text is shaped correctly only when the engine's
+  Arabic font is installed (`weavon setup --fonts arabic`); without it
+  the PDF shows `?` and the engine logs `W_PDF_GLYPH_MISSING`. The UI
+  warns when Arabic script is typed. Stamping an existing PDF by
+  converting PDF→PDF re-renders the document (layout is not preserved)
+  and is not presented as a layout-preserving stamp.
+- Verified: unit tests (allowlist, text validation, argv), integration
+  tests against the real engine (watermarked PDF contains the engine's
+  watermark ExtGState; non-PDF/empty requests fail before spawning),
+  and `pdftotext`/content-stream checks on a 10-page sample (stamp on
+  all 10 pages). Windows GUI behaviour still needs a real run.
+
 ### Added — OCR guided setup (2026-12-08)
 
 - OCR page now guides one-time local Tesseract setup when no engine is

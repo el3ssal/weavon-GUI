@@ -106,6 +106,16 @@ export const en = {
   convertToc: "Table of contents",
   convertTocHint: "Include a generated table of contents where the format supports it.",
   convertPdfEngine: "PDF engine",
+  convertWatermark: "PDF watermark",
+  convertWatermarkHint:
+    "Stamp diagonal text across every page of the PDF output (embedded PDF engine). The engine fixes the style — centered, diagonal, light gray — so only the text can be chosen.",
+  convertWatermarkText: "Watermark text",
+  convertWatermarkPlaceholder: "e.g. DRAFT",
+  convertWatermarkPdfOnly: "Available only when the output format is PDF.",
+  convertWatermarkPreview: "Preview (approximate)",
+  convertWatermarkArabicWarning:
+    "Arabic watermark text needs the engine's Arabic font (weavon setup --fonts arabic). Without it, the PDF shows ? instead of the Arabic characters — check the job log for a glyph warning.",
+  convertWatermarkEmpty: "Enter watermark text, or turn the watermark off.",
   convertOverwrite: "Overwrite existing outputs",
   convertOverwriteHint: "When off, converting over an existing file asks first.",
   convertPresets: "Presets",

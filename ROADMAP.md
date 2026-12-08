@@ -31,6 +31,12 @@
   Preview and Source.
 - [x] **Compare navigation + export.** Step through changes, richer
   summary (blocks/words from engine `--stats`), Markdown/text report export.
+- [x] **PDF watermark.** Convert-page text watermark for PDF output via
+  the engine's `--pdf-watermark=TEXT` (fixed centered diagonal style —
+  no opacity/position/size/rotation/color controls exist in the engine,
+  so none are faked in the UI); disabled with a note for non-PDF
+  formats; Arabic-font warning. Backend/integration-tested; Windows GUI
+  run pending.
 - [x] **OCR guided setup.** Local Tesseract detection on `PATH` + common
   Windows install folders, installed-language selector (Arabic+English
   default when present), copyable winget command + installer link +

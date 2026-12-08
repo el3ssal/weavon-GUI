@@ -433,6 +433,7 @@ export interface ConvertRequest {
   pdf_engine: string | null;
   standalone: boolean;
   toc: boolean;
+  pdf_watermark: string | null;
 }
 
 export interface ChunkRequest {
