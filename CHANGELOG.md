@@ -10,6 +10,25 @@ All notable changes to weavon-GUI are documented here. The format is based on
 
 ## [Unreleased]
 
+### Changed — White-tile OS icon, sidebar tagline removed (2026-12-08)
+
+- OS icon (installer, taskbar, desktop, Windows Store set, `.ico` with
+  16/24/32/48/64/128/256, `.icns`, all PNG sizes) regenerated from the
+  new source `src/assets/logo-os.svg`: the solid-black document mark
+  with grey diagonal band, large (~90% of tile height), inside a
+  sharp-cornered white square tile (design approved by Ahmed) so it
+  stays readable on dark backgrounds. Verified on one contact sheet at
+  128/64/48/32/24/16 px on black and white backgrounds. The favicon now
+  uses the same white-tile design (dark browser themes). The in-app
+  theme-aware logo and the white-outline tray icon are unchanged.
+  Windows may show the previous icon from its icon cache until it
+  refreshes; taskbar/desktop rendering and cache behaviour are pending
+  a real Windows run.
+- Removed the "Document workspace powered by Weavon" tagline under the
+  app name in the sidebar, along with its now-unused `appTagline` i18n
+  key (Arabic + English; parity kept). Weavon attribution remains in
+  About, licenses, and docs.
+
 ### Added — System tray, close/minimize-to-tray, single instance (2026-12-08)
 
 - System-tray icon (Tauri's built-in `tray-icon` feature, driven from

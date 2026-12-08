@@ -24,7 +24,10 @@
 ## Done — 2026-12-08
 
 - [x] **App icon.** Custom logo (solid black in light mode, white outline
-  in dark), full OS icon set, favicon.
+  in dark in-app; OS icon = solid mark large inside a sharp-cornered
+  white tile, approved 8 Dec 2026), full OS icon set, white-tile favicon.
+  Sidebar tagline under the app name removed (Weavon attribution kept in
+  About/licenses).
 - [x] **Drag and drop.** Drop files anywhere on the window; routing follows
   the current page (Convert / Library / Compare / Editor / Reader).
 - [x] **Reader find.** `Ctrl+F` with highlighting and match navigation in

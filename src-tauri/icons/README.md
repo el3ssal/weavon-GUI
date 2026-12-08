@@ -19,11 +19,20 @@ sibling) is committed.
 ## Current icons
 
 The weavon-GUI logo (designed by Ahmed, 8 Dec 2026): a document cut by a
-diagonal band. The OS icon files use the solid variant — black document,
-grey band — fitted to the canvas with ~8% padding. Inside the app the logo
-is theme-aware (`LogoMark` in `src/components/icons.tsx`): solid black in
-light mode, white outline in dark mode. Source SVGs live in `src/assets/`
-(`logo-light.svg`, `logo-dark.svg`).
+diagonal band. The OS icon files (approved by Ahmed, 8 Dec 2026) use the
+solid variant — black document, grey band — large (~90% of the tile
+height) inside a **sharp-cornered white square tile**, so the icon reads
+on dark taskbars and desktops; the favicon (`public/favicon.svg`) uses the
+same white-tile design for dark browser themes. Inside the app the logo
+stays theme-aware (`LogoMark` in `src/components/icons.tsx`): solid black
+in light mode, white outline in dark mode. Source SVGs live in
+`src/assets/` (`logo-os.svg` for the OS icon/favicon, `logo-light.svg`,
+`logo-dark.svg`, `logo-tray.svg`).
+
+Note: Windows caches app icons, so after updating, the old icon may keep
+showing on the taskbar/desktop until the cache refreshes (re-pinning or
+signing out/in usually forces it). This cache behaviour has not been
+tested on a real Windows machine yet.
 
 `tray.rgba` is the system-tray icon: the same logo with a white outline
 (source `src/assets/logo-tray.svg`), so it stays visible on both light

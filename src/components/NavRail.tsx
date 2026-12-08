@@ -59,11 +59,7 @@ export function NavRail() {
         <span className="nav-brand-mark" aria-hidden>
           <LogoMark size={30} />
         </span>
-        <span>
-          <span className="nav-brand-name">{t("appName")}</span>
-          <br />
-          <span className="nav-brand-sub">{t("appTagline")}</span>
-        </span>
+        <span className="nav-brand-name">{t("appName")}</span>
       </div>
       {NAV_ITEMS.map((item) => {
         const Icon = item.icon;
