@@ -8,6 +8,7 @@ import {
   type Language,
   type PdfDiagnostics,
   type PluginInfo,
+  type PortableStatus,
   type Theme,
   type TtsDiagnostics,
 } from "../api";
@@ -47,6 +48,7 @@ export function Settings() {
   const [pluginsLoading, setPluginsLoading] = useState(true);
   const [pluginsError, setPluginsError] = useState<string | null>(null);
   const [pluginBusy, setPluginBusy] = useState<string | null>(null);
+  const [portable, setPortable] = useState<PortableStatus | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -97,6 +99,7 @@ export function Settings() {
 
   useEffect(() => {
     void refreshHotkeyStatus();
+    api.getPortableStatus().then(setPortable).catch(() => setPortable(null));
   }, []);
 
   const applyHotkey = async (patch: Partial<typeof settings>) => {
@@ -582,6 +585,31 @@ export function Settings() {
             ))}
           </div>
         )}
+      </section>
+
+      <section className="card">
+        <h2 className="card-title">{t("settingsPortable")}</h2>
+        <p className="card-sub" style={{ marginTop: 6 }}>{t("settingsPortableHint")}</p>
+        {portable ? (
+          <>
+            <div className="row-wrap" style={{ marginTop: 12 }}>
+              {portable.mode === "portable" ? (
+                <span className="pill pill-success">{t("settingsPortableModePortable")}</span>
+              ) : portable.mode === "portable-fallback" ? (
+                <span className="pill pill-warning">{t("settingsPortableModeFallback")}</span>
+              ) : (
+                <span className="pill pill-muted">{t("settingsPortableModeInstalled")}</span>
+              )}
+            </div>
+            <dl className="kv" style={{ marginTop: 12 }}>
+              <dt>{t("settingsPortableDataDir")}</dt>
+              <dd className="path" dir="ltr">{portable.data_dir}</dd>
+            </dl>
+            {portable.warning ? (
+              <p className="error-text" style={{ marginTop: 8 }}>{portable.warning}</p>
+            ) : null}
+          </>
+        ) : null}
       </section>
 
       <section className="card">

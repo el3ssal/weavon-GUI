@@ -54,6 +54,17 @@ pub fn host_triple() -> Option<String> {
     Some(triple.to_string())
 }
 
+/// Sidecar name after Tauri strips the target-triple suffix:
+/// `weavon.exe` on Windows, `weavon` elsewhere. This is the layout
+/// both the NSIS/MSI install and the portable zip actually ship.
+fn plain_sidecar_file_name() -> &'static str {
+    if cfg!(windows) {
+        "weavon.exe"
+    } else {
+        "weavon"
+    }
+}
+
 fn sidecar_file_name(triple: &str) -> String {
     if cfg!(windows) {
         format!("weavon-{triple}.exe")
@@ -64,8 +75,10 @@ fn sidecar_file_name(triple: &str) -> String {
 
 /// Resolve the engine binary, in this order:
 /// 1. `WEAVON_GUI_ENGINE_PATH` env var (explicit override, dev only).
-/// 2. Next to the current executable: `binaries/weavon-<triple>[.exe]`
-///    (Tauri sidecar layout) — also tried without the `binaries/` prefix.
+/// 2. Next to the current executable: `weavon[.exe]` (the name Tauri
+///    gives the sidecar once installed / in the portable zip — the
+///    target-triple suffix is stripped), `binaries/weavon-<triple>[.exe]`,
+///    and `weavon-<triple>[.exe]` without the `binaries/` prefix.
 /// 3. Resource dir `binaries/weavon-<triple>[.exe]` (Tauri resource layout).
 /// 4. `<manifest-dir>/binaries/weavon-<triple>` (dev checkout; the core
 ///    crate's manifest dir is `src-tauri/core`, so this is `src-tauri/binaries`).
@@ -91,6 +104,7 @@ pub fn resolve_engine() -> Result<PathBuf, String> {
         if let Ok(exe) = std::env::current_exe()
             && let Some(dir) = exe.parent()
         {
+            candidates.push(dir.join(plain_sidecar_file_name()));
             candidates.push(dir.join("binaries").join(&file));
             candidates.push(dir.join(&file));
         }
@@ -430,6 +444,18 @@ mod tests {
         // the mapping via the function's own contract.
         if cfg!(target_os = "linux") && cfg!(target_arch = "x86_64") {
             assert_eq!(host_triple().as_deref(), Some("x86_64-unknown-linux-gnu"));
+        }
+    }
+
+    #[test]
+    fn plain_sidecar_name_matches_installed_and_portable_layout() {
+        // Tauri strips the target triple: installed + portable-zip
+        // sidecar is `weavon.exe` (Windows) / `weavon` (elsewhere),
+        // sitting directly next to the app executable.
+        if cfg!(windows) {
+            assert_eq!(plain_sidecar_file_name(), "weavon.exe");
+        } else {
+            assert_eq!(plain_sidecar_file_name(), "weavon");
         }
     }
 

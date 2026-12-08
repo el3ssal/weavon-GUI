@@ -56,3 +56,6 @@ test-output/
 *.njsproj
 *.sln
 *.sw?
+
+# Weavon engine AST cache (created by engine runs in tests)
+.weavon-cache/

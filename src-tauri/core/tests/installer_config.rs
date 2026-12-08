@@ -122,3 +122,43 @@ fn nsis_template_is_wired_and_contains_shell_integration() {
         "template lost its Handlebars placeholders (is it still a template?)"
     );
 }
+
+#[test]
+fn portable_zip_is_wired_in_ci_and_docs() {
+    // The portable artifact must stay proven, not assumed: the
+    // workflow assembles the zip, verifies contents + checksum +
+    // extracted engine version, and uploads it under its own name.
+    let workflow_path = tauri_dir().join("../.github/workflows/windows.yml");
+    let workflow = std::fs::read_to_string(&workflow_path)
+        .unwrap_or_else(|e| panic!("cannot read {}: {e}", workflow_path.display()));
+    for needle in [
+        "Assemble portable zip",
+        "Verify portable zip contents and checksum",
+        "weavon-GUI-portable-windows",
+        "weavon-gui.portable",
+        "README-PORTABLE.md",
+        ".zip.sha256",
+        "portable-windows-x64-",
+    ] {
+        assert!(workflow.contains(needle), "workflow missing: {needle}");
+    }
+    // Marker name in CI must match the core constant the app checks.
+    assert_eq!(
+        weavon_gui_core::portable::MARKER_FILE,
+        "weavon-gui.portable"
+    );
+    let docs_path = tauri_dir().join("../docs/PORTABLE.md");
+    let docs = std::fs::read_to_string(&docs_path)
+        .unwrap_or_else(|e| panic!("cannot read {}: {e}", docs_path.display()));
+    for needle in ["weavon-gui.portable", "WebView2", "not writable"] {
+        assert!(docs.contains(needle), "docs/PORTABLE.md missing: {needle}");
+    }
+    // Main window is built in setup (create: false) so portable runs
+    // can redirect the WebView2 profile; label stays "main" for the
+    // capability file and tray/hotkey/single-instance lookups.
+    let conf_text = std::fs::read_to_string(tauri_dir().join("tauri.conf.json")).unwrap();
+    let conf: serde_json::Value = serde_json::from_str(&conf_text).unwrap();
+    let window = &conf["app"]["windows"][0];
+    assert_eq!(window["label"], "main");
+    assert_eq!(window["create"], false);
+}

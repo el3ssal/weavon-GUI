@@ -161,6 +161,15 @@ export interface HotkeyStatus {
   error: string | null;
 }
 
+/** Storage layout for this run: installed AppData vs portable. */
+export interface PortableStatus {
+  mode: "installed" | "portable" | "portable-fallback";
+  data_dir: string;
+  exe_dir: string | null;
+  marker_present: boolean;
+  warning: string | null;
+}
+
 export interface Preset {
   id: string;
   name: string;
@@ -543,6 +552,7 @@ export const api = {
   // Rust arg name is `settings` (not `s`).
   saveSettings: (settings: Settings) => invoke<void>("save_settings", { settings }),
   getHotkeyStatus: () => invoke<HotkeyStatus>("get_hotkey_status"),
+  getPortableStatus: () => invoke<PortableStatus>("get_portable_status"),
   /** Drain file paths queued from launch args / a second launch. */
   takePendingOpenFiles: () => invoke<string[]>("take_pending_open_files"),
 

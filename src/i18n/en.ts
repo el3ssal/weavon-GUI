@@ -348,6 +348,13 @@ export const en = {
   settingsTrayMinimizeToTray: "Minimize hides to the tray instead of the taskbar",
   settingsTrayNote:
     "Both are off by default, so closing quits normally. When either is on, the tray menu's Quit always exits for real, and the tray icon or the global hotkey brings the window back.",
+  settingsPortable: "Portable mode",
+  settingsPortableHint:
+    "The portable zip ships a weavon-gui.portable marker file next to the executable: settings, database, plugins and the WebView2 profile then live in a data folder beside it instead of AppData, so the whole folder can move between machines. Deleting the marker switches the same copy back to installed-mode folders. The WebView2 runtime itself must still be present on Windows; it is not bundled in the zip.",
+  settingsPortableModePortable: "Portable — data next to the executable",
+  settingsPortableModeInstalled: "Installed — data in AppData",
+  settingsPortableModeFallback: "Portable requested, but folder not writable — using AppData",
+  settingsPortableDataDir: "Data folder",
 
   editorTitle: "Editor",
   editorSubtitle: "Edit Markdown with a live preview, outline and snapshots.",

@@ -34,6 +34,7 @@ use weavon_gui_core::models::{
     UserTemplate, WatchEvent, WatchFolder, WorkflowDef,
 };
 use weavon_gui_core::now_iso;
+use weavon_gui_core::portable::PortableStatus;
 
 /// Shared app state, built once in `setup()`.
 pub struct AppState {
@@ -53,6 +54,10 @@ pub struct AppState {
     /// emitted, so files passed at first launch — before the frontend
     /// has loaded and subscribed — are not lost.
     pub pending_open_files: Arc<Mutex<Vec<String>>>,
+    /// Storage layout resolved at startup (installed AppData vs
+    /// portable `data/` next to the exe vs read-only fallback).
+    /// Immutable for the process lifetime; shown in Settings.
+    pub portable: PortableStatus,
 }
 
 fn state_manager(state: &tauri::State<'_, AppState>) -> Arc<JobManager> {
@@ -423,6 +428,12 @@ fn setup_tray(app: &tauri::AppHandle, language: &str) -> Result<(), String> {
         .build(app)
         .map_err(|e| format!("could not create the system tray icon: {e}"))?;
     Ok(())
+}
+
+/// Storage layout for this run (portable vs installed vs fallback).
+#[tauri::command]
+fn get_portable_status(state: tauri::State<'_, AppState>) -> PortableStatus {
+    state.portable.clone()
 }
 
 #[tauri::command]
@@ -1242,8 +1253,9 @@ fn llms_txt_generate(
 // existing `PolicyStore` API; the allow/deny evaluation itself is
 // untouched (explicit-deny-wins, default deny). No plugin code is
 // loaded or executed here. Plugins live as `manifest.json` files in
-// `<app-data>/plugins/<plugin-id>/manifest.json`; the policy lives in
-// `<app-data>/plugin-policy.json`.
+// `<data-dir>/plugins/<plugin-id>/manifest.json`; the policy lives in
+// `<data-dir>/plugin-policy.json` (data-dir = AppData installed,
+// `data/` next to the exe portable).
 // ---------------------------------------------------------------------------
 
 /// One installed plugin with its requested permissions and grants,
@@ -1259,24 +1271,19 @@ pub struct PluginInfo {
     pub entry_point: String,
 }
 
-fn plugins_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    let dir = app
-        .path()
-        .app_data_dir()
-        .map_err(|e| format!("cannot resolve app data directory: {e}"))?;
-    Ok(dir.join("plugins"))
+/// Plugins live under the resolved data directory, so portable runs
+/// keep them in `data/plugins/` next to the exe and installed runs
+/// keep them in AppData — exactly like the database.
+fn plugins_dir(state: &AppState) -> PathBuf {
+    PathBuf::from(&state.portable.data_dir).join("plugins")
 }
 
-fn plugin_policy_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    let dir = app
-        .path()
-        .app_data_dir()
-        .map_err(|e| format!("cannot resolve app data directory: {e}"))?;
-    Ok(dir.join("plugin-policy.json"))
+fn plugin_policy_path(state: &AppState) -> PathBuf {
+    PathBuf::from(&state.portable.data_dir).join("plugin-policy.json")
 }
 
-fn load_policy(app: &tauri::AppHandle) -> Result<PolicyStore, String> {
-    let path = plugin_policy_path(app)?;
+fn load_policy(state: &AppState) -> Result<PolicyStore, String> {
+    let path = plugin_policy_path(state);
     match std::fs::read_to_string(&path) {
         Ok(json) => PolicyStore::from_json(&json),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(PolicyStore::new()),
@@ -1284,8 +1291,8 @@ fn load_policy(app: &tauri::AppHandle) -> Result<PolicyStore, String> {
     }
 }
 
-fn save_policy(app: &tauri::AppHandle, store: &PolicyStore) -> Result<(), String> {
-    let path = plugin_policy_path(app)?;
+fn save_policy(state: &AppState, store: &PolicyStore) -> Result<(), String> {
+    let path = plugin_policy_path(state);
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)
             .map_err(|e| format!("cannot create {}: {e}", parent.display()))?;
@@ -1295,14 +1302,14 @@ fn save_policy(app: &tauri::AppHandle, store: &PolicyStore) -> Result<(), String
 }
 
 #[tauri::command]
-fn list_plugins(app: tauri::AppHandle) -> Result<Vec<PluginInfo>, String> {
-    let dir = plugins_dir(&app)?;
+fn list_plugins(state: tauri::State<'_, AppState>) -> Result<Vec<PluginInfo>, String> {
+    let dir = plugins_dir(&state);
     let entries = match std::fs::read_dir(&dir) {
         Ok(entries) => entries,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(e) => return Err(format!("cannot list plugins in {}: {e}", dir.display())),
     };
-    let policy = load_policy(&app)?;
+    let policy = load_policy(&state)?;
     let mut plugins = Vec::new();
     for entry in entries {
         let entry = entry.map_err(|e| format!("cannot list plugins: {e}"))?;
@@ -1338,20 +1345,20 @@ fn list_plugins(app: tauri::AppHandle) -> Result<Vec<PluginInfo>, String> {
 
 #[tauri::command]
 fn set_plugin_permission(
-    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
     plugin_id: String,
     permission: String,
     allow: bool,
 ) -> Result<bool, String> {
     let perm = Permission::parse(&permission)
         .ok_or_else(|| format!("unknown plugin permission: {permission:?}"))?;
-    let mut policy = load_policy(&app)?;
+    let mut policy = load_policy(&state)?;
     if allow {
         policy.grant(&plugin_id, perm);
     } else {
         policy.deny(&plugin_id, perm);
     }
-    save_policy(&app, &policy)?;
+    save_policy(&state, &policy)?;
     Ok(true)
 }
 
@@ -1449,11 +1456,21 @@ pub fn run() {
                 }
             };
 
-            let db_path = app
+            // Storage layout: installed = platform app-data dir
+            // (unchanged); portable (marker file next to the exe,
+            // shipped in the portable zip, or env override) = `data/`
+            // next to the exe. A read-only portable folder falls back
+            // to app-data with a surfaced warning — never silent data
+            // loss. See core `portable` + docs/PORTABLE.md.
+            let installed_data_dir = app
                 .path()
                 .app_data_dir()
-                .map(|dir| dir.join("weavon-gui.db"))
-                .unwrap_or_else(|_| std::env::temp_dir().join("weavon-gui.db"));
+                .unwrap_or_else(|_| std::env::temp_dir());
+            let portable = weavon_gui_core::portable::resolve_current(&installed_data_dir);
+            if let Some(warning) = &portable.warning {
+                eprintln!("weavon-GUI: {warning}");
+            }
+            let db_path = PathBuf::from(&portable.data_dir).join("weavon-gui.db");
             let db = Arc::new(
                 Database::open(&db_path)
                     .unwrap_or_else(|e| panic!("cannot open database {}: {e}", db_path.display())),
@@ -1508,7 +1525,33 @@ pub fn run() {
                 })),
                 tray_available: Arc::clone(&tray_available),
                 pending_open_files: Arc::new(Mutex::new(Vec::new())),
+                portable: portable.clone(),
             });
+
+            // Main window. `create: false` in tauri.conf.json: the
+            // window is built here from the same config so portable
+            // runs can point the WebView2 profile at
+            // `data/webview2/` instead of LocalAppData. Installed
+            // runs pass no override, so Tauri's default profile
+            // location is exactly what it was before portable mode.
+            {
+                let window_config = app
+                    .config()
+                    .app
+                    .windows
+                    .first()
+                    .cloned()
+                    .ok_or("tauri.conf.json declares no main window")?;
+                let mut window_builder =
+                    tauri::WebviewWindowBuilder::from_config(app.handle(), &window_config)
+                        .map_err(|e| format!("cannot build main window: {e}"))?;
+                if let Some(webview_dir) = portable.webview_data_dir() {
+                    window_builder = window_builder.data_directory(webview_dir);
+                }
+                window_builder
+                    .build()
+                    .map_err(|e| format!("cannot create main window: {e}"))?;
+            }
 
             // System tray, in the stored language. Failure must not
             // stop the app starting — but it is logged, and
@@ -1556,6 +1599,7 @@ pub fn run() {
             get_settings,
             save_settings,
             get_hotkey_status,
+            get_portable_status,
             take_pending_open_files,
             list_presets,
             save_preset,
