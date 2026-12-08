@@ -1555,39 +1555,88 @@ pub mod ops {
                 last_lines(&out.stderr, 5)
             ));
         }
-        let (added, removed) =
-            parse_diff_stats(&out.stderr).unwrap_or_else(|| count_critic_markup(&out.stdout));
+        let stats = parse_diff_stats(&out.stderr).unwrap_or_else(|| {
+            let (added, removed) = count_critic_markup(&out.stdout);
+            DiffStats {
+                added,
+                removed,
+                ..DiffStats::default()
+            }
+        });
         Ok(DiffResult {
             output: out.stdout,
-            added,
-            removed,
+            added: stats.added,
+            removed: stats.removed,
+            unchanged: stats.unchanged,
+            modified: stats.modified,
+            words_added: stats.words_added,
+            words_removed: stats.words_removed,
             format,
         })
     }
 
-    /// Parse `Blocks: 6 unchanged, 1 added, 0 removed, 0 modified.` from stderr.
-    pub fn parse_diff_stats(stderr: &str) -> Option<(u32, u32)> {
+    /// Counts from the engine `--stats` line.
+    #[derive(Debug, Default, PartialEq, Eq)]
+    pub struct DiffStats {
+        pub unchanged: u32,
+        pub added: u32,
+        pub removed: u32,
+        pub modified: u32,
+        pub words_added: u32,
+        pub words_removed: u32,
+    }
+
+    /// Parse `Blocks: 6 unchanged, 1 added, 0 removed, 0 modified.
+    /// Words: 3 added, 0 removed.` from stderr.
+    pub fn parse_diff_stats(stderr: &str) -> Option<DiffStats> {
         for line in stderr.lines() {
             let line = line.trim();
-            if let Some(rest) = line.strip_prefix("Blocks:") {
-                let mut added = None;
-                let mut removed = None;
-                for part in rest.split(',') {
-                    let part = part.trim();
-                    let mut it = part.split_whitespace();
+            let Some(rest) = line.strip_prefix("Blocks:") else {
+                continue;
+            };
+            let (blocks, words) = match rest.split_once("Words:") {
+                Some((b, w)) => (b, Some(w)),
+                None => (rest, None),
+            };
+            let mut stats = DiffStats::default();
+            let mut seen_added = false;
+            let mut seen_removed = false;
+            for part in blocks.split(',') {
+                let mut it = part.trim().trim_end_matches('.').split_whitespace();
+                if let (Some(n), Some(word)) = (it.next(), it.next())
+                    && let Ok(n) = n.parse::<u32>()
+                {
+                    match word {
+                        "unchanged" => stats.unchanged = n,
+                        "added" => {
+                            stats.added = n;
+                            seen_added = true;
+                        }
+                        "removed" => {
+                            stats.removed = n;
+                            seen_removed = true;
+                        }
+                        "modified" => stats.modified = n,
+                        _ => {}
+                    }
+                }
+            }
+            if let Some(words) = words {
+                for part in words.split(',') {
+                    let mut it = part.trim().trim_end_matches('.').split_whitespace();
                     if let (Some(n), Some(word)) = (it.next(), it.next())
                         && let Ok(n) = n.parse::<u32>()
                     {
                         match word {
-                            "added" => added = Some(n),
-                            "removed" => removed = Some(n),
+                            "added" => stats.words_added = n,
+                            "removed" => stats.words_removed = n,
                             _ => {}
                         }
                     }
                 }
-                if let (Some(a), Some(r)) = (added, removed) {
-                    return Some((a, r));
-                }
+            }
+            if seen_added && seen_removed {
+                return Some(stats);
             }
         }
         None
@@ -1972,7 +2021,18 @@ mod tests {
     fn diff_stats_parse_captured_real_stderr() {
         let stderr =
             "Blocks: 6 unchanged, 1 added, 0 removed, 0 modified. Words: 3 added, 0 removed.\n";
-        assert_eq!(parse_diff_stats(stderr), Some((1, 0)));
+        assert_eq!(
+            parse_diff_stats(stderr),
+            Some(DiffStats {
+                unchanged: 6,
+                added: 1,
+                removed: 0,
+                modified: 0,
+                words_added: 3,
+                words_removed: 0,
+            })
+        );
+        assert_eq!(parse_diff_stats("no stats here"), None);
     }
 
     #[test]

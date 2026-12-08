@@ -1,6 +1,6 @@
 # Roadmap
 
-> Status 2026-12-06. "Done" means implemented and backend-tested (Rust tests
+> Status 2026-12-08. "Done" means implemented and backend-tested (Rust tests
 > pass). "Pending Windows run" means the code exists but has never been
 > launched in a window on Windows. Nothing here is released yet.
 
@@ -20,6 +20,17 @@
 - [x] **Phase 4 — Mobile and ecosystem (core level).** Shared-core readiness
   review, Android architecture spike, minimal shell scaffolding, share/scan/
   transfer/reader at protocol level, plugin permission model + prototype.
+
+## Done — 2026-12-08
+
+- [x] **App icon.** Custom logo (solid black in light mode, white outline
+  in dark), full OS icon set, favicon.
+- [x] **Drag and drop.** Drop files anywhere on the window; routing follows
+  the current page (Convert / Library / Compare / Editor / Reader).
+- [x] **Reader find.** `Ctrl+F` with highlighting and match navigation in
+  Preview and Source.
+- [x] **Compare navigation + export.** Step through changes, richer
+  summary (blocks/words from engine `--stats`), Markdown/text report export.
 
 ## Next — verification (required before any release)
 
