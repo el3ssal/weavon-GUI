@@ -16,6 +16,8 @@ interface, in English and Arabic (RTL).
 > See `docs/IMPLEMENTATION_PLAN.md` and `IMPLEMENTATION_TRACKER.md` for the
 > roadmap and the evidence log.
 
+**Website:** https://el3ssal.github.io/weavon-GUI/ (GitHub Pages; source in `site/`)
+
 ## Identity
 
 - **Application / window / installer name:** `weavon-GUI`
