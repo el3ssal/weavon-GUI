@@ -25,6 +25,12 @@ is theme-aware (`LogoMark` in `src/components/icons.tsx`): solid black in
 light mode, white outline in dark mode. Source SVGs live in `src/assets/`
 (`logo-light.svg`, `logo-dark.svg`).
 
+`tray.rgba` is the system-tray icon: the same logo with a white outline
+(source `src/assets/logo-tray.svg`), so it stays visible on both light
+and dark Windows taskbars. It is stored as raw 48×48 RGBA bytes and
+embedded with `include_bytes!`, deliberately avoiding an
+image-decoding dependency for one small icon.
+
 To regenerate after a design change, re-render every size from the source
 SVG and rewrite the entries in `icons.b64.json` (base64 of the new files) —
 do not commit binary icons directly.

@@ -23,7 +23,12 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+# `tray-icon` is Tauri's built-in system-tray support (no separate
+# plugin). The tray is built and driven from Rust only — no JavaScript
+# bindings and no tray capability permissions for the frontend. The
+# tray image is embedded as raw RGBA, so the `image-png` feature (and
+# the `image` crate) is deliberately not enabled.
+tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-opener = "2"
 tauri-plugin-dialog = "2"
 weavon_gui_core = { path = "core" }
@@ -36,6 +41,12 @@ serde_json = "1"
 # are granted to the frontend for it.
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-global-shortcut = "2"
+# Single instance: a second launch focuses the running window and
+# forwards any file arguments to it instead of opening a duplicate
+# app. Official Tauri plugin (Apache-2.0 OR MIT), desktop-only like
+# the global-shortcut plugin, registered from Rust only — no
+# JavaScript bindings and no capability permissions are granted.
+tauri-plugin-single-instance = "2"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

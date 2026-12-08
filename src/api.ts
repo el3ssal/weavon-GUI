@@ -146,6 +146,10 @@ export interface Settings {
   global_hotkey_enabled: boolean;
   /** Canonical shortcut spelling, e.g. "Ctrl+Alt+W". */
   global_hotkey: string;
+  /** Close hides to the system tray instead of quitting (opt-in). */
+  close_to_tray: boolean;
+  /** Minimize hides to the system tray instead of the taskbar (opt-in). */
+  minimize_to_tray: boolean;
 }
 
 /** Live registration state of the global show/hide hotkey. */
@@ -539,6 +543,8 @@ export const api = {
   // Rust arg name is `settings` (not `s`).
   saveSettings: (settings: Settings) => invoke<void>("save_settings", { settings }),
   getHotkeyStatus: () => invoke<HotkeyStatus>("get_hotkey_status"),
+  /** Drain file paths queued from launch args / a second launch. */
+  takePendingOpenFiles: () => invoke<string[]>("take_pending_open_files"),
 
   listPresets: () => invoke<Preset[]>("list_presets"),
   savePreset: (req: { name: string; from_format: string; to_format: string; options_json: string }) =>

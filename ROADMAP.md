@@ -56,7 +56,17 @@
   combinations rejected or reported, previous shortcut kept). Official
   `tauri-plugin-global-shortcut` (Apache-2.0 OR MIT), Rust-side only, no
   frontend permissions. Unit-tested parsing/validation/persistence;
-  actual Windows keypress pending a real run. Tray icon still open.
+  actual Windows keypress pending a real run.
+- [x] **System tray + single instance.** Tray icon (logo variant with
+  white outline, visible on light/dark taskbars; left-click
+  show/focus, right-click Show/Hide + Open Convert + Quit, labels
+  rebuilt on language change), opt-in close-to-tray/minimize-to-tray
+  (both default off; hiding requires a live tray; tray Quit always
+  exits), and single instance via official
+  `tauri-plugin-single-instance` (Apache-2.0 OR MIT, desktop-only,
+  Rust-side only) forwarding Explorer file arguments to the running
+  window. Unit-tested decisions/labels/argv/settings; actual Windows
+  tray behaviour pending a real run.
 - [x] **Inspect extras.** Rich inspect output (mode/config/counts/
   metadata keys/extensions/leveled outline), links & assets inventory
   from the engine JSON AST with local-file + anchor checking (external

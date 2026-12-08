@@ -6,7 +6,10 @@
 
 use serde::Serialize;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+use tauri::Emitter;
 use tauri::Manager;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
@@ -40,6 +43,16 @@ pub struct AppState {
     pub ai_edits: Arc<AiEditStore>,
     /// Live global-hotkey registration state (see `apply_hotkey`).
     pub hotkey: Arc<Mutex<HotkeyStatus>>,
+    /// True only when the system-tray icon was actually created.
+    /// Close/minimize-to-tray hide the window only when this is true,
+    /// so a tray failure can never trap the user (see core `tray`).
+    pub tray_available: Arc<AtomicBool>,
+    /// File paths from the launch arguments / a second launch
+    /// (single-instance forwarding), waiting for the frontend to take
+    /// them via `take_pending_open_files`. Queued rather than only
+    /// emitted, so files passed at first launch — before the frontend
+    /// has loaded and subscribed — are not lost.
+    pub pending_open_files: Arc<Mutex<Vec<String>>>,
 }
 
 fn state_manager(state: &tauri::State<'_, AppState>) -> Arc<JobManager> {
@@ -236,8 +249,20 @@ fn set_hotkey_status(
     };
 }
 
+/// Bring the main window back: unminimize, show, focus. Used by the
+/// global hotkey, the tray icon/menu, and single-instance forwarding,
+/// so every "come back" path behaves identically.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn show_main_window(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
 /// Show/focus the main window, or hide it when it is already the
-/// focused foreground window — the global-hotkey toggle.
+/// focused foreground window — the global-hotkey / tray-menu toggle.
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn toggle_main_window(app: &tauri::AppHandle) {
     let Some(window) = app.get_webview_window("main") else {
@@ -248,10 +273,156 @@ fn toggle_main_window(app: &tauri::AppHandle) {
     if visible && focused {
         let _ = window.hide();
     } else {
-        let _ = window.unminimize();
-        let _ = window.show();
-        let _ = window.set_focus();
+        show_main_window(app);
     }
+}
+
+// ---------------------------------------------------------------------------
+// System tray + single-instance file forwarding
+//
+// Built and driven from Rust only: the frontend is granted no tray or
+// single-instance capability permissions (minimum permissions). The
+// only frontend touchpoints are the existing command bridge
+// (`take_pending_open_files`) and two plain events it listens for
+// ("open-files", "navigate"), which carry no new privileges.
+// ---------------------------------------------------------------------------
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+const TRAY_ID: &str = "main-tray";
+
+/// Queue real files for the frontend to open and notify it. Paths that
+/// are not existing files (stale association target, mistyped argument)
+/// are dropped here so the UI never has to error on them.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn queue_open_files(app: &tauri::AppHandle, paths: Vec<String>) {
+    let files: Vec<String> = paths
+        .into_iter()
+        .filter(|path| std::path::Path::new(path).is_file())
+        .collect();
+    if files.is_empty() {
+        return;
+    }
+    if let Some(state) = app.try_state::<AppState>() {
+        state
+            .pending_open_files
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .extend(files);
+    }
+    // Signal only; the frontend drains the queue through the command,
+    // which also covers the first-launch race (event fired before the
+    // frontend subscribed, queue still holds the files).
+    let _ = app.emit("open-files", ());
+}
+
+/// Drain the queued launch/second-launch file paths (see
+/// `queue_open_files`). Called by the frontend on startup and whenever
+/// the "open-files" event fires.
+#[tauri::command]
+fn take_pending_open_files(state: tauri::State<'_, AppState>) -> Vec<String> {
+    std::mem::take(
+        &mut *state
+            .pending_open_files
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()),
+    )
+}
+
+/// Build the tray context menu in `language` ("ar" / "en"). Tauri tray
+/// menus are native menus with fixed label strings, so localization is
+/// a rebuild: `save_settings` calls `refresh_tray_language` whenever
+/// the language setting changes, and startup builds with the stored
+/// language. No restart needed.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn build_tray_menu(
+    app: &tauri::AppHandle,
+    language: &str,
+) -> Result<tauri::menu::Menu<tauri::Wry>, String> {
+    let labels = weavon_gui_core::tray::tray_labels(language);
+    let show_hide =
+        tauri::menu::MenuItem::with_id(app, "tray_show_hide", labels.show_hide, true, None::<&str>)
+            .map_err(|e| format!("could not build tray menu: {e}"))?;
+    let open_convert = tauri::menu::MenuItem::with_id(
+        app,
+        "tray_open_convert",
+        labels.open_convert,
+        true,
+        None::<&str>,
+    )
+    .map_err(|e| format!("could not build tray menu: {e}"))?;
+    let separator = tauri::menu::PredefinedMenuItem::separator(app)
+        .map_err(|e| format!("could not build tray menu: {e}"))?;
+    let quit = tauri::menu::MenuItem::with_id(app, "tray_quit", labels.quit, true, None::<&str>)
+        .map_err(|e| format!("could not build tray menu: {e}"))?;
+    tauri::menu::Menu::with_items(app, &[&show_hide, &open_convert, &separator, &quit])
+        .map_err(|e| format!("could not build tray menu: {e}"))
+}
+
+/// Rebuild the tray menu + tooltip in a new language. Best-effort: a
+/// failure is logged and the previous (still working) menu stays.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn refresh_tray_language(app: &tauri::AppHandle, language: &str) {
+    let Some(tray) = app.tray_by_id(TRAY_ID) else {
+        return;
+    };
+    match build_tray_menu(app, language) {
+        Ok(menu) => {
+            if let Err(e) = tray.set_menu(Some(menu)) {
+                eprintln!("weavon-GUI: could not update tray menu language: {e}");
+            }
+            let _ = tray.set_tooltip(Some(weavon_gui_core::tray::tray_labels(language).tooltip));
+        }
+        Err(e) => eprintln!("weavon-GUI: could not rebuild tray menu: {e}"),
+    }
+}
+
+/// Create the system-tray icon. Left-click shows/focuses the window;
+/// right-click opens the menu (Show/Hide, Open Convert, Quit). Quit
+/// always exits for real, even when close-to-tray is enabled — it is
+/// the guaranteed way out. Failure is returned (and logged by the
+/// caller), never swallowed: without a tray, close/minimize fall back
+/// to their normal behaviour instead of hiding the window.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn setup_tray(app: &tauri::AppHandle, language: &str) -> Result<(), String> {
+    let labels = weavon_gui_core::tray::tray_labels(language);
+    let menu = build_tray_menu(app, language)?;
+    // The tray variant of Ahmed's logo (document cut by a diagonal
+    // band): solid black document + grey band + white outline, so it
+    // stays visible on both light and dark Windows taskbars — the
+    // plain black OS icon would vanish on a dark taskbar. Embedded as
+    // raw 48x48 RGBA (decoded from icons.b64.json by prepare-icons,
+    // like the OS icons) so no image-decoding dependency is needed.
+    // Source: src/assets/logo-tray.svg.
+    let icon = tauri::image::Image::new(include_bytes!("../icons/tray.rgba"), 48, 48);
+    tauri::tray::TrayIconBuilder::with_id(TRAY_ID)
+        .icon(icon)
+        .tooltip(labels.tooltip)
+        .menu(&menu)
+        // Left-click is "come back" (show/focus), not the menu.
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            "tray_show_hide" => toggle_main_window(app),
+            "tray_open_convert" => {
+                show_main_window(app);
+                let _ = app.emit("navigate", "convert");
+            }
+            // Always a real exit, close-to-tray setting or not.
+            "tray_quit" => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let tauri::tray::TrayIconEvent::Click {
+                button: tauri::tray::MouseButton::Left,
+                button_state: tauri::tray::MouseButtonState::Up,
+                ..
+            } = event
+            {
+                show_main_window(tray.app_handle());
+            }
+        })
+        .build(app)
+        .map_err(|e| format!("could not create the system tray icon: {e}"))?;
+    Ok(())
 }
 
 #[tauri::command]
@@ -340,6 +511,12 @@ fn save_settings(
             settings.global_hotkey_enabled && hotkey_supported(),
             None,
         );
+    }
+    // Tray menu labels are native strings: rebuild them in the new
+    // language immediately, no restart needed.
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    if old.language != settings.language {
+        refresh_tray_language(&app, &settings.language);
     }
     Ok(())
 }
@@ -1184,7 +1361,19 @@ fn set_plugin_permission(
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let builder = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // Single instance, registered FIRST (plugins run in registration
+    // order, and this one must claim the instance before anything else
+    // starts): a second launch — e.g. double-clicking another .md
+    // file in Explorer — focuses the running window and forwards its
+    // file arguments to it instead of opening a duplicate app.
+    // Rust-side only: no JavaScript bindings, no capability grants.
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
+        show_main_window(app);
+        queue_open_files(app, weavon_gui_core::tray::file_args_from_argv(&argv, &cwd));
+    }));
+    let builder = builder
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init());
     // Global show/hide hotkey, registered from Rust only: the frontend
@@ -1200,6 +1389,52 @@ pub fn run() {
             })
             .build(),
     );
+    // Close/minimize-to-tray (both opt-in, default off — see core
+    // `tray`): the decision is re-read from persisted settings on each
+    // event, so toggling the setting applies immediately. Hiding
+    // additionally requires a live tray icon; without one, close quits
+    // and minimize is normal, so the user is never trapped. Tray Quit
+    // and the global hotkey always provide exit/return.
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    let builder = builder.on_window_event(|window, event| {
+        if window.label() != "main" {
+            return;
+        }
+        let app = window.app_handle();
+        let Some(state) = app.try_state::<AppState>() else {
+            return;
+        };
+        match event {
+            tauri::WindowEvent::CloseRequested { api, .. } => {
+                let settings = state.manager.db().get_settings().unwrap_or_default();
+                if weavon_gui_core::tray::decide_close(
+                    settings.close_to_tray,
+                    state.tray_available.load(Ordering::Relaxed),
+                ) == weavon_gui_core::tray::CloseDecision::HideToTray
+                {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+            // Tauri surfaces minimize as a resize; the real minimized
+            // state decides, so restores and ordinary resizes (the
+            // common case while dragging) never hide the window.
+            tauri::WindowEvent::Resized(_) => {
+                if window.is_minimized().unwrap_or(false) {
+                    let settings = state.manager.db().get_settings().unwrap_or_default();
+                    if weavon_gui_core::tray::decide_minimize(
+                        settings.minimize_to_tray,
+                        state.tray_available.load(Ordering::Relaxed),
+                        true,
+                    ) == weavon_gui_core::tray::MinimizeDecision::HideToTray
+                    {
+                        let _ = window.hide();
+                    }
+                }
+            }
+            _ => {}
+        }
+    });
     builder
         .setup(|app| {
             // Resolve the engine. If resolution fails (no bundled binary and
@@ -1259,6 +1494,7 @@ pub fn run() {
                     }
                 };
 
+            let tray_available = Arc::new(AtomicBool::new(false));
             app.manage(AppState {
                 manager,
                 registry,
@@ -1270,7 +1506,34 @@ pub fn run() {
                     registered,
                     error,
                 })),
+                tray_available: Arc::clone(&tray_available),
+                pending_open_files: Arc::new(Mutex::new(Vec::new())),
             });
+
+            // System tray, in the stored language. Failure must not
+            // stop the app starting — but it is logged, and
+            // `tray_available` stays false so close/minimize keep
+            // their normal behaviour instead of hiding the window
+            // with no tray to return from.
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            {
+                match setup_tray(app.handle(), &stored.language) {
+                    Ok(()) => tray_available.store(true, Ordering::Relaxed),
+                    Err(e) => eprintln!("weavon-GUI: {e}"),
+                }
+                // Files passed at first launch (Explorer "Open with" /
+                // the .md association): queue them for the frontend,
+                // which drains the queue once it has loaded. A second
+                // launch forwards through the single-instance plugin.
+                let argv: Vec<String> = std::env::args().collect();
+                let cwd = std::env::current_dir()
+                    .map(|dir| dir.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                queue_open_files(
+                    app.handle(),
+                    weavon_gui_core::tray::file_args_from_argv(&argv, &cwd),
+                );
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -1293,6 +1556,7 @@ pub fn run() {
             get_settings,
             save_settings,
             get_hotkey_status,
+            take_pending_open_files,
             list_presets,
             save_preset,
             delete_preset,

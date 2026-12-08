@@ -1583,17 +1583,25 @@ mod tests {
         assert!(defaults.confirm_overwrite);
         assert!(defaults.global_hotkey_enabled);
         assert_eq!(defaults.global_hotkey, crate::hotkey::DEFAULT_GLOBAL_HOTKEY);
+        // Tray hiding is opt-in: closing/minimizing behave normally
+        // until the user turns these on.
+        assert!(!defaults.close_to_tray);
+        assert!(!defaults.minimize_to_tray);
         let mut custom = defaults.clone();
         custom.theme = "dark".to_string();
         custom.confirm_overwrite = false;
         custom.global_hotkey_enabled = false;
         custom.global_hotkey = "Ctrl+Shift+K".to_string();
+        custom.close_to_tray = true;
+        custom.minimize_to_tray = true;
         db.save_settings(&custom).unwrap();
         let back = db.get_settings().unwrap();
         assert_eq!(back.theme, "dark");
         assert!(!back.confirm_overwrite);
         assert!(!back.global_hotkey_enabled);
         assert_eq!(back.global_hotkey, "Ctrl+Shift+K");
+        assert!(back.close_to_tray);
+        assert!(back.minimize_to_tray);
     }
 
     #[test]
@@ -1614,6 +1622,9 @@ mod tests {
         assert_eq!(loaded.theme, "dark");
         assert!(loaded.global_hotkey_enabled);
         assert_eq!(loaded.global_hotkey, crate::hotkey::DEFAULT_GLOBAL_HOTKEY);
+        // Pre-tray settings load with tray hiding off (opt-in).
+        assert!(!loaded.close_to_tray);
+        assert!(!loaded.minimize_to_tray);
     }
 
     #[test]
