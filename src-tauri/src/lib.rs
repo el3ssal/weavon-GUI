@@ -6,8 +6,10 @@
 
 use serde::Serialize;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use tauri::Manager;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use tauri_plugin_opener::OpenerExt;
 use weavon_gui_core::ai::{AiEditStore, KeyringSecretStore};
 use weavon_gui_core::capabilities::CapabilityRegistry;
@@ -20,8 +22,8 @@ use weavon_gui_core::models::{
     BuildRequest, Capabilities, ChunkRequest, CitationInsertResult, CitationKey, Collection,
     ConvertRequest, DiffRequest, DiffResult, DoctorResult, DocumentContent, DocumentLinksResult,
     EngineStatus, EngineTemplate, ExtractAssetsResult, FormatPreviewResult, Frontmatter,
-    FrontmatterField, Heading, InspectResult, Job, LibraryItem, LintResult, LlmsTxtResult,
-    MergeRequest, MetadataPreview, MetadataStripResult, OcrDiagnostics, OcrRequest,
+    FrontmatterField, Heading, HotkeyStatus, InspectResult, Job, LibraryItem, LintResult,
+    LlmsTxtResult, MergeRequest, MetadataPreview, MetadataStripResult, OcrDiagnostics, OcrRequest,
     PackageRepoRequest, PdfDiagnostics, Preset, PreviewResult, PrintPreview, PublishExportRequest,
     PublishTarget, RecentFile, RegexApplyResult, RegexPreviewResult, RenderCitationsResult,
     RenderPreviewRequest, SanitizeResult, SavePresetRequest, ScaffoldResult, SearchIndexStats,
@@ -36,6 +38,8 @@ pub struct AppState {
     pub registry: Arc<CapabilityRegistry>,
     /// Pending AI edits (preview → accept/reject). In-memory only.
     pub ai_edits: Arc<AiEditStore>,
+    /// Live global-hotkey registration state (see `apply_hotkey`).
+    pub hotkey: Arc<Mutex<HotkeyStatus>>,
 }
 
 fn state_manager(state: &tauri::State<'_, AppState>) -> Arc<JobManager> {
@@ -179,9 +183,165 @@ fn get_settings(state: tauri::State<'_, AppState>) -> Result<Settings, String> {
     state_manager(&state).db().get_settings()
 }
 
+/// Whether this platform can register global shortcuts at all
+/// (the plugin supports Windows/Linux/macOS, not Android/iOS).
+fn hotkey_supported() -> bool {
+    cfg!(not(any(target_os = "android", target_os = "ios")))
+}
+
+/// (Un)register the global hotkey with the OS. `shortcut` must already
+/// be canonical (see `weavon_gui_core::hotkey::normalize_shortcut`).
+/// Registration failure — typically another app already owns the
+/// combination — is returned, never swallowed.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn apply_hotkey(app: &tauri::AppHandle, enabled: bool, shortcut: &str) -> Result<(), String> {
+    let global_shortcut = app.global_shortcut();
+    // Only this app's own registrations live in the plugin (the
+    // frontend is granted no global-shortcut permissions), so
+    // unregistering all of them is exactly "remove our old hotkey".
+    global_shortcut
+        .unregister_all()
+        .map_err(|e| format!("could not unregister the previous global hotkey: {e}"))?;
+    if enabled {
+        global_shortcut.register(shortcut).map_err(|e| {
+            format!(
+                "could not register global hotkey {shortcut} — another app may already \
+                 be using it: {e}"
+            )
+        })?;
+    }
+    Ok(())
+}
+
+#[cfg(any(target_os = "android", target_os = "ios"))]
+fn apply_hotkey(_app: &tauri::AppHandle, _enabled: bool, _shortcut: &str) -> Result<(), String> {
+    // No global shortcuts on mobile; the preference is still stored.
+    Ok(())
+}
+
+fn set_hotkey_status(
+    state: &AppState,
+    enabled: bool,
+    shortcut: String,
+    registered: bool,
+    error: Option<String>,
+) {
+    let mut status = state.hotkey.lock().unwrap_or_else(|e| e.into_inner());
+    *status = HotkeyStatus {
+        supported: hotkey_supported(),
+        enabled,
+        shortcut,
+        registered,
+        error,
+    };
+}
+
+/// Show/focus the main window, or hide it when it is already the
+/// focused foreground window — the global-hotkey toggle.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn toggle_main_window(app: &tauri::AppHandle) {
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    let visible = window.is_visible().unwrap_or(false);
+    let focused = window.is_focused().unwrap_or(false);
+    if visible && focused {
+        let _ = window.hide();
+    } else {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
 #[tauri::command]
-fn save_settings(state: tauri::State<'_, AppState>, settings: Settings) -> Result<(), String> {
-    state_manager(&state).db().save_settings(&settings)
+fn get_hotkey_status(state: tauri::State<'_, AppState>) -> HotkeyStatus {
+    state
+        .hotkey
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+}
+
+#[tauri::command]
+fn save_settings(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+    settings: Settings,
+) -> Result<(), String> {
+    let mut settings = settings;
+    // Always validate + canonicalize, so what is persisted is exactly
+    // what gets registered (and an invalid combination is rejected
+    // with a clear message instead of failing silently at startup).
+    settings.global_hotkey = weavon_gui_core::hotkey::normalize_shortcut(&settings.global_hotkey)?;
+
+    let db = state_manager(&state).db().clone();
+    let old = db.get_settings()?;
+    let changed = old.global_hotkey_enabled != settings.global_hotkey_enabled
+        || old.global_hotkey != settings.global_hotkey;
+    // Also (re)apply when the stored preference says "enabled" but the
+    // OS registration is missing (e.g. it failed at startup because
+    // another app held the combination) — pressing Apply retries it.
+    let currently_registered = state
+        .hotkey
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .registered;
+    let needs_apply = changed
+        || (settings.global_hotkey_enabled && !currently_registered)
+        || (!settings.global_hotkey_enabled && currently_registered);
+
+    if needs_apply {
+        if let Err(e) = apply_hotkey(
+            &app,
+            settings.global_hotkey_enabled,
+            &settings.global_hotkey,
+        ) {
+            // Roll back to the previously persisted hotkey and do not
+            // persist the new settings: the UI keeps showing the old,
+            // working combination plus this error.
+            let old_canonical = weavon_gui_core::hotkey::normalize_shortcut(&old.global_hotkey)
+                .unwrap_or_else(|_| weavon_gui_core::hotkey::DEFAULT_GLOBAL_HOTKEY.to_string());
+            let rollback_ok = apply_hotkey(&app, old.global_hotkey_enabled, &old_canonical).is_ok();
+            set_hotkey_status(
+                &state,
+                old.global_hotkey_enabled,
+                old_canonical,
+                old.global_hotkey_enabled && rollback_ok && hotkey_supported(),
+                Some(e.clone()),
+            );
+            return Err(e);
+        }
+    }
+
+    if let Err(e) = db.save_settings(&settings) {
+        // Persisting failed after re-registering: restore the old
+        // registration so OS state and stored settings stay in sync.
+        if needs_apply {
+            let old_canonical = weavon_gui_core::hotkey::normalize_shortcut(&old.global_hotkey)
+                .unwrap_or_else(|_| weavon_gui_core::hotkey::DEFAULT_GLOBAL_HOTKEY.to_string());
+            let rollback_ok = apply_hotkey(&app, old.global_hotkey_enabled, &old_canonical).is_ok();
+            set_hotkey_status(
+                &state,
+                old.global_hotkey_enabled,
+                old_canonical,
+                old.global_hotkey_enabled && rollback_ok && hotkey_supported(),
+                Some(e.clone()),
+            );
+        }
+        return Err(e);
+    }
+
+    if needs_apply {
+        set_hotkey_status(
+            &state,
+            settings.global_hotkey_enabled,
+            settings.global_hotkey.clone(),
+            settings.global_hotkey_enabled && hotkey_supported(),
+            None,
+        );
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -1024,9 +1184,23 @@ fn set_plugin_permission(
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_dialog::init());
+    // Global show/hide hotkey, registered from Rust only: the frontend
+    // gets no global-shortcut capability permissions at all (minimum
+    // permissions), it only reads status via `get_hotkey_status`.
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    let builder = builder.plugin(
+        tauri_plugin_global_shortcut::Builder::new()
+            .with_handler(|app, _shortcut, event| {
+                if event.state == ShortcutState::Pressed {
+                    toggle_main_window(app);
+                }
+            })
+            .build(),
+    );
+    builder
         .setup(|app| {
             // Resolve the engine. If resolution fails (no bundled binary and
             // nothing on PATH), the app still starts: Engine::status() will
@@ -1058,10 +1232,44 @@ pub fn run() {
 
             let manager = Arc::new(JobManager::new(engine.clone(), Arc::clone(&db)));
             let registry = Arc::new(CapabilityRegistry::new(engine));
+
+            // Register the stored global hotkey. A failure (another app
+            // already owns the combination, or a hand-edited invalid
+            // value) must not stop the app starting: it is recorded in
+            // the status, shown in Settings, and toasted on load.
+            let stored = db.get_settings().unwrap_or_default();
+            let (shortcut, registered, error) =
+                match weavon_gui_core::hotkey::normalize_shortcut(&stored.global_hotkey) {
+                    Ok(canonical) => {
+                        match apply_hotkey(app.handle(), stored.global_hotkey_enabled, &canonical) {
+                            Ok(()) => (
+                                canonical,
+                                stored.global_hotkey_enabled && hotkey_supported(),
+                                None,
+                            ),
+                            Err(e) => {
+                                eprintln!("weavon-GUI: global hotkey not registered: {e}");
+                                (canonical, false, Some(e))
+                            }
+                        }
+                    }
+                    Err(e) => {
+                        eprintln!("weavon-GUI: stored global hotkey is invalid: {e}");
+                        (stored.global_hotkey.clone(), false, Some(e))
+                    }
+                };
+
             app.manage(AppState {
                 manager,
                 registry,
                 ai_edits: Arc::new(AiEditStore::new()),
+                hotkey: Arc::new(Mutex::new(HotkeyStatus {
+                    supported: hotkey_supported(),
+                    enabled: stored.global_hotkey_enabled,
+                    shortcut,
+                    registered,
+                    error,
+                })),
             });
             Ok(())
         })
@@ -1084,6 +1292,7 @@ pub fn run() {
             retry_job,
             get_settings,
             save_settings,
+            get_hotkey_status,
             list_presets,
             save_preset,
             delete_preset,

@@ -93,7 +93,10 @@ means Rust tests pass; the GUI itself has not been run on Windows yet.
   user-configured key.
 - **Windows integration** — NSIS installer with Explorer context menu,
   Send To shortcut, and `.md` file association; command palette (`Ctrl+K`);
-  dark / light / system themes; English + Arabic with full RTL.
+  global show/hide hotkey (default `Ctrl+Alt+W`, configurable in Settings;
+  registration conflicts are reported, not hidden); dark / light / system
+  themes; English + Arabic with full RTL. The hotkey's actual keypress
+  behaviour is pending verification on a real Windows run.
 
 **Evaluated and deliberately deferred** (not implemented, not advertised as
 working): semantic search (no verified local embedding path), text-to-speech /

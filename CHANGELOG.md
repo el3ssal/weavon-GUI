@@ -10,6 +10,31 @@ All notable changes to weavon-GUI are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added — Windows global hotkey: show/hide window (2026-12-08)
+
+- Global hotkey toggles the main window from anywhere in Windows:
+  press to show/focus (unminimizing if needed), press again while the
+  window is focused to hide it. Default `Ctrl+Alt+W` (not reserved by
+  Windows, not a common editor/browser combination), configurable and
+  enable/disable-able in Settings, persisted in the existing settings
+  store, re-registered immediately on change (no restart).
+- Validation in the core crate: one main key, Ctrl or Alt required,
+  Windows/Command key rejected, Windows-reserved combinations
+  (Ctrl+Alt+Delete, Alt+Tab, Alt+F4, Alt+Space, …) rejected with a
+  clear message. If another app already owns the combination, the OS
+  registration failure is shown in Settings (and toasted at startup),
+  the previous working shortcut stays registered, and the rejected
+  change is not saved.
+- Implemented with the official `tauri-plugin-global-shortcut` 2.4.1
+  (Apache-2.0 OR MIT; desktop-only target, so Android is unaffected),
+  registered from Rust only: no JavaScript bindings and no
+  global-shortcut capability permissions are granted to the frontend.
+  No tray icon yet — a hidden window is brought back with the hotkey.
+- Verified: unit tests for parsing/validation/normalization and
+  settings persistence (including loading pre-hotkey settings),
+  frontend build, i18n parity, cargo-deny license check. The actual
+  keypress on Windows still needs a real run — not yet verified.
+
 ### Added — Inspect extras: structure, links & assets, extraction (2026-12-08)
 
 - Inspect page now shows everything the pinned engine's `inspect --json`

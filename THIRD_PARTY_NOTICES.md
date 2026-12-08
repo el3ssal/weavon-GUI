@@ -51,7 +51,7 @@ original weavon-GUI code. Everything listed below keeps its own license.
   that lands, do not publish an installer** — it would ship `weavon.exe`
   with no license files bundled.
 
-## Direct dependencies (resolved versions, 2026-12-06)
+## Direct dependencies (resolved versions, 2026-12-06; global-shortcut plugin added 2026-12-08)
 
 Versions below are the exact resolved versions from `package-lock.json` /
 `src-tauri/Cargo.lock` (both committed). The full transitive lists follow.
@@ -62,6 +62,8 @@ Versions below are the exact resolved versions from `package-lock.json` /
 - **tauri-build** 2.8.0 (Apache-2.0 OR MIT) — Tauri build dependency
 - **tauri-plugin-opener** 2.7.3 (Apache-2.0 OR MIT) — Tauri opener plugin
 - **tauri-plugin-dialog** 2.9.0 (Apache-2.0 OR MIT) — Tauri dialog plugin
+- **tauri-plugin-global-shortcut** 2.4.1 (Apache-2.0 OR MIT) — Tauri global-shortcut plugin (desktop only; registered from Rust, no JS bindings, no frontend permissions granted)
+- **global-hotkey** 0.8.0 (Apache-2.0 OR MIT) — global hotkey registration (transitive, via the plugin; Windows `RegisterHotKey`)
 - **tauri-plugin-fs** 2.8.0 (Apache-2.0 OR MIT) — Tauri filesystem plugin (transitive, used by the plugins)
 - **serde** 1.0.229 (MIT OR Apache-2.0) — Serialization
 - **serde_json** 1.0.156 (MIT OR Apache-2.0) — JSON serialization
@@ -109,12 +111,12 @@ Versions below are the exact resolved versions from `package-lock.json` /
 - **Fixtures** — `fixtures/*.md` are original test documents written for
   this project.
 
-## Complete transitive dependency lists (generated 2026-12-06)
+## Complete transitive dependency lists (generated 2026-12-06; Rust list regenerated 2026-12-08 for the global-hotkey plugin)
 
 Generated from the lockfiles, not hand-curated:
 
 - Rust: `cargo metadata --format-version 1 --locked` over
-  `src-tauri/Cargo.lock` — **458 crates.io packages** (plus the 2 local
+  `src-tauri/Cargo.lock` — **475 crates.io packages** (plus the 2 local
   workspace crates `weavon-gui` and `weavon_gui_core`, MIT OR Apache-2.0).
   License expressions are the SPDX expressions published by each crate.
 - npm: `package-lock.json` (v3) — **65 packages**. License strings are the
@@ -126,7 +128,7 @@ Generated from the lockfiles, not hand-curated:
 
 ### Rust crates by license
 
-### MIT OR Apache-2.0 — 191
+### MIT OR Apache-2.0 — 204
 
 - ahash 0.8.16
 - android_system_properties 0.1.7
@@ -204,6 +206,7 @@ Generated from the lockfiles, not hand-curated:
 - jni-sys-macros 0.4.1
 - js-sys 0.3.107
 - jsonptr 0.8.2
+- keyboard-types 0.7.0
 - keyboard-types 0.8.3
 - keyring 3.6.3
 - libc 0.2.191
@@ -301,24 +304,36 @@ Generated from the lockfiles, not hand-curated:
 - windows-future 0.3.2
 - windows-implement 0.60.2
 - windows-interface 0.59.3
-- windows-link 0.2.1
 - windows-link 0.101.0
+- windows-link 0.2.1
 - windows-numerics 0.3.1
 - windows-result 0.4.1
 - windows-strings 0.5.1
-- windows-sys 0.45.0
-- windows-sys 0.61.2
 - windows-sys 0.101.0
+- windows-sys 0.45.0
+- windows-sys 0.59.0
+- windows-sys 0.61.2
 - windows-targets 0.42.2
+- windows-targets 0.52.6
 - windows-threading 0.2.1
 - windows-version 0.1.7
 - windows_aarch64_gnullvm 0.42.2
+- windows_aarch64_gnullvm 0.52.6
 - windows_aarch64_msvc 0.42.2
+- windows_aarch64_msvc 0.52.6
 - windows_i686_gnu 0.42.2
+- windows_i686_gnu 0.52.6
+- windows_i686_gnullvm 0.52.6
 - windows_i686_msvc 0.42.2
+- windows_i686_msvc 0.52.6
 - windows_x86_64_gnu 0.42.2
+- windows_x86_64_gnu 0.52.6
 - windows_x86_64_gnullvm 0.42.2
+- windows_x86_64_gnullvm 0.52.6
 - windows_x86_64_msvc 0.42.2
+- windows_x86_64_msvc 0.52.6
+- x11rb 0.13.2
+- x11rb-protocol 0.13.2
 
 ### MIT — 112
 
@@ -435,7 +450,7 @@ Generated from the lockfiles, not hand-curated:
 - zvariant_derive 5.15.1
 - zvariant_utils 4.2.0
 
-### Apache-2.0 OR MIT — 51
+### Apache-2.0 OR MIT — 53
 
 - async-channel 2.5.0
 - async-executor 1.14.1
@@ -458,6 +473,7 @@ Generated from the lockfiles, not hand-curated:
 - event-listener-strategy 0.5.4
 - fastrand 2.5.0
 - futures-lite 2.7.0
+- global-hotkey 0.8.0
 - idna_adapter 1.2.2
 - indexmap 1.9.3
 - indexmap 2.14.2
@@ -478,6 +494,7 @@ Generated from the lockfiles, not hand-curated:
 - tauri-plugin 2.8.0
 - tauri-plugin-dialog 2.9.0
 - tauri-plugin-fs 2.8.0
+- tauri-plugin-global-shortcut 2.4.1
 - tauri-plugin-opener 2.7.3
 - tauri-runtime 2.13.0
 - tauri-runtime-wry 2.13.0
@@ -581,16 +598,23 @@ Generated from the lockfiles, not hand-curated:
 - option-ext 0.2.0
 - selectors 0.41.0
 
+### Apache-2.0 — 3
+
+- gethostname 1.1.0
+- sync_wrapper 1.0.3
+- tao 0.38.0
+
 ### Apache-2.0/MIT — 3
 
 - cesu8 1.1.0
 - dbus 0.9.12
 - libdbus-sys 0.2.7
 
-### Apache-2.0 — 2
+### MIT OR Apache-2.0 OR Zlib — 3
 
-- sync_wrapper 1.0.3
-- tao 0.38.0
+- raw-window-handle 0.6.2
+- static_vcruntime 3.0.0
+- xkeysym 0.2.1
 
 ### BSD-2-Clause OR Apache-2.0 OR MIT — 2
 
@@ -611,11 +635,6 @@ Generated from the lockfiles, not hand-curated:
 
 - r-efi 5.3.0
 - r-efi 6.0.0
-
-### MIT OR Apache-2.0 OR Zlib — 2
-
-- raw-window-handle 0.6.2
-- static_vcruntime 3.0.0
 
 ### MIT OR Zlib OR Apache-2.0 — 2
 
