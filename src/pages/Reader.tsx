@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   api,
   basename,
@@ -13,6 +13,7 @@ import { Button } from "../components/Button";
 import { EmptyState } from "../components/EmptyState";
 import { Spinner } from "../components/Spinner";
 import { Tabs } from "../components/Tabs";
+import { findMatches, highlightPreviewHtml } from "../find";
 
 export function Reader() {
   const { capabilities, consumeReaderPath, pendingReaderPath, setStatusInfo } = useApp();
@@ -30,6 +31,13 @@ export function Reader() {
   const [tab, setTab] = useState<"preview" | "source">("preview");
   const [zoom, setZoom] = useState(1);
   const [focus, setFocus] = useState(false);
+  const [findOpen, setFindOpen] = useState(false);
+  const [findQuery, setFindQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+  const [findCase, setFindCase] = useState(false);
+  const [activeMatch, setActiveMatch] = useState(0);
+  const findInputRef = useRef<HTMLInputElement>(null);
+  const sourceRef = useRef<HTMLDivElement>(null);
   const loadToken = useRef(0);
 
   const loadFile = useCallback(
@@ -42,6 +50,7 @@ export function Reader() {
       setPreviewError(null);
       setSource(null);
       setHeadings([]);
+      setActiveMatch(0);
       const fmt = guessFormatFromPath(filePath);
       setFormat(fmt);
       try {
@@ -94,6 +103,88 @@ export function Reader() {
   const zoomIn = () => setZoom((z) => Math.min(2, +(z + 0.1).toFixed(2)));
   const zoomOut = () => setZoom((z) => Math.max(0.5, +(z - 0.1).toFixed(2)));
 
+  /* --- In-document find (Ctrl+F) --- */
+  const sourceMatches = useMemo(
+    () => (source ? findMatches(source, findQuery, findCase) : []),
+    [source, findQuery, findCase],
+  );
+  // Preview highlighting rebuilds the iframe srcDoc, so debounce typing.
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedQuery(findQuery), 300);
+    return () => window.clearTimeout(timer);
+  }, [findQuery]);
+  const previewFind = useMemo(
+    () =>
+      previewHtml && findOpen
+        ? highlightPreviewHtml(previewHtml, debouncedQuery, findCase, activeMatch)
+        : { html: previewHtml ?? "", count: 0 },
+    [previewHtml, findOpen, debouncedQuery, findCase, activeMatch],
+  );
+  const matchCount = tab === "source" ? sourceMatches.length : previewFind.count;
+
+  const stepMatch = useCallback(
+    (delta: number) => {
+      if (matchCount === 0) return;
+      setActiveMatch((i) => (i + delta + matchCount) % matchCount);
+    },
+    [matchCount],
+  );
+
+  const openFind = useCallback(() => {
+    setFindOpen(true);
+    window.requestAnimationFrame(() => {
+      findInputRef.current?.focus();
+      findInputRef.current?.select();
+    });
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        openFind();
+      } else if (e.key === "F3") {
+        e.preventDefault();
+        if (!findOpen) openFind();
+        else stepMatch(e.shiftKey ? -1 : 1);
+      } else if (e.key === "Escape" && findOpen) {
+        setFindOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [findOpen, openFind, stepMatch]);
+
+  // Keep the active match visible in the Source tab.
+  useEffect(() => {
+    if (tab !== "source" || !findOpen) return;
+    sourceRef.current
+      ?.querySelector(`[data-find-index="${activeMatch}"]`)
+      ?.scrollIntoView({ block: "center" });
+  }, [tab, findOpen, activeMatch, findQuery, findCase]);
+
+  const highlightedSource = useMemo<ReactNode>(() => {
+    if (!source) return "";
+    if (!findOpen || sourceMatches.length === 0) return source;
+    const nodes: ReactNode[] = [];
+    let last = 0;
+    sourceMatches.forEach((match, i) => {
+      if (match.start > last) nodes.push(source.slice(last, match.start));
+      nodes.push(
+        <mark
+          key={i}
+          data-find-index={i}
+          className={i === activeMatch ? "find-mark find-mark-active" : "find-mark"}
+        >
+          {source.slice(match.start, match.end)}
+        </mark>,
+      );
+      last = match.end;
+    });
+    if (last < source.length) nodes.push(source.slice(last));
+    return nodes;
+  }, [source, findOpen, sourceMatches, activeMatch]);
+
   const canPreview =
     !!capabilities && (capabilities.input_formats.includes(format) || format === "");
 
@@ -128,12 +219,76 @@ export function Reader() {
             <Button size="sm" onClick={() => setZoom(1)} disabled={zoom === 1}>
               {t("readerZoomReset")}
             </Button>
+            <Button size="sm" onClick={openFind} aria-label={t("readerFind")}>
+              {t("readerFind")} (Ctrl+F)
+            </Button>
             <Button size="sm" onClick={() => setFocus((f) => !f)}>
               {focus ? t("readerExitFocus") : t("readerFocusMode")}
             </Button>
           </>
         ) : null}
       </div>
+
+      {findOpen && path ? (
+        <div className="find-bar" role="search">
+          <input
+            ref={findInputRef}
+            className="input find-input"
+            value={findQuery}
+            placeholder={t("readerFindPlaceholder")}
+            aria-label={t("readerFind")}
+            onChange={(e) => {
+              setFindQuery(e.target.value);
+              setActiveMatch(0);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                stepMatch(e.shiftKey ? -1 : 1);
+              }
+            }}
+          />
+          <span className="find-count" aria-live="polite">
+            {findQuery
+              ? matchCount > 0
+                ? `${Math.min(activeMatch + 1, matchCount)} / ${matchCount}`
+                : t("readerFindNoResults")
+              : ""}
+          </span>
+          <Button
+            size="sm"
+            onClick={() => stepMatch(-1)}
+            disabled={matchCount === 0}
+            aria-label={t("readerFindPrev")}
+          >
+            ↑
+          </Button>
+          <Button
+            size="sm"
+            onClick={() => stepMatch(1)}
+            disabled={matchCount === 0}
+            aria-label={t("readerFindNext")}
+          >
+            ↓
+          </Button>
+          <Button
+            size="sm"
+            variant={findCase ? "primary" : "secondary"}
+            onClick={() => {
+              setFindCase((v) => !v);
+              setActiveMatch(0);
+            }}
+            aria-pressed={findCase}
+            aria-label={t("readerFindCase")}
+            title={t("readerFindCase")}
+          >
+            Aa
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setFindOpen(false)} aria-label={t("commonClose")}>
+            ×
+          </Button>
+        </div>
+      ) : null}
 
       {error ? (
         <div className="banner banner-error" role="alert">
@@ -196,6 +351,7 @@ export function Reader() {
                 </div>
               ) : tab === "source" ? (
                 <div
+                  ref={sourceRef}
                   className="reader-serif"
                   style={{ fontSize: `${1.05 * zoom}em`, overflow: "auto", maxHeight: "100%" }}
                 >
@@ -208,7 +364,7 @@ export function Reader() {
                       margin: 0,
                     }}
                   >
-                    {source ?? ""}
+                    {highlightedSource}
                   </pre>
                   {truncated ? (
                     <p className="muted" style={{ fontSize: 12, marginTop: 12 }}>
@@ -220,7 +376,7 @@ export function Reader() {
                 <iframe
                   title={basename(path)}
                   sandbox=""
-                  srcDoc={previewHtml}
+                  srcDoc={previewFind.html}
                   style={{ zoom }}
                 />
               ) : previewError ? (
