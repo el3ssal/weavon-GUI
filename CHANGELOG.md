@@ -10,6 +10,16 @@ All notable changes to weavon-GUI are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added — drag and drop (2026-12-08)
+
+- Drop document files anywhere on the window (native Tauri drag-and-drop
+  with real paths, dashed overlay while dragging). Routing follows the
+  current page: Convert and Library take all files, Compare fills
+  Original/Revised with the first two, Editor opens a dropped Markdown
+  file, Reader opens a single file, and several files dropped from Home
+  go to Convert.
+
+
 ### Added — Phase 0: foundation (2026-12-05/06)
 
 - Tauri 2.13.0 + React 19 + TypeScript + Vite scaffold (`weavon-GUI` identity).

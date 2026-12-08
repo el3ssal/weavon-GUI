@@ -15,7 +15,7 @@ import { Spinner } from "../components/Spinner";
 import { Tabs } from "../components/Tabs";
 
 export function Reader() {
-  const { capabilities, consumeReaderPath, setStatusInfo } = useApp();
+  const { capabilities, consumeReaderPath, pendingReaderPath, setStatusInfo } = useApp();
   const { t } = useI18n();
 
   const [path, setPath] = useState<string | null>(null);
@@ -76,9 +76,7 @@ export function Reader() {
   useEffect(() => {
     const pending = consumeReaderPath();
     if (pending) void loadFile(pending);
-    // Only on mount / when the reader is first shown.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [pendingReaderPath, consumeReaderPath, loadFile]);
 
   useEffect(() => {
     return () => setStatusInfo({});

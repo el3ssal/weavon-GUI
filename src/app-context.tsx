@@ -89,6 +89,10 @@ interface AppValue {
   pendingReaderPath: string | null;
   openInReader: (path: string) => void;
   consumeReaderPath: () => string | null;
+  /** Files dropped on the window, routed to a page (consumed once by it). */
+  pendingDrop: { target: PageId; paths: string[]; id: number } | null;
+  queueDrop: (target: PageId, paths: string[]) => void;
+  consumeDrop: (target: PageId) => string[] | null;
   /** Info the current page reports to the status bar. */
   statusInfo: { format?: string | null; wordCount?: number | null };
   setStatusInfo: (info: { format?: string | null; wordCount?: number | null }) => void;
@@ -107,6 +111,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [activeJobs, setActiveJobs] = useState(0);
   const [pendingReaderPath, setPendingReaderPath] = useState<string | null>(null);
+  const [pendingDrop, setPendingDrop] = useState<AppValue["pendingDrop"]>(null);
+  const dropId = useRef(0);
   const [statusInfo, setStatusInfo] = useState<{ format?: string | null; wordCount?: number | null }>({});
   const toastId = useRef(0);
 
@@ -208,6 +214,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return path;
   }, [pendingReaderPath]);
 
+  const queueDrop = useCallback((target: PageId, paths: string[]) => {
+    if (paths.length === 0) return;
+    setPendingDrop({ target, paths, id: ++dropId.current });
+    setPage(target);
+  }, []);
+
+  const consumeDrop = useCallback(
+    (target: PageId) => {
+      if (!pendingDrop || pendingDrop.target !== target) return null;
+      const { paths } = pendingDrop;
+      setPendingDrop(null);
+      return paths;
+    },
+    [pendingDrop],
+  );
+
   const value = useMemo<AppValue>(
     () => ({
       page,
@@ -228,6 +250,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       pendingReaderPath,
       openInReader,
       consumeReaderPath,
+      pendingDrop,
+      queueDrop,
+      consumeDrop,
       statusInfo,
       setStatusInfo,
     }),
@@ -249,6 +274,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       pendingReaderPath,
       openInReader,
       consumeReaderPath,
+      pendingDrop,
+      queueDrop,
+      consumeDrop,
       statusInfo,
     ],
   );
