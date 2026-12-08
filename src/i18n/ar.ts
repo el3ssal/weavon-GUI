@@ -118,6 +118,19 @@ export const ar: Dict = {
   convertWatermarkArabicWarning:
     "نص العلامة المائية العربي يحتاج خط المحرك العربي (weavon setup --fonts arabic). بدونه يُظهر PDF علامة ؟ بدل الحروف العربية — راجع سجل المهمة بحثًا عن تحذير الحروف.",
   convertWatermarkEmpty: "أدخل نص العلامة المائية أو أوقفها.",
+  convertPageNumbers: "أرقام صفحات PDF",
+  convertPageNumbersHint:
+    "ترقيم كل صفحة في مخرجات PDF (بمحرك PDF المدمج). المحرك يختمها في الركن السفلي الأيمن ولا يوفر خيار موضع أو مجموع صفحات (1 / N)، لذا يمكن اختيار الأسلوب ورقم البداية فقط. الصيغ الأخرى ليس لها صفحات ثابتة للترقيم (EPUB/HTML يعاد تدفقها؛ والمحرك يرفض العلم لـ DOCX أيضًا).",
+  convertPageNumbersPdfOnly: "متاحة فقط عندما تكون صيغة الإخراج PDF — الصيغ الأخرى ليس لها صفحات ثابتة.",
+  convertPageNumbersStyle: "الأسلوب",
+  convertPageNumbersStylePlain: "الرقم فقط (1, 2, 3)",
+  convertPageNumbersStylePage: "Page N ‏(Page 1, Page 2)",
+  convertPageNumbersStyleArabic: "تسمية عربية (صفحة 1)",
+  convertPageNumbersStylePadded: "أصفار بادئة (001, 002)",
+  convertPageNumbersStart: "البدء من",
+  convertPageNumbersArabicWarning:
+    "التسمية العربية تحتاج خط المحرك العربي (weavon setup --fonts arabic). بدونه تظهر التسمية ؟ بدل الحروف العربية — والأرقام تُطبع رغم ذلك.",
+  convertPageNumbersInvalidStart: "يجب أن تبدأ أرقام الصفحات برقم صحيح بين 1 و999999.",
   convertOverwrite: "الكتابة فوق المخرجات الموجودة",
   convertOverwriteHint: "عند إيقافه، يُسأل أولًا قبل الكتابة فوق ملف موجود.",
   convertPresets: "إعدادات محفوظة",

@@ -37,6 +37,12 @@
   so none are faked in the UI); disabled with a note for non-PDF
   formats; Arabic-font warning. Backend/integration-tested; Windows GUI
   run pending.
+- [x] **PDF page numbers.** Convert-page page numbers for PDF output
+  via the engine's `--pdf-bates=SPEC` (fixed bottom-right; styles
+  `1` / `Page 1` / `صفحة 1` / `001` + start-at; no position or
+  total-pages option exists, so none is faked); disabled with a note
+  for non-PDF formats; combines with the watermark; saved in presets.
+  Backend/integration-tested; Windows GUI run pending.
 - [x] **OCR guided setup.** Local Tesseract detection on `PATH` + common
   Windows install folders, installed-language selector (Arabic+English
   default when present), copyable winget command + installer link +

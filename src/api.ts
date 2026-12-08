@@ -434,6 +434,7 @@ export interface ConvertRequest {
   standalone: boolean;
   toc: boolean;
   pdf_watermark: string | null;
+  pdf_page_numbers: { style: string; start: number } | null;
 }
 
 export interface ChunkRequest {

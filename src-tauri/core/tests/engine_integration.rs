@@ -13,7 +13,7 @@ use weavon_gui_core::db::Database;
 use weavon_gui_core::engine::Engine;
 use weavon_gui_core::jobs::JobManager;
 use weavon_gui_core::jobs::ops;
-use weavon_gui_core::models::{ChunkRequest, ConvertRequest, Job};
+use weavon_gui_core::models::{ChunkRequest, ConvertRequest, Job, PageNumbers};
 
 const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures");
 
@@ -132,6 +132,7 @@ fn convert_markdown_to_html() {
             standalone: false,
             toc: false,
             pdf_watermark: None,
+            pdf_page_numbers: None,
         })
         .unwrap();
     assert_eq!(job.status, "queued");
@@ -175,6 +176,7 @@ fn convert_markdown_to_pdf_embedded() {
             standalone: false,
             toc: false,
             pdf_watermark: None,
+            pdf_page_numbers: None,
         })
         .unwrap();
     let done = wait_for_terminal(&db, &job.id, 120);
@@ -216,6 +218,7 @@ fn convert_markdown_to_pdf_with_watermark() {
             standalone: false,
             toc: false,
             pdf_watermark: Some("DRAFT".to_string()),
+            pdf_page_numbers: None,
         })
         .unwrap();
     let done = wait_for_terminal(&db, &job.id, 120);
@@ -256,9 +259,126 @@ fn convert_watermark_rejected_for_non_pdf_and_empty_text() {
                 standalone: false,
                 toc: false,
                 pdf_watermark: Some(watermark.to_string()),
+                pdf_page_numbers: None,
             })
             .unwrap();
         assert_eq!(job.status, "failed", "{to_format}/{watermark:?}");
+        assert!(job.error.is_some());
+    }
+}
+
+#[test]
+fn convert_page_numbers_with_watermark_multi_page_pdf() {
+    let Some(engine) = engine_or_skip() else {
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    // Enough paragraphs for several pages so numbering increments.
+    let mut md = String::from("# Title\n\n");
+    for i in 1..=120 {
+        md.push_str(&format!(
+            "Paragraph {i}. Lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore et dolore magna aliqua enim ad minim.\n\n"
+        ));
+    }
+    let input = tmp.path().join("multi.md");
+    std::fs::write(&input, md).unwrap();
+    let db = Arc::new(Database::open_in_memory().unwrap());
+    let manager = JobManager::new(engine, Arc::clone(&db));
+    let out = tmp.path().join("numbered.pdf");
+    let job = manager
+        .submit_convert(ConvertRequest {
+            input_path: input.display().to_string(),
+            from_format: "markdown".to_string(),
+            to_format: "pdf".to_string(),
+            output_path: Some(out.display().to_string()),
+            output_dir: None,
+            overwrite: false,
+            pdf_engine: None,
+            standalone: false,
+            toc: false,
+            // Watermark + page numbers together must both apply.
+            pdf_watermark: Some("DRAFT".to_string()),
+            pdf_page_numbers: Some(PageNumbers {
+                style: "page".to_string(),
+                start: 5,
+            }),
+        })
+        .unwrap();
+    let done = wait_for_terminal(&db, &job.id, 120);
+    assert_eq!(
+        done.status, "succeeded",
+        "log: {}\nerror: {:?}",
+        done.log, done.error
+    );
+    let bytes = std::fs::read(&out).unwrap();
+    assert!(bytes.starts_with(b"%PDF-"));
+    assert!(
+        String::from_utf8_lossy(&bytes).contains("WvnWmGs"),
+        "watermark missing alongside page numbers"
+    );
+    // Per-page numbers via pdftotext when available (absent on some CI
+    // images; the argv/unit tests still cover the flag plumbing there).
+    if let Ok(text) = std::process::Command::new("pdftotext")
+        .arg(&out)
+        .arg("-")
+        .output()
+    {
+        let text = String::from_utf8_lossy(&text.stdout);
+        let pages: Vec<&str> = text
+            .split('\u{c}')
+            .filter(|p| !p.trim().is_empty())
+            .collect();
+        assert!(
+            pages.len() >= 3,
+            "expected multi-page PDF, got {}",
+            pages.len()
+        );
+        for (i, page) in pages.iter().enumerate() {
+            let expected = format!("Page {}", 5 + i);
+            assert!(
+                page.trim_end().ends_with(&expected),
+                "page {} should end with {expected:?}: {:?}",
+                i + 1,
+                &page[page.len().saturating_sub(80)..]
+            );
+        }
+    }
+}
+
+#[test]
+fn convert_page_numbers_rejected_for_non_pdf_and_bad_start() {
+    let Some(engine) = engine_or_skip() else {
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let input = sample_md(tmp.path());
+    let db = Arc::new(Database::open_in_memory().unwrap());
+    let manager = JobManager::new(engine, Arc::clone(&db));
+    for (to_format, style, start) in [
+        ("epub", "plain", 1),
+        ("docx", "plain", 1),
+        ("pdf", "plain", 0),
+        ("pdf", "footer", 1),
+    ] {
+        let job = manager
+            .submit_convert(ConvertRequest {
+                input_path: input.display().to_string(),
+                from_format: "markdown".to_string(),
+                to_format: to_format.to_string(),
+                output_path: Some(tmp.path().join("x.out").display().to_string()),
+                output_dir: None,
+                overwrite: true,
+                pdf_engine: None,
+                standalone: false,
+                toc: false,
+                pdf_watermark: None,
+                pdf_page_numbers: Some(PageNumbers {
+                    style: style.to_string(),
+                    start,
+                }),
+            })
+            .unwrap();
+        assert_eq!(job.status, "failed", "{to_format}/{style}/{start}");
         assert!(job.error.is_some());
     }
 }
@@ -287,6 +407,7 @@ fn convert_arabic_filename_with_spaces() {
             standalone: true,
             toc: false,
             pdf_watermark: None,
+            pdf_page_numbers: None,
         })
         .unwrap();
     let done = wait_for_terminal(&db, &job.id, 60);
@@ -328,6 +449,7 @@ fn convert_overwrite_refused_without_flag() {
             standalone: false,
             toc: false,
             pdf_watermark: None,
+            pdf_page_numbers: None,
         })
         .unwrap();
     assert_eq!(job.status, "failed");
@@ -489,6 +611,7 @@ fn cancel_unknown_and_finished_jobs() {
             standalone: false,
             toc: false,
             pdf_watermark: None,
+            pdf_page_numbers: None,
         })
         .unwrap();
     let done = wait_for_terminal(&db, &job.id, 60);
@@ -518,6 +641,7 @@ fn retry_job_resubmits() {
             standalone: false,
             toc: false,
             pdf_watermark: None,
+            pdf_page_numbers: None,
         })
         .unwrap();
     let done = wait_for_terminal(&db, &job.id, 60);

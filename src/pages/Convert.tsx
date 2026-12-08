@@ -34,6 +34,24 @@ interface PresetOptions {
   toc?: boolean;
   pdf_engine?: string | null;
   pdf_watermark?: string | null;
+  pdf_page_numbers?: { style: string; start: number } | null;
+}
+
+const PAGE_NUMBER_STYLES = ["plain", "page", "arabic", "padded"] as const;
+type PageNumberStyle = (typeof PAGE_NUMBER_STYLES)[number];
+
+/** Preview text for a page-number style/start (mirrors the engine spec). */
+function pageNumberPreview(style: PageNumberStyle, start: number): string {
+  switch (style) {
+    case "page":
+      return `Page ${start}`;
+    case "arabic":
+      return `صفحة ${start}`;
+    case "padded":
+      return String(start).padStart(3, "0");
+    default:
+      return String(start);
+  }
 }
 
 /** Arabic-script ranges: watermark text in these needs the engine's
@@ -62,6 +80,9 @@ export function Convert() {
   const [pdfEngine, setPdfEngine] = useState("");
   const [watermarkOn, setWatermarkOn] = useState(false);
   const [watermarkText, setWatermarkText] = useState("");
+  const [pageNumbersOn, setPageNumbersOn] = useState(false);
+  const [pageNumberStyle, setPageNumberStyle] = useState<PageNumberStyle>("plain");
+  const [pageNumberStart, setPageNumberStart] = useState("1");
   const [presets, setPresets] = useState<Preset[]>([]);
   const [presetName, setPresetName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -166,6 +187,17 @@ export function Convert() {
       } else {
         setWatermarkOn(false);
       }
+      if (
+        opts.pdf_page_numbers &&
+        (PAGE_NUMBER_STYLES as readonly string[]).includes(opts.pdf_page_numbers.style) &&
+        Number.isInteger(opts.pdf_page_numbers.start)
+      ) {
+        setPageNumbersOn(true);
+        setPageNumberStyle(opts.pdf_page_numbers.style as PageNumberStyle);
+        setPageNumberStart(String(opts.pdf_page_numbers.start));
+      } else {
+        setPageNumbersOn(false);
+      }
     } catch {
       // A preset with unparseable options still applies its formats.
     }
@@ -179,6 +211,13 @@ export function Convert() {
         toc,
         pdf_engine: pdfEngine || null,
         pdf_watermark: watermarkOn && watermarkText.trim() ? watermarkText.trim() : null,
+        pdf_page_numbers:
+          pageNumbersOn &&
+          Number.isInteger(Number(pageNumberStart)) &&
+          Number(pageNumberStart) >= 1 &&
+          Number(pageNumberStart) <= 999999
+            ? { style: pageNumberStyle, start: Number(pageNumberStart) }
+            : null,
       };
       await api.savePreset({
         name: presetName.trim(),
@@ -206,6 +245,13 @@ export function Convert() {
 
   const watermarkActive = watermarkOn && toFormat === "pdf";
   const watermarkMissingText = watermarkActive && watermarkText.trim() === "";
+  const pageNumbersActive = pageNumbersOn && toFormat === "pdf";
+  const pageNumberStartValue = Number(pageNumberStart);
+  const pageNumberStartValid =
+    Number.isInteger(pageNumberStartValue) &&
+    pageNumberStartValue >= 1 &&
+    pageNumberStartValue <= 999999;
+  const pageNumbersInvalid = pageNumbersActive && !pageNumberStartValid;
 
   const canConvert =
     files.length > 0 &&
@@ -213,7 +259,8 @@ export function Convert() {
     toFormat !== "" &&
     !busy &&
     !!capabilities &&
-    !watermarkMissingText;
+    !watermarkMissingText &&
+    !pageNumbersInvalid;
 
   const convertReason = !capabilities
     ? t("convertNoCaps")
@@ -221,7 +268,9 @@ export function Convert() {
       ? t("convertStartHint")
       : watermarkMissingText
         ? t("convertWatermarkEmpty")
-        : undefined;
+        : pageNumbersInvalid
+          ? t("convertPageNumbersInvalidStart")
+          : undefined;
 
   const doConvert = useCallback(async () => {
     setConfirmOpen(false);
@@ -247,6 +296,9 @@ export function Convert() {
               standalone,
               toc,
               pdf_watermark: watermarkActive ? watermarkText.trim() : null,
+              pdf_page_numbers: pageNumbersActive
+                ? { style: pageNumberStyle, start: pageNumberStartValue }
+                : null,
             });
             jobs.push(job);
             setFiles((prev) => prev.map((e) => (e.path === f.path ? { ...e, job } : e)));
@@ -283,7 +335,7 @@ export function Convert() {
     } finally {
       if (runId.current === myRun) setBusy(false);
     }
-  }, [files, fromFormat, toFormat, outputDir, pdfEngine, standalone, toc, watermarkActive, watermarkText]);
+  }, [files, fromFormat, toFormat, outputDir, pdfEngine, standalone, toc, watermarkActive, watermarkText, pageNumbersActive, pageNumberStyle, pageNumberStartValue]);
 
   const startConvert = () => {
     if (!canConvert) return;
@@ -542,6 +594,62 @@ export function Convert() {
                 <div className="watermark-preview" aria-hidden="true">
                   <span className="watermark-preview-text">
                     {watermarkText.trim() || t("convertWatermarkPlaceholder")}
+                  </span>
+                </div>
+              </div>
+            </div>
+          ) : null}
+          <Checkbox
+            label={t("convertPageNumbers")}
+            hint={toFormat === "pdf" ? t("convertPageNumbersHint") : t("convertPageNumbersPdfOnly")}
+            checked={pageNumbersOn}
+            onChange={setPageNumbersOn}
+            disabled={busy || toFormat !== "pdf"}
+          />
+          {pageNumbersOn && toFormat === "pdf" ? (
+            <div className="watermark-row">
+              <div style={{ flex: 1, minWidth: 220 }} className="stack">
+                <Select
+                  label={t("convertPageNumbersStyle")}
+                  value={pageNumberStyle}
+                  disabled={busy}
+                  onChange={(e) => setPageNumberStyle(e.currentTarget.value as PageNumberStyle)}
+                  options={[
+                    { value: "plain", label: t("convertPageNumbersStylePlain") },
+                    { value: "page", label: t("convertPageNumbersStylePage") },
+                    { value: "arabic", label: t("convertPageNumbersStyleArabic") },
+                    { value: "padded", label: t("convertPageNumbersStylePadded") },
+                  ]}
+                />
+                <Input
+                  label={t("convertPageNumbersStart")}
+                  type="number"
+                  min={1}
+                  max={999999}
+                  step={1}
+                  value={pageNumberStart}
+                  disabled={busy}
+                  onChange={(e) => setPageNumberStart(e.currentTarget.value)}
+                />
+                {pageNumbersInvalid ? (
+                  <p className="error-text" role="alert">
+                    {t("convertPageNumbersInvalidStart")}
+                  </p>
+                ) : null}
+                {pageNumberStyle === "arabic" ? (
+                  <p className="field-hint" role="note">
+                    {t("convertPageNumbersArabicWarning")}
+                  </p>
+                ) : null}
+              </div>
+              <div>
+                <span className="field-label">{t("convertWatermarkPreview")}</span>
+                <div className="page-number-preview" aria-hidden="true" dir="ltr">
+                  <span className="page-number-preview-text">
+                    {pageNumberPreview(
+                      pageNumberStyle,
+                      pageNumberStartValid ? pageNumberStartValue : 1,
+                    )}
                   </span>
                 </div>
               </div>

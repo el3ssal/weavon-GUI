@@ -48,6 +48,10 @@ means Rust tests pass; the GUI itself has not been run on Windows yet.
   text watermark for PDF output (engine `--pdf-watermark`: centered
   diagonal, light gray, fixed style — only the text is configurable;
   Arabic text needs the engine's Arabic font, warned about in the UI).
+  Optional PDF page numbers (engine `--pdf-bates`: fixed bottom-right
+  stamp; styles `1` / `Page 1` / `صفحة 1` / `001` plus start-at — no
+  position or total-pages option exists in the engine; PDF only,
+  disabled with a note for other formats).
 - **Reader** — render supported formats, outline navigation, reading controls,
   `Ctrl+F` find with highlighting and match navigation.
 - **Compare** — semantic diff with additions/deletions/moves, change
