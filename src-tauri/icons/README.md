@@ -20,10 +20,10 @@ sibling) is committed.
 
 The weavon-GUI logo (designed by Ahmed, 8 Dec 2026): a document cut by a
 diagonal band. The OS icon files (approved by Ahmed, 8 Dec 2026) use the
-solid variant — black document, grey band — large (~90% of the tile
-height) inside a **sharp-cornered white square tile**, so the icon reads
-on dark taskbars and desktops; the favicon (`public/favicon.svg`) uses the
-same white-tile design for dark browser themes. Inside the app the logo
+slate-blue variant — document `#475569`, light diagonal band `#CBD5E1`,
+transparent background — so the icon reads on both dark and light
+taskbars and desktops; the favicon (`public/favicon.svg`) uses the
+same slate design. Inside the app the logo
 stays theme-aware (`LogoMark` in `src/components/icons.tsx`): solid black
 in light mode, white outline in dark mode. Source SVGs live in
 `src/assets/` (`logo-os.svg` for the OS icon/favicon, `logo-light.svg`,

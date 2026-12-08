@@ -103,7 +103,8 @@ means Rust tests pass; the GUI itself has not been run on Windows yet.
   themes; English + Arabic with full RTL. The hotkey, tray, and
   single-instance behaviour are pending verification on a real
   Windows run. The OS icon is the solid logo mark large inside a
-  sharp-cornered white tile (readable on dark taskbars/desktops);
+  slate-blue document with a light diagonal band on transparency
+  (readable on dark and light taskbars/desktops);
   Windows may keep showing the previous icon from its icon cache until
   it refreshes (e.g. re-pin or sign out/in) — not yet verified on a
   real Windows machine.
