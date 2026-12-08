@@ -57,12 +57,6 @@
   line-height: 1.2;
 }
 
-.nav-brand-sub {
-  font-size: 11px;
-  color: var(--text-muted);
-  line-height: 1.2;
-}
-
 .nav-item {
   display: flex;
   align-items: center;

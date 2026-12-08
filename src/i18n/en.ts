@@ -1,6 +1,5 @@
 export const en = {
   appName: "weavon-GUI",
-  appTagline: "Document workspace powered by Weavon",
 
   navHome: "Home",
   navConvert: "Convert",

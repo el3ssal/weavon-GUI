@@ -2,7 +2,6 @@ import type { Dict } from "./en";
 
 export const ar: Dict = {
   appName: "weavon-GUI",
-  appTagline: "مساحة عمل للمستندات مدعومة بمحرك Weavon",
 
   navHome: "الرئيسية",
   navConvert: "تحويل",
