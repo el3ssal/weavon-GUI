@@ -426,6 +426,9 @@ pub struct OcrDiagnostics {
     pub version: Option<String>,
     pub languages: Vec<String>,
     pub reason: String,
+    /// Absolute path of the detected engine binary, when found.
+    #[serde(default)]
+    pub path: Option<String>,
     pub pdftotext_available: bool,
 }
 

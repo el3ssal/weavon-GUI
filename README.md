@@ -64,9 +64,15 @@ means Rust tests pass; the GUI itself has not been run on Windows yet.
 - **Watch folders, backup/restore** — folder monitoring and versioned
   JSON backup bundles.
 - **Search** — local full-text search (SQLite FTS5) over the library.
-- **OCR** — adapter + diagnostics for an *external* OCR engine (e.g.
-  Tesseract). The Weavon engine has **no built-in OCR**; without an external
-  engine installed the feature reports itself unavailable.
+- **OCR** — guided setup + adapter for a locally installed Tesseract
+  engine. The Weavon engine has **no built-in OCR** and this app does not
+  bundle an OCR binary or send documents to any service: install Tesseract
+  once (the OCR page shows the `winget` command and installer link, with
+  Arabic + English language data) and it is detected automatically — on
+  `PATH` or in the default Windows install folder — with language
+  selection from the installed tessdata. Without Tesseract the feature
+  reports itself unavailable and shows the setup steps instead of dead
+  controls. Real-engine OCR is pending verification on Windows.
 - **Citations, regex tools, metadata stripping, sanitization, repo-to-document
   packaging, publishing / print preview** — implemented with documented limits.
 - **AI review** — provider settings with keys in the OS keyring (never in

@@ -13,10 +13,14 @@ import { useI18n } from "../i18n";
 import { Button } from "../components/Button";
 import { EmptyState } from "../components/EmptyState";
 import { FileRow } from "../components/FileRow";
-import { Input } from "../components/Input";
+import { Select } from "../components/Select";
 import { Spinner } from "../components/Spinner";
 import { StatusPill } from "../components/StatusPill";
 import { IconCopy } from "../components/icons";
+import { openUrl } from "@tauri-apps/plugin-opener";
+
+const TESSERACT_INSTALLER_URL = "https://github.com/UB-Mannheim/tesseract/wiki";
+const WINGET_COMMAND = "winget install -e --id UB-Mannheim.TesseractOCR";
 
 export function Ocr() {
   const { pushToast, setActiveJobs } = useApp();
@@ -33,21 +37,33 @@ export function Ocr() {
   const [result, setResult] = useState<OcrJobResult | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const loadDiag = async () => {
+    setDiagLoading(true);
+    setDiagError(null);
+    try {
+      const d = await api.ocrDiagnostics();
+      setDiag(d);
+      // Default to Arabic+English when both are installed (the common
+      // case for this app's users), else English, else first installed.
+      setLanguage((prev) => {
+        const langs = d.languages;
+        const valid = (spec: string) =>
+          spec.split("+").every((part) => langs.includes(part));
+        if (prev && valid(prev)) return prev;
+        if (valid("ara+eng")) return "ara+eng";
+        if (valid("eng")) return "eng";
+        return langs.find((l) => l !== "osd") ?? "eng";
+      });
+    } catch (err) {
+      setDiagError(errMessage(err));
+    } finally {
+      setDiagLoading(false);
+    }
+  };
+
   useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const d = await api.ocrDiagnostics();
-        if (!cancelled) setDiag(d);
-      } catch (err) {
-        if (!cancelled) setDiagError(errMessage(err));
-      } finally {
-        if (!cancelled) setDiagLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
+    void loadDiag();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -108,10 +124,11 @@ export function Ocr() {
     }
   };
 
-  const copyText = async () => {
-    if (!result) return;
+  const copyText = async (text?: string) => {
+    const value = text ?? result?.text;
+    if (!value) return;
     try {
-      await navigator.clipboard.writeText(result.text);
+      await navigator.clipboard.writeText(value);
       pushToast(t("toastCopied"), "success");
     } catch {
       pushToast(t("toastCopyFailed"), "error");
@@ -119,6 +136,23 @@ export function Ocr() {
   };
 
   const canRun = !!imagePath && language.trim() !== "" && !!diag?.available && !running;
+
+  const installed = diag?.languages ?? [];
+  const languageOptions = (() => {
+    const opts: { value: string; label: string }[] = [];
+    if (installed.includes("ara") && installed.includes("eng")) {
+      opts.push({ value: "ara+eng", label: t("ocrLangArabicEnglish") });
+      opts.push({ value: "eng+ara", label: t("ocrLangEnglishArabic") });
+    }
+    for (const code of installed) {
+      if (code === "osd") continue; // orientation/script detection, not a language
+      const label =
+        code === "ara" ? t("ocrLangArabic") : code === "eng" ? t("ocrLangEnglish") : code;
+      opts.push({ value: code, label });
+    }
+    return opts;
+  })();
+  const arabicMissing = !!diag?.available && !installed.includes("ara");
 
   return (
     <div className="page">
@@ -128,7 +162,12 @@ export function Ocr() {
       </div>
 
       <section className="card">
-        <h2 className="card-title">{t("ocrDiagnostics")}</h2>
+        <div className="row-wrap" style={{ justifyContent: "space-between" }}>
+          <h2 className="card-title">{t("ocrDiagnostics")}</h2>
+          <Button size="sm" onClick={() => void loadDiag()} disabled={diagLoading}>
+            {t("ocrRecheck")}
+          </Button>
+        </div>
         {diagLoading ? (
           <div style={{ padding: 16, display: "flex", justifyContent: "center" }}>
             <Spinner />
@@ -161,10 +200,46 @@ export function Ocr() {
               <dd>
                 {diag.languages.length > 0 ? diag.languages.join(", ") : t("ocrLanguagesNone")}
               </dd>
+              {diag.path ? (
+                <>
+                  <dt>{t("ocrEnginePath")}</dt>
+                  <dd>{diag.path}</dd>
+                </>
+              ) : null}
               <dt>{t("ocrPdftotext")}</dt>
               <dd>{diag.pdftotext_available ? t("commonYes") : t("commonNo")}</dd>
             </dl>
             <p className="card-sub" style={{ marginTop: 8 }}>{t("ocrPdftotextHint")}</p>
+            {!diag.available ? (
+              <div style={{ marginTop: 16 }}>
+                <h3 className="card-title">{t("ocrSetupTitle")}</h3>
+                <p className="card-sub" style={{ marginTop: 8 }}>{t("ocrSetupIntro")}</p>
+                <p className="card-sub" style={{ marginTop: 12 }}>{t("ocrSetupWinget")}</p>
+                <div className="row-wrap" style={{ marginTop: 8, alignItems: "center" }}>
+                  <code dir="ltr">{WINGET_COMMAND}</code>
+                  <Button size="sm" onClick={() => void copyText(WINGET_COMMAND)}>
+                    <IconCopy /> {t("ocrCopyCommand")}
+                  </Button>
+                </div>
+                <p className="card-sub" style={{ marginTop: 12 }}>{t("ocrSetupInstaller")}</p>
+                <div className="row-wrap" style={{ marginTop: 8 }}>
+                  <Button
+                    size="sm"
+                    onClick={() => void openUrl(TESSERACT_INSTALLER_URL).catch(() => undefined)}
+                  >
+                    {t("ocrOpenInstaller")}
+                  </Button>
+                </div>
+                <p className="card-sub" style={{ marginTop: 12 }}>{t("ocrSetupRecheckHint")}</p>
+              </div>
+            ) : null}
+            {arabicMissing ? (
+              <div className="banner" role="note" style={{ marginTop: 12 }}>
+                <div className="banner-body">
+                  <p>{t("ocrArabicMissing")}</p>
+                </div>
+              </div>
+            ) : null}
           </>
         ) : null}
       </section>
@@ -172,7 +247,12 @@ export function Ocr() {
       <section className="card">
         <h2 className="card-title">{t("ocrRun")}</h2>
         <div className="row-wrap" style={{ marginTop: 12 }}>
-          <Button variant="primary" onClick={() => void pickImage()} disabled={running}>
+          <Button
+            variant="primary"
+            onClick={() => void pickImage()}
+            disabled={running || !diag?.available}
+            reason={!diag?.available ? t("ocrNotAvailable") : undefined}
+          >
             {t("commonChooseFile")}
           </Button>
           {imagePath ? (
@@ -188,12 +268,13 @@ export function Ocr() {
         </div>
         {imagePath ? <FileRow path={imagePath} /> : null}
         <div style={{ marginTop: 12, maxWidth: 320 }}>
-          <Input
+          <Select
             label={t("ocrLanguage")}
             hint={t("ocrLanguageHint")}
             value={language}
+            options={languageOptions}
             onChange={(e) => setLanguage(e.currentTarget.value)}
-            disabled={running}
+            disabled={running || !diag?.available || languageOptions.length === 0}
           />
         </div>
         {!imagePath ? (

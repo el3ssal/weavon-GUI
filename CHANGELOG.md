@@ -10,6 +10,30 @@ All notable changes to weavon-GUI are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added — OCR guided setup (2026-12-08)
+
+- OCR page now guides one-time local Tesseract setup when no engine is
+  found: copyable `winget install -e --id UB-Mannheim.TesseractOCR`
+  command, link to the UB Mannheim installer page (tick Arabic +
+  English language data), and a "Check again" button — no app restart
+  needed. Nothing is bundled and no document leaves the device; the
+  Weavon engine has no built-in OCR (external `--ocr CMD` only), so a
+  zero-install OCR is not possible without shipping a third-party
+  engine binary, which is deliberately not done.
+- Detection also checks the common Windows Tesseract install folders
+  (`Program Files\Tesseract-OCR`, `Program Files (x86)\Tesseract-OCR`,
+  `%LOCALAPPDATA%\Programs\Tesseract-OCR`), not just `PATH`, and shows
+  the detected engine path, version and installed languages.
+- Language is now a selector built from the installed tessdata
+  (Arabic + English combined when both are present, the default);
+  compound specs like `ara+eng` are validated per language (previously
+  rejected despite being documented). A hint appears when Arabic data
+  is missing. Run controls are disabled with a reason while no engine
+  is installed.
+- Verified with unit tests plus a fake-`tesseract` end-to-end test
+  (detection, `--version`/`--list-langs` parsing, compound-language
+  invocation); real Tesseract OCR still needs a Windows run.
+
 ### Added — Compare navigation, summary and export (2026-12-08)
 
 - Step through changes in the merged diff (Previous/Next buttons or
