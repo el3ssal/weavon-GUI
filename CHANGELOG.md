@@ -10,6 +10,16 @@ All notable changes to weavon-GUI are documented here. The format is based on
 
 ## [Unreleased]
 
+### Changed — Website redesign v2 (2026-12-09)
+
+- Full redesign of `site/` to a monochrome premium system (owner rejected
+  v1): alternating black/white sections, hero document fan with segmented
+  format tabs, honest stat grid (16 tools / 240 tests / 784 strings),
+  sticky-visual workspace, bottom dock with scrollspy, Ctrl+K palette,
+  FAQ accordion, giant footer wordmark. Both English and Arabic RTL.
+  Removed broken unreferenced `.jpg` text files from `site/assets/shots/`
+  (screenshots remain SVG-wrapped JPEGs).
+
 ### Added — Project website (2026-12-08)
 
 - Static bilingual (English + Arabic RTL) website in `site/`, published
