@@ -10,6 +10,23 @@ All notable changes to weavon-GUI are documented here. The format is based on
 
 ## [Unreleased]
 
+### Fixed — Website v7 (2026-12-09)
+
+- Anchor landings exact: `scroll-padding-top` (62px) and section
+  `scroll-margin-top` (62px) were stacking to ~145px; margin removed so
+  the section background starts exactly under the header. Dock hides
+  instantly on overlap (checked every scroll frame, fast transition,
+  pre-checked on anchor clicks) instead of after a 650ms settle.
+  Screenshots padded inside the 1600×940 frame (title/status bars off
+  the edge, aspect exact, contain) and every used image cleaned:
+  personal paths replaced with seamless generic placeholders, no
+  redaction bars/fragments/spill, verified full-size. Hero rear sheets
+  show only their format label. Sticky workspace swaps at reading
+  position under the header, not center. Arabic "Windows 10 / 11"
+  wrapped `dir="ltr"`; header active-section highlight; lightbox close
+  clear of the title bar; palette scrollbar thinner. Assets `?v=7`.
+  Responsive breakpoints code-audited only, not visually verified.
+
 ### Fixed — Website v6 (2026-12-09)
 
 - Final polish: dock auto-hides when it would occlude interactive
