@@ -10,6 +10,21 @@ All notable changes to weavon-GUI are documented here. The format is based on
 
 ## [Unreleased]
 
+### Fixed — Website v8 (2026-12-09)
+
+- Floating dock removed entirely: four rounds of hide-on-overlap logic
+  (v5–v7) still occluded CTAs/content, so instead of another timing
+  tweak the dock is gone — the fixed header nav, scroll progress and
+  header scrollspy remain and can never cover the page. Hero rear
+  sheets are label-only in every state including initial, with the
+  format label vertical on the exposed edge (no clipped fragments).
+  Sticky workspace frame padded, image true-aspect contained, sticky
+  top clears the header. Screenshots switched approach: clean close-up
+  crops that exclude personal filename/path regions entirely (no
+  redaction fills), formats gallery shot replaced with the Arabic
+  settings shot; verified on contact sheets. Assets `?v=8`.
+  Responsive breakpoints code-audited only, not visually verified.
+
 ### Fixed — Website v7 (2026-12-09)
 
 - Anchor landings exact: `scroll-padding-top` (62px) and section

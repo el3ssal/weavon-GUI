@@ -156,8 +156,8 @@ box-shadow:0 50px 100px rgba(0,0,0,.28);align-items:center}
 .faq-a{max-height:0;overflow:hidden;transition:max-height .4s var(--ease)}
 .faq-a p{padding:0 4px 28px;font-size:16px;line-height:1.72;opacity:.82;max-width:62em}
 .mono{font-family:var(--mono);font-size:.92em}
-/* footer + dock clearance */
-footer{background:var(--bg);color:var(--fg);padding:72px 0 190px;overflow:hidden;border-top:1px solid var(--line)}
+/* footer */
+footer{background:var(--bg);color:var(--fg);padding:72px 0 64px;overflow:hidden;border-top:1px solid var(--line)}
 .foot-grid{display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr;gap:40px;padding-bottom:64px}
 @media(max-width:900px){.foot-grid{grid-template-columns:1fr 1fr}}
 .foot-grid h5{font-family:var(--mono);font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;opacity:.8;margin-bottom:18px;font-weight:500}
@@ -165,25 +165,6 @@ footer{background:var(--bg);color:var(--fg);padding:72px 0 190px;overflow:hidden
 .foot-grid a{opacity:.8;transition:opacity .25s}.foot-grid a:hover{opacity:1}
 .foot-note{font-size:14.5px;line-height:1.72;opacity:.78;max-width:34em}
 .giant{font-size:clamp(80px,15.5vw,240px);font-weight:700;letter-spacing:-.05em;line-height:.85;white-space:nowrap;text-align:center;user-select:none;direction:ltr;opacity:.94}
-/* dock: stable reserved widths, hover label preview, never shifts */
-.dock{position:fixed;left:50%;bottom:20px;transform:translate(-50%,96px);z-index:55;display:flex;gap:2px;
-background:var(--bg);
-border:1px solid var(--line-strong);border-radius:999px;padding:6px;color:var(--fg);
-transition:transform .55s var(--ease);box-shadow:0 24px 50px rgba(0,0,0,.4)}
-.dock.show{transform:translate(-50%,0)}
-.dock a{display:flex;align-items:center;justify-content:center;gap:8px;width:112px;border-radius:999px;padding:9px 6px;
-font-family:var(--mono);font-size:12px;opacity:.72;transition:opacity .25s,background .3s}
-.dock a .lbl{white-space:nowrap;font-family:var(--sans);font-weight:600;font-size:12.5px;opacity:0;transition:opacity .25s}
-.dock a{position:relative}
-.dock a::after{content:attr(data-lbl);position:absolute;bottom:calc(100% + 12px);left:50%;transform:translate(-50%,4px);
-background:var(--fg);color:var(--bg);font-family:var(--sans);font-weight:600;font-size:12px;letter-spacing:0;
-padding:5px 11px;border-radius:999px;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s}
-.dock a:hover{opacity:1;background:rgba(100,116,139,.22)}
-.dock a:hover .lbl{opacity:1}
-.dock a:hover::after{opacity:1;transform:translate(-50%,0)}
-.dock a.active{opacity:1;background:rgba(100,116,139,.28)}
-.dock a.active .lbl{opacity:1}
-@media(max-width:760px){.dock a{width:46px}.dock a .lbl{display:none}}
 /* palette + lightbox */
 .overlay{position:fixed;inset:0;z-index:80;background:rgba(5,6,8,.62);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
 display:none;align-items:flex-start;justify-content:center;padding:11vh 20px 20px}
@@ -225,7 +206,6 @@ html[lang="ar"] body{line-height:1.7}
 /* v4 responsive: 360 phone / 768 tablet / 1024 small laptop / desktop.
    Tap targets >=44px on touch layouts; no horizontal overflow. */
 .btn{min-height:48px}.seg button{min-height:44px}.faq-q{min-height:56px}
-.dock a{min-height:44px}.palette li a,.palette li button{min-height:48px}
 .theme-btn{width:44px;height:44px}.kbd{min-height:44px;display:inline-flex;align-items:center}
 @media(max-width:1024px){
  .hero-grid{gap:36px}.ws-grid{gap:36px}
@@ -239,9 +219,6 @@ html[lang="ar"] body{line-height:1.7}
  section{padding:48px 0}.hero{padding:104px 0 48px}
  .stat{padding:24px 16px 2px}.stat .num{font-size:46px}
  .dl-card{padding:28px 22px}.foot-grid{gap:28px}
- .dock{max-width:96vw;overflow-x:auto;bottom:12px;padding:5px}
- .dock a{width:52px;flex:none}
- footer{padding-bottom:170px}
  .overlay{padding:8vh 12px 12px}
  .palette{width:100%}
 }
@@ -272,7 +249,6 @@ html[lang="ar"] body{line-height:1.7}
  h1.wordmark{font-size:46px}
  html[lang="ar"] h1.wordmark{font-size:42px}
  .hero-cta .btn{flex:1;justify-content:center}
- .dock a{width:47px}
  .stat-grid{grid-template-columns:repeat(2,1fr)}
  .stat .num{font-size:40px}
 }
@@ -287,11 +263,7 @@ html[lang="ar"] .lb-cap{direction:rtl;unicode-bidi:plaintext}
 .dl-card .btn-solid{background:var(--fg);color:var(--bg)}
 .dl-link{align-self:center;font-size:14.5px;opacity:.78;border-bottom:1px solid currentColor;padding-bottom:2px}
 .dl-link:hover{opacity:1}
-/* dock: one label only (inline); tooltip only where inline hidden */
-.dock a::after{display:none}
-@media(max-width:760px){.dock a::after{display:block}}
-/* dock clearance + trimmed dead bands + anchor offset */
-section{padding:clamp(44px,5vw,70px) 0 112px;scroll-margin-top:84px}
+section{padding:clamp(44px,5vw,70px) 0;scroll-margin-top:84px}
 .hero{padding:112px 0 40px}
 footer{padding-top:48px}
 html{scroll-padding-top:84px}
@@ -318,9 +290,6 @@ html[lang="ar"] .dl-status,html[lang="ar"] .foot-grid h5,html[lang="ar"] .palett
 /* anchor: exactly header height (62px), no dead band */
 html{scroll-padding-top:62px}
 section{scroll-margin-top:62px}
-/* dock auto-hide when it would occlude interactive content */
-.dock{transition:transform .45s var(--ease),opacity .3s}
-.dock.occluded{transform:translate(-50%,96px);opacity:0;pointer-events:none}
 /* fan: flex column, stamp pinned by margin-top:auto (never collides),
    taller sheets, smaller type so nothing clips in any state */
 .fan{height:366px}
@@ -343,8 +312,6 @@ html[lang="ar"] .bar-val{font-variant-numeric:normal}
    (62+62=124px + section padding = ~145px landing). One offset only:
    section background starts exactly at the header bottom. */
 section{scroll-margin-top:0}
-/* dock: hide instantly on overlap (checked every scroll frame in JS) */
-.dock{transition:transform .18s var(--ease),opacity .15s}
 /* hero fan: rear sheets show only their format label — no clipped
    letter fragments or half lines peeking from behind the front sheet */
 .doc:not(.front)>*:not(.fmt){visibility:hidden}
@@ -358,3 +325,28 @@ nav.main a.active{opacity:1;box-shadow:inset 0 -2px 0 var(--slate)}
 /* palette: thinner scrollbar */
 .palette ul{scrollbar-width:thin}
 .palette ul::-webkit-scrollbar{width:6px}
+
+/* v8 review fixes */
+/* hero fan: rear sheets are label-only in EVERY state incl. initial
+   (no .front / no data-side before JS runs). The format label sits
+   vertically on the exposed edge so it is never clipped by the front
+   sheet into fragments (MA/PE, CX/bub). */
+.doc:not(.front)>*:not(.fmt){visibility:hidden}
+.doc:not(.front) .fmt{position:absolute;top:50%;margin:0;padding:0;border:0;
+  writing-mode:vertical-rl;font-size:10px;letter-spacing:.18em;white-space:nowrap;
+  transform:translateY(-50%)}
+.doc:not(.front):not([data-side]) .fmt{visibility:hidden}
+.doc[data-side="l"]:not(.front) .fmt{left:6px;transform:translateY(-50%) rotate(180deg)}
+.doc[data-side="r"]:not(.front) .fmt{right:6px}
+html[lang="ar"] .doc:not(.front) .fmt{letter-spacing:0}
+/* sticky workspace: frame padding so screenshot status text is never
+   clipped at frame edges; image keeps true aspect inside the frame;
+   sticky top clears the 62px header, and the visual unsticks before
+   the section end instead of sliding under the header */
+.ws-visual{top:86px}
+.ws-frame{padding:10px}
+.ws-frame img{aspect-ratio:auto;height:auto;max-height:calc(100vh - 240px);
+  object-fit:contain;margin:0 auto}
+.ws-grid{align-items:start}
+.ws-visual{margin-bottom:24px}
+@media(max-width:980px){.ws-visual{top:auto}.ws-frame img{max-height:none}}
