@@ -10,6 +10,23 @@ All notable changes to weavon-GUI are documented here. The format is based on
 
 ## [Unreleased]
 
+### Fixed — Website v9 (2026-12-09)
+
+- Screenshot system redesigned (different approach): full-window
+  screenshots at native aspect (1920x1108, served 1600x924), frames
+  adapt to the image aspect ratio so the image fills the frame
+  exactly — no letterbox/pillarbox voids, no padding mat, no
+  dimming filter. Most populated readable shots chosen (Convert
+  succeeded, Reader find, palette, History, OCR ready, Publish,
+  Home dark, Arabic RTL, Arabic settings); personal paths/filenames
+  replaced seamlessly with generic equivalents matched to background;
+  AI workspace row replaced with Publish (no stub/empty AI shot).
+  Arabic progress bar mirrors RTL, external arrow mirrors, palette
+  placeholder clipping fixed, light theme adapts gallery/palette/
+  lightbox, hero rear labels brighter and front card tighter.
+  Assets `?v=9`. Responsive breakpoints code-audited only, not
+  visually verified.
+
 ### Fixed — Website v8 (2026-12-09)
 
 - Floating dock removed entirely: four rounds of hide-on-overlap logic
