@@ -474,3 +474,31 @@ color:#64748b;line-height:1.1}
 /* palette caret: slate, never striking through the placeholder */
 .palette input{caret-color:#94a3b8}
 .palette input::placeholder{opacity:.55}
+
+/* v11: Ahmed header/icon colors + install grid + review fixes */
+/* header bar: black in dark theme, white in light theme; logo pure
+   white on black, pure black on white */
+header{background:#000;color:#fff;border-bottom-color:rgba(255,255,255,.22)}
+:root[data-theme="light"] header{background:#fff;color:#000;border-bottom-color:rgba(0,0,0,.16)}
+.brand img{filter:brightness(0) invert(1)}
+:root[data-theme="light"] .brand img{filter:brightness(0)}
+header .kbd,header .theme-btn,header .nav-btn{border-color:rgba(255,255,255,.35)}
+:root[data-theme="light"] header .kbd,:root[data-theme="light"] header .theme-btn,
+:root[data-theme="light"] header .nav-btn{border-color:rgba(0,0,0,.3)}
+header .kbd:hover,header .theme-btn:hover{border-color:currentColor}
+#progress{background:#fff}
+:root[data-theme="light"] #progress{background:#000}
+@media(max-width:860px){nav.main{background:#000}
+ :root[data-theme="light"] nav.main{background:#fff}}
+/* install steps: body text was trapped in the number column */
+.steps li::before{grid-column:1;grid-row:1/span 2}
+.steps li>*{grid-column:2;min-width:0}
+/* download panel: no huge empty bottom half */
+.dl-card{align-items:start}
+.dl-pane{gap:16px}
+.dl-pane-body p{margin:0}
+/* demo inline code */
+.demo-out code{background:rgba(100,116,139,.22);padding:.12em .42em;border-radius:6px}
+/* fan rear sliver: sheets sit inside the fan box */
+.fan{overflow:visible}
+.doc{width:246px}
