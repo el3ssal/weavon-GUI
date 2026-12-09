@@ -10,6 +10,22 @@ All notable changes to weavon-GUI are documented here. The format is based on
 
 ## [Unreleased]
 
+### Fixed — Website v6 (2026-12-09)
+
+- Final polish: dock auto-hides when it would occlude interactive
+  content (CTA/FAQ/gallery/workspace) after scrolling settles, returns
+  on scroll or pointer near bottom edge; screenshots rebuilt from the
+  originals at full height (1600×940, status bar in, taskbar out) with
+  personal paths replaced by generic placeholders filled to the card
+  background — no ghost text, spill, or fragments, verified full-size;
+  Arabic Numbers bar labels forced to sans (mono fallback disjoined
+  them), sticky/lightbox counters wrapped `dir="ltr"`; hero fan sheets
+  are flex columns with the stamp pinned by `margin-top:auto`, taller
+  sheets and gentler offsets so nothing clips or collides; anchor
+  offset is exactly the 62px header height; sticky workspace swaps at
+  the article center. Assets versioned `?v=6`. Responsive breakpoints
+  code-audited only, not visually verified.
+
 ### Fixed — Website v5 (2026-12-09)
 
 - Live review blockers: personal paths solid-redacted in every site
