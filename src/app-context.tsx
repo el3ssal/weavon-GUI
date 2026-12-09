@@ -11,6 +11,7 @@ import {
 import {
   api,
   errMessage,
+  type ArabicFontStatus,
   type Capabilities,
   type EngineStatus,
   type Language,
@@ -84,6 +85,14 @@ interface AppValue {
   engine: EngineStatus | null;
   engineError: string | null;
   reloadEngine: () => Promise<void>;
+  /** Arabic font probe result; null while checking or after a failed
+   * check (see arabicFontError — a failed check is never "absent"). */
+  arabicFont: ArabicFontStatus | null;
+  arabicFontError: string | null;
+  arabicFontChecking: boolean;
+  reloadArabicFont: () => Promise<void>;
+  /** Record a fresh status after an install, without re-probing. */
+  setArabicFont: (status: ArabicFontStatus) => void;
   toasts: Toast[];
   pushToast: (message: string, kind?: Toast["kind"]) => void;
   dismissToast: (id: number) => void;
@@ -113,6 +122,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [capabilitiesError, setCapabilitiesError] = useState<string | null>(null);
   const [engine, setEngine] = useState<EngineStatus | null>(null);
   const [engineError, setEngineError] = useState<string | null>(null);
+  const [arabicFont, setArabicFontState] = useState<ArabicFontStatus | null>(null);
+  const [arabicFontError, setArabicFontError] = useState<string | null>(null);
+  const [arabicFontChecking, setArabicFontChecking] = useState(true);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [activeJobs, setActiveJobs] = useState(0);
   const [pendingReaderPath, setPendingReaderPath] = useState<string | null>(null);
@@ -158,6 +170,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const reloadArabicFont = useCallback(async () => {
+    setArabicFontChecking(true);
+    try {
+      const status = await api.arabicFontStatus();
+      setArabicFontState(status);
+      setArabicFontError(null);
+    } catch (err) {
+      setArabicFontState(null);
+      setArabicFontError(errMessage(err));
+    } finally {
+      setArabicFontChecking(false);
+    }
+  }, []);
+
+  const setArabicFont = useCallback((status: ArabicFontStatus) => {
+    setArabicFontState(status);
+    setArabicFontError(null);
+    setArabicFontChecking(false);
+  }, []);
+
   // Load settings + engine state on start.
   useEffect(() => {
     let cancelled = false;
@@ -186,12 +218,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       } catch {
         // Status is also shown in Settings; nothing else to do here.
       }
-      await Promise.all([reloadCapabilities(), reloadEngine()]);
+      await Promise.all([reloadCapabilities(), reloadEngine(), reloadArabicFont()]);
     })();
     return () => {
       cancelled = true;
     };
-  }, [reloadCapabilities, reloadEngine, setLanguage, pushToast]);
+  }, [reloadCapabilities, reloadEngine, reloadArabicFont, setLanguage, pushToast]);
 
   // Apply theme / density / accent to <html>.
   useEffect(() => {
@@ -275,6 +307,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       engine,
       engineError,
       reloadEngine,
+      arabicFont,
+      arabicFontError,
+      arabicFontChecking,
+      reloadArabicFont,
+      setArabicFont,
       toasts,
       pushToast,
       dismissToast,
@@ -300,6 +337,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       engine,
       engineError,
       reloadEngine,
+      arabicFont,
+      arabicFontError,
+      arabicFontChecking,
+      reloadArabicFont,
+      setArabicFont,
       toasts,
       pushToast,
       dismissToast,

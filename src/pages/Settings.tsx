@@ -19,6 +19,7 @@ import { Button } from "../components/Button";
 import { Checkbox, Input } from "../components/Input";
 import { Select } from "../components/Select";
 import { Spinner } from "../components/Spinner";
+import { FontSetupCard } from "../components/FontSetupCard";
 import { IconFolder } from "../components/icons";
 
 const ACCENTS = ["#5B4BE0", "#2563EB", "#0F766E", "#B45309", "#BE123C", "#334155"];
@@ -432,6 +433,8 @@ export function Settings() {
           </>
         ) : null}
       </section>
+
+      <FontSetupCard />
 
       <section className="card">
         <h2 className="card-title">{t("backupTitle")}</h2>

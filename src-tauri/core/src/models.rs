@@ -80,6 +80,13 @@ pub struct ConvertRequest {
     /// requests (retry) deserializable.
     #[serde(default)]
     pub pdf_page_numbers: Option<PageNumbers>,
+    /// Fail the conversion when the engine emits any warning
+    /// (`--fail-if-warnings`, PDF only in this app). Guards against a
+    /// silently glyph-less Arabic PDF (`W_PDF_GLYPH_MISSING`) when the
+    /// Arabic font pack is not installed. `serde(default)` keeps older
+    /// job requests (retry) deserializable.
+    #[serde(default)]
+    pub fail_if_warnings: bool,
 }
 
 /// Page-number style/start for PDF output. The engine's Bates stamp is

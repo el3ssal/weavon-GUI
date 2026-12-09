@@ -10,6 +10,36 @@ All notable changes to weavon-GUI are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added — Guided Arabic font setup (2026-12-10)
+
+- Settings → "Arabic font for PDF": live status probe
+  (`setup --fonts list --dir <data_dir>/fonts`; checking / not
+  installed / installed / check-failed are distinct states — a failed
+  probe never reads as "not installed"), one explicitly consented
+  download (91 KB `DroidNaskh-Regular.ttf`, Apache-2.0, commit-pinned
+  google/fonts URL, engine SHA-256 verification; consent covers that
+  download only and never flips the engine-network setting), or an
+  equal fully-offline install from a user-chosen folder
+  (`--from DIR`, same hash check; wrong/missing file installs
+  nothing).
+- The spawn gate appends `--data-dir=<resolved data dir>` to every
+  convert/build, so the font under `<data_dir>/fonts` is found by
+  conversions — including portable runs, where it stays next to the
+  executable. Offline spawns now also set `WEAVON_OFFLINE=1` in the
+  child environment (the only offline mechanism `setup` accepts).
+- Convert warns when PDF output is chosen and the Arabic font is not
+  installed (link to Settings), and offers a PDF fail-on-warning
+  guard (`--fail-if-warnings`): any engine warning fails the
+  conversion with no output written, instead of a glyph-less PDF.
+- Allowlist grows to 71 long flags (`--fonts list|arabic`,
+  `--data-dir=<absolute>`, `--fail-if-warnings` bare/`=true`, all
+  value-restricted with rejection tests); modal dialogs now trap
+  focus and restore it on close.
+- Verified live against the pinned v0.3.0 binary and by integration
+  tests (absent probe, empty/wrong-hash folder installs nothing,
+  Arabic PDF warns without the font and fails under the guard,
+  folder install then clean guarded PDF).
+
 ### Changed — Engine upgrade to Weavon v0.3.0 + runtime hardening A1 (2026-12-10)
 
 - Engine pin upgraded from v0.2.0 to **v0.3.0** (Pandoc 3.14 baseline;

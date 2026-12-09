@@ -8,6 +8,7 @@
 //! Modules:
 //! - [`models`] — serde types shared with the TypeScript frontend.
 //! - [`engine`] — engine resolution and subprocess execution (argv arrays only).
+//! - [`fonts`] — guided Arabic font setup (`setup --fonts arabic`).
 //! - [`argv`] — shared engine argv builders + hardening policy.
 //! - [`capabilities`] — runtime capability discovery from the real binary.
 //! - [`security`] — path validation and the flag allowlist.
@@ -43,6 +44,7 @@ pub mod citations;
 pub mod db;
 pub mod documents;
 pub mod engine;
+pub mod fonts;
 pub mod hotkey;
 pub mod inspect_extras;
 pub mod jobs;

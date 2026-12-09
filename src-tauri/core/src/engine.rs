@@ -308,13 +308,34 @@ pub fn parse_version_output(output: &str) -> Result<(String, Vec<String>), Strin
     }
 }
 
-/// A resolved Weavon engine binary. Clones share the network policy, so
-/// flipping it in Settings reaches the live job worker and every
+/// Per-spawn network policy. The Settings toggle
+/// (`allow_engine_network`, default off) is the standing policy;
+/// font operations override it per operation so a one-time download
+/// consent never flips the standing policy, and offline font probes
+/// stay offline even when the toggle is on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NetworkPolicy {
+    /// Standing Settings policy (`--offline` + `WEAVON_OFFLINE=1`
+    /// while the toggle is off).
+    Inherit,
+    /// Force offline for this spawn regardless of the toggle
+    /// (font list probe, `--from` folder install).
+    ForceOffline,
+    /// Explicit per-operation user consent for the Arabic font
+    /// download. Only valid for `setup`; rejected for any other
+    /// command so it can never become a general network bypass.
+    ConsentedDownload,
+}
+
+/// A resolved Weavon engine binary. Clones share the network policy
+/// and the app data directory, so flipping the Settings toggle (or
+/// resolving portable mode) reaches the live job worker and every
 /// synchronous op holding a clone.
 #[derive(Debug, Clone)]
 pub struct Engine {
     path: PathBuf,
     allow_network: Arc<AtomicBool>,
+    data_dir: Arc<Mutex<Option<PathBuf>>>,
 }
 
 impl Engine {
@@ -329,7 +350,35 @@ impl Engine {
         Self {
             path,
             allow_network: Arc::new(AtomicBool::new(false)),
+            data_dir: Arc::new(Mutex::new(None)),
         }
+    }
+
+    /// Point the engine at the resolved app data directory
+    /// (installed app-data, or portable `<exe>/data`). Conversions
+    /// and builds then receive `--data-dir=<dir>` so the engine
+    /// finds font packs under `<dir>/fonts` — the same folder
+    /// `setup --fonts … --dir <dir>/fonts` installs into. Without
+    /// this the engine would look in its own default data folder
+    /// and an installed Arabic font would silently not apply
+    /// (verified v0.3.0). Relative paths are made absolute against
+    /// the current directory once, here.
+    pub fn set_data_dir(&self, dir: PathBuf) {
+        let absolute = if dir.is_absolute() {
+            dir
+        } else {
+            std::env::current_dir()
+                .map(|cwd| cwd.join(&dir))
+                .unwrap_or(dir)
+        };
+        *self.data_dir.lock().unwrap_or_else(|e| e.into_inner()) = Some(absolute);
+    }
+
+    pub fn data_dir(&self) -> Option<PathBuf> {
+        self.data_dir
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
     }
 
     /// Allow/deny engine network access. Allowing only drops the
@@ -358,12 +407,59 @@ impl Engine {
     /// Callers pass absolute paths (see `security::absolutize_*`), so the
     /// working directory only affects resources inside documents.
     pub fn command(&self, args: &[String]) -> Result<Command, String> {
+        self.command_with_policy(args, NetworkPolicy::Inherit)
+    }
+
+    /// [`Engine::command`] with an explicit per-spawn network policy
+    /// (see [`NetworkPolicy`]). The child environment is otherwise
+    /// inherited unchanged — no secrets are added; the only variable
+    /// touched is `WEAVON_OFFLINE`: set to `1` whenever the spawn is
+    /// offline (the engine's documented kill switch, and the only
+    /// offline mechanism `setup` accepts — it rejects `--offline`
+    /// with exit 6, verified v0.3.0), and removed for a consented
+    /// font download so an inherited value cannot silently veto the
+    /// user's explicit consent. Proxy variables (`HTTPS_PROXY` /
+    /// `ALL_PROXY`) stay inherited: the engine documents using them
+    /// for the font download.
+    pub fn command_with_policy(
+        &self,
+        args: &[String],
+        policy: NetworkPolicy,
+    ) -> Result<Command, String> {
         crate::security::validate_argv(args)?;
-        let argv = crate::argv::hardened(args, self.allow_network());
+        let first = args.first().map(String::as_str).unwrap_or("");
+        if policy == NetworkPolicy::ConsentedDownload && first != "setup" {
+            return Err(
+                "consented-download network policy is only valid for engine setup".to_string(),
+            );
+        }
+        let allow_network = match policy {
+            NetworkPolicy::Inherit => self.allow_network(),
+            NetworkPolicy::ForceOffline => false,
+            NetworkPolicy::ConsentedDownload => true,
+        };
+        let mut argv = crate::argv::hardened(args, allow_network);
+        // Font packs live under <data_dir>/fonts; convert/build (and
+        // the default conversion) accept --data-dir (verified
+        // v0.3.0, including non-PDF output). Other commands reject
+        // it, so it is appended only where accepted.
+        if crate::argv::is_conversion_argv(args)
+            && !argv.iter().any(|a| a.starts_with("--data-dir"))
+            && let Some(dir) = self.data_dir()
+        {
+            argv.push(format!("--data-dir={}", dir.display()));
+        }
         crate::security::validate_argv(&argv)?;
         let mut cmd = Command::new(&self.path);
         cmd.args(&argv);
         cmd.current_dir(working_dir_for(&argv));
+        if allow_network {
+            if policy == NetworkPolicy::ConsentedDownload {
+                cmd.env_remove("WEAVON_OFFLINE");
+            }
+        } else {
+            cmd.env("WEAVON_OFFLINE", "1");
+        }
         cmd.stdin(Stdio::null());
         cmd.stdout(Stdio::piped());
         cmd.stderr(Stdio::piped());
@@ -374,7 +470,17 @@ impl Engine {
     /// Returns an error on validation failure, spawn failure, or timeout
     /// (child is killed).
     pub fn run(&self, args: &[String], timeout: Duration) -> Result<ChildOutcome, String> {
-        let mut cmd = self.command(args)?;
+        self.run_with_policy(args, timeout, NetworkPolicy::Inherit)
+    }
+
+    /// [`Engine::run`] with an explicit per-spawn network policy.
+    pub fn run_with_policy(
+        &self,
+        args: &[String],
+        timeout: Duration,
+        policy: NetworkPolicy,
+    ) -> Result<ChildOutcome, String> {
+        let mut cmd = self.command_with_policy(args, policy)?;
         let mut child = cmd
             .spawn()
             .map_err(|e| format!("failed to start engine {}: {e}", self.path.display()))?;
@@ -741,5 +847,91 @@ mod tests {
         assert!(!engine.allow_network());
         engine.set_allow_network(true);
         assert!(clone.allow_network());
+    }
+
+    #[test]
+    fn data_dir_appended_to_conversions_only() {
+        let engine = Engine::from_path(PathBuf::from("weavon"));
+        engine.set_data_dir(PathBuf::from("/tmp/app-data"));
+        let args_of = |cmd: &Command| {
+            cmd.get_args()
+                .map(|a| a.to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+        };
+        for base in [
+            vec!["in.md", "-t", "pdf", "-o", "out.pdf"],
+            vec!["convert", "in.md", "-t", "pdf", "-o", "out.pdf"],
+            vec!["build", "in.md", "--output-dir", "/tmp/out"],
+        ] {
+            let argv: Vec<String> = base.iter().map(|s| s.to_string()).collect();
+            let cmd = engine.command(&argv).unwrap();
+            assert!(
+                args_of(&cmd).contains(&"--data-dir=/tmp/app-data".to_string()),
+                "{base:?}"
+            );
+        }
+        for base in [
+            vec!["chunk", "in.md", "-o", "out.jsonl"],
+            vec!["setup", "--fonts", "list", "--dir", "/tmp/app-data/fonts"],
+            vec!["doctor"],
+            vec!["--version"],
+        ] {
+            let argv: Vec<String> = base.iter().map(|s| s.to_string()).collect();
+            let cmd = engine.command(&argv).unwrap();
+            assert!(
+                !args_of(&cmd).iter().any(|a| a.starts_with("--data-dir")),
+                "{base:?}"
+            );
+        }
+        // Clones share the data dir (worker + synchronous ops).
+        assert_eq!(
+            engine.clone().data_dir(),
+            Some(PathBuf::from("/tmp/app-data"))
+        );
+    }
+
+    #[test]
+    fn network_policy_env_and_consent_scope() {
+        let engine = Engine::from_path(PathBuf::from("weavon"));
+        let env_of = |cmd: &Command| {
+            cmd.get_envs()
+                .map(|(k, v)| {
+                    (
+                        k.to_string_lossy().into_owned(),
+                        v.map(|v| v.to_string_lossy().into_owned()),
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        let setup: Vec<String> = ["setup", "--fonts", "arabic", "--dir", "/tmp/data/fonts"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        // Default: offline env set, even for setup (no --offline flag).
+        let cmd = engine
+            .command_with_policy(&setup, NetworkPolicy::ForceOffline)
+            .unwrap();
+        assert!(env_of(&cmd).contains(&("WEAVON_OFFLINE".to_string(), Some("1".to_string()))));
+        // Consented download: WEAVON_OFFLINE explicitly removed.
+        let cmd = engine
+            .command_with_policy(&setup, NetworkPolicy::ConsentedDownload)
+            .unwrap();
+        assert!(env_of(&cmd).contains(&("WEAVON_OFFLINE".to_string(), None)));
+        // Consent never applies to conversions.
+        let convert: Vec<String> = ["in.md", "-t", "html", "-o", "out.html"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        assert!(
+            engine
+                .command_with_policy(&convert, NetworkPolicy::ConsentedDownload)
+                .is_err()
+        );
+        // ForceOffline beats the standing toggle.
+        engine.set_allow_network(true);
+        let cmd = engine
+            .command_with_policy(&setup, NetworkPolicy::ForceOffline)
+            .unwrap();
+        assert!(env_of(&cmd).contains(&("WEAVON_OFFLINE".to_string(), Some("1".to_string()))));
     }
 }

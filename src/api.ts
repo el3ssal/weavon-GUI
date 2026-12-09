@@ -48,6 +48,26 @@ export interface DoctorResult {
   raw: string;
 }
 
+/** Arabic font state, built by the backend from the resolved data
+ * dir (the frontend never constructs paths). A failed probe rejects
+ * — it is never reported as `installed: false`. */
+export interface ArabicFontStatus {
+  installed: boolean;
+  fonts_dir: string;
+  font_path: string;
+  file_name: string;
+  download_url: string;
+  download_bytes: number;
+  license: string;
+  sha256: string;
+}
+
+export interface ArabicFontInstall {
+  status: ArabicFontStatus;
+  /** The engine's own success line. */
+  message: string;
+}
+
 export interface DiffResult {
   output: string;
   /** Blocks added / removed (engine --stats; CriticMarkup spans as fallback). */
@@ -554,6 +574,9 @@ export interface ConvertRequest {
   toc: boolean;
   pdf_watermark: string | null;
   pdf_page_numbers: { style: string; start: number } | null;
+  /** PDF only: fail the conversion on any engine warning
+   * (e.g. missing Arabic glyphs) instead of writing a broken PDF. */
+  fail_if_warnings: boolean;
 }
 
 export interface ChunkRequest {
@@ -577,6 +600,13 @@ export const api = {
   engineStatus: () => invoke<EngineStatus>("engine_status"),
   engineCapabilities: () => invoke<Capabilities>("engine_capabilities"),
   engineDoctor: () => invoke<DoctorResult>("engine_doctor"),
+  arabicFontStatus: () => invoke<ArabicFontStatus>("arabic_font_status"),
+  /** `confirmed` is the explicit per-operation consent from the
+   * download dialog; the backend refuses without it. */
+  arabicFontInstallNetwork: (confirmed: boolean) =>
+    invoke<ArabicFontInstall>("arabic_font_install_network", { confirmed }),
+  arabicFontInstallFromFolder: (from_dir: string) =>
+    invoke<ArabicFontInstall>("arabic_font_install_from_folder", { from_dir }),
 
   submitConvert: (req: ConvertRequest) => invoke<Job>("submit_convert", { req }),
   submitChunk: (req: ChunkRequest) => invoke<Job>("submit_chunk", { req }),

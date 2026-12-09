@@ -51,13 +51,18 @@ setup, not committed) has SHA-256
   `--list-output-formats`: **83** formats (unchanged).
 - All allowlisted flags from the v0.2.0 pin are still present in the
   v0.3.0 `--help-all` / subcommand help surface. The allowlist is now
-  **68 long flags + 7 short flags + 7 forbidden**: 66 long flags as of
+  **71 long flags + 7 short flags + 7 forbidden**: 66 long flags as of
   the v0.3.0 bump, plus `--dry-run` and `--scrub-metadata` added
   2026-12-10 (A1) after live verification — `metadata.rs` had been
-  running them outside the allowlist. Value-bearing flags are
-  restricted: `--compat=native` only, `--pdf-engine=embedded` only,
-  `--diagnostics=json|sarif` only (the `=value` form is required), and
-  `--profile` only `pii|secrets|metadata|all`.
+  running them outside the allowlist — plus `--fonts`,
+  `--data-dir` and `--fail-if-warnings` added 2026-12-10 (B, guided
+  Arabic font setup) after live verification (see below).
+  Value-bearing flags are restricted: `--compat=native` only,
+  `--pdf-engine=embedded` only, `--diagnostics=json|sarif` only (the
+  `=value` form is required), `--profile` only
+  `pii|secrets|metadata|all`, `--fonts` only `list|arabic`,
+  `--data-dir=<absolute path>` only, and `--fail-if-warnings` bare or
+  `=true` only.
 - Subcommands now grouped under category headers in `--help`
   (Convert / Check and compare / AI and retrieval / Project and setup /
   Servers). New since v0.2.0: `merge` (mail merge), `audit`
@@ -70,8 +75,23 @@ setup, not committed) has SHA-256
   document converted to PDF via `--pdf-engine=embedded` and extracted back
   with `weavon extract` round-trips with correct shaping, logical order,
   and mixed RTL/LTR + numbers. **Without** an Arabic font the embedded
-  engine emits `W_PDF_GLYPH_MISSING` and the PDF shows `?` — the app must
-  not promise Arabic PDF output until font provisioning is handled.
+  engine emits `W_PDF_GLYPH_MISSING` and the PDF shows `?`. Font
+  provisioning is now guided in-app (B, 2026-12-10): Settings →
+  "Arabic font for PDF" probes `setup --fonts list --dir
+  <data_dir>/fonts`, installs via one explicitly consented download
+  or an offline `--from DIR` folder (engine SHA-256 verification
+  either way; missing/mismatched file exits 4 and installs nothing;
+  a corrupt installed file probes as `[not installed]`), and the
+  spawn gate appends `--data-dir=<resolved data dir>` to every
+  convert/build so the pack under `<data_dir>/fonts` is actually
+  found (portable runs keep it next to the exe). The download is
+  `DroidNaskh-Regular.ttf`, 91,340 bytes, Apache-2.0, from a
+  commit-pinned `raw.githubusercontent.com/google/fonts` URL;
+  `WEAVON_OFFLINE=1` makes the engine refuse it (exit 61) — `setup`
+  itself rejects `--offline`/`--no-config` (exit 6) but accepts
+  `--compat=native`. Convert also exposes `--fail-if-warnings` for
+  PDF: any warning then fails the conversion (exit 3, no output
+  written) instead of producing a glyph-less PDF.
 - New flags verified present in `--help-all` but **NOT** allowlisted or
   exposed in the UI yet (follow-up):
   `--pdf-prepend=FILE`, `--pdf-append=FILE`,
@@ -122,9 +142,14 @@ Subcommands: `--max-tokens`, `--overlap`, `--dir`, `--check`, `--write`,
 `--pdf-fallback`, `--bibliography`, `--csl`.
 Redact: `--dry-run`, `--scrub-metadata` (with `--profile
 pii|secrets|metadata|all` only).
+Font setup / PDF guard: `--fonts list|arabic` (only values allowed;
+`setup --from <absolute DIR>` / `--dir <absolute DIR>` paths are
+backend-built), `--data-dir=<absolute path>` (backend-built from the
+resolved data dir, convert/build only), `--fail-if-warnings`
+(bare/`=true` only).
 Informational: `--list-input-formats`, `--list-output-formats`,
 `--version`, `--help`. Short: `-f -t -o -s -w -j -h`.
-Total: 68 long + 7 short; source of truth is `ALLOWED_LONG_FLAGS` /
+Total: 71 long + 7 short; source of truth is `ALLOWED_LONG_FLAGS` /
 `ALLOWED_SHORT_FLAGS` / `FORBIDDEN_FLAGS` in
 `src-tauri/core/src/security.rs`.
 **Forbidden:** `--filter`, `--lua-filter` (no auto-run of untrusted code),
@@ -170,7 +195,7 @@ then re-verify; a partial bump breaks CI or the version gate:
 4. This file, `README.md` (engine pin + hashes), and
    `THIRD_PARTY_NOTICES.md` (version, hashes, Pandoc-compat note).
 5. Re-verify against the new binary, live: `--version` shape, format
-   list counts, every allowlisted flag still exists (68 long + 7 short),
+   list counts, every allowlisted flag still exists (71 long + 7 short),
    the hardening matrix above per command, diagnostics JSON shape and
    stream, exit codes the parsers rely on (lint 0/1, usage errors),
    and the parsers (inspect `--json`, lint diagnostics, diff `--stats`,

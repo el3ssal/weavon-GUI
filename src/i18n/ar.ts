@@ -115,7 +115,7 @@ export const ar: Dict = {
   convertWatermarkPdfOnly: "متاحة فقط عندما تكون صيغة الإخراج PDF.",
   convertWatermarkPreview: "معاينة (تقريبية)",
   convertWatermarkArabicWarning:
-    "نص العلامة المائية العربي يحتاج خط المحرك العربي (weavon setup --fonts arabic). بدونه يُظهر PDF علامة ؟ بدل الحروف العربية — راجع سجل المهمة بحثًا عن تحذير الحروف.",
+    "نص العلامة المائية العربي يحتاج الخط العربي (الإعدادات ← الخط العربي لملفات PDF). بدونه يُظهر PDF علامة ؟ بدل الحروف العربية — راجع سجل المهمة بحثًا عن تحذير الحروف.",
   convertWatermarkEmpty: "أدخل نص العلامة المائية أو أوقفها.",
   convertPageNumbers: "أرقام صفحات PDF",
   convertPageNumbersHint:
@@ -128,7 +128,7 @@ export const ar: Dict = {
   convertPageNumbersStylePadded: "أصفار بادئة (001, 002)",
   convertPageNumbersStart: "البدء من",
   convertPageNumbersArabicWarning:
-    "التسمية العربية تحتاج خط المحرك العربي (weavon setup --fonts arabic). بدونه تظهر التسمية ؟ بدل الحروف العربية — والأرقام تُطبع رغم ذلك.",
+    "التسمية العربية تحتاج الخط العربي (الإعدادات ← الخط العربي لملفات PDF). بدونه تظهر التسمية ؟ بدل الحروف العربية — والأرقام تُطبع رغم ذلك.",
   convertPageNumbersInvalidStart: "يجب أن تبدأ أرقام الصفحات برقم صحيح بين 1 و999999.",
   convertOverwrite: "الكتابة فوق المخرجات الموجودة",
   convertOverwriteHint: "عند إيقافه، يُسأل أولًا قبل الكتابة فوق ملف موجود.",
@@ -324,6 +324,39 @@ export const ar: Dict = {
   settingsEngineNetwork: "السماح للمحرك باستخدام الشبكة",
   settingsEngineNetworkHint:
     "معطَّل افتراضيًا: تعمل التحويلات والبناء دون اتصال، فلا تُجلب الصور أو التضمينات البعيدة في المستند. فعّله فقط لمستندات تثق بها وتحتاج موارد بعيدة.",
+fontArabicTitle: "الخط العربي لملفات PDF",
+  fontArabicHint:
+    "محرك PDF المدمج يأتي دون خط عربي، فيظهر النص العربي في PDF على شكل ؟ حتى تُثبَّت حزمة الخط العربي. تثبيتها مرة واحدة يصلح كل تحويل PDF بعد ذلك.",
+  fontArabicChecking: "جارٍ فحص الخط العربي…",
+  fontArabicInstalled: "مثبّت",
+  fontArabicNotInstalled: "غير مثبّت",
+  fontArabicCheckFailed: "فشل فحص الخط — هذا لا يعني أن الخط غير موجود.",
+  fontArabicRetry: "إعادة الفحص",
+  fontArabicPath: "ملف الخط",
+  fontArabicDownload: "تنزيل وتثبيت",
+  fontArabicFromFolder: "التثبيت من مجلد (دون اتصال)",
+  fontArabicFromFolderHint:
+    "اختر مجلدًا يحتوي على DroidNaskh-Regular.ttf. يتحقق المحرك من بصمة SHA-256 قبل التثبيت؛ والملف الخاطئ أو التالف لا يثبّت شيئًا. لا تُستخدم الشبكة.",
+  fontArabicInstalling: "جارٍ تثبيت الخط العربي…",
+  fontArabicInstalledToast: "ثُبّت الخط العربي. تحويلات PDF العربية ستضمّنه من الآن.",
+  fontArabicConsentTitle: "تنزيل الخط العربي؟",
+  fontArabicConsentWhat:
+    "سيُنزَّل ملف واحد، DroidNaskh-Regular.ttf (نحو 91 كيلوبايت، ترخيص Apache-2.0)، ويُثبَّت في مجلد بيانات التطبيق. يتحقق المحرك من بصمة SHA-256 المثبّتة للملف قبل تثبيته.",
+  fontArabicConsentFrom: "عنوان التنزيل",
+  fontArabicConsentOnce:
+    "هذه الموافقة تخص هذا التنزيل الواحد فقط. لا تفعّل إعداد شبكة المحرك، وتبقى التحويلات دون اتصال ما لم تغيّر ذلك الإعداد بنفسك.",
+  fontArabicConsentOffline:
+    "تفضّل بلا شبكة؟ ألغِ واستخدم \"التثبيت من مجلد (دون اتصال)\" بدلًا من ذلك — يثبّت الملف المتحقق نفسه من مجلد تختاره.",
+  fontArabicConsentConfirm: "تنزيل وتثبيت",
+  convertFailIfWarnings: "الفشل عند تحذير المحرك (PDF)",
+  convertFailIfWarningsHint:
+    "يوقف التحويل بخطأ بدل كتابة PDF عندما يبلّغ المحرك عن أي تحذير — مثل غياب الحروف العربية عندما لا يكون الخط العربي مثبّتًا. لا يُكتب أي ملف إخراج.",
+  convertFailIfWarningsPdfOnly: "متاح فقط عندما تكون صيغة الإخراج PDF.",
+  convertArabicFontMissing:
+    "الخط العربي غير مثبّت، فيظهر النص العربي في PDF هذا على شكل ؟. ثبّته مرة واحدة من الإعدادات، أو فعّل \"الفشل عند تحذير المحرك\" للإيقاف بدل إنتاج PDF معطوب.",
+  convertArabicFontCheckFailed:
+    "فشل فحص الخط العربي، فلا يمكن ضمان الحروف العربية في PDF هذا. راجع الإعدادات للتفاصيل.",
+  convertArabicFontOpenSettings: "فتح الإعدادات",
   engineOutputTruncated:
     "اقتُطعت مخرجات المحرك (حد 8 MiB) — لا تظهر المخرجات كاملة.",
   settingsRunDoctor: "تشغيل التشخيص",

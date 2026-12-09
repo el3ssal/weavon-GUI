@@ -18,6 +18,7 @@ use weavon_gui_core::ai::{AiEditStore, KeyringSecretStore};
 use weavon_gui_core::capabilities::CapabilityRegistry;
 use weavon_gui_core::db::Database;
 use weavon_gui_core::engine::Engine;
+use weavon_gui_core::fonts::{ArabicFontInstall, ArabicFontStatus};
 use weavon_gui_core::jobs::{self, JobManager};
 use weavon_gui_core::mobile::plugins::{Permission, PluginManifest, PolicyDecision, PolicyStore};
 use weavon_gui_core::models::{
@@ -82,6 +83,63 @@ fn engine_capabilities(state: tauri::State<'_, AppState>) -> Result<Capabilities
 fn engine_doctor(state: tauri::State<'_, AppState>) -> Result<DoctorResult, String> {
     let raw = state.manager.engine().doctor()?;
     Ok(DoctorResult { raw })
+}
+
+// ---------------------------------------------------------------------------
+// Arabic font setup (guided `setup --fonts arabic`)
+// ---------------------------------------------------------------------------
+
+/// Arabic font probe. Async + spawn_blocking: it runs the engine.
+/// The data dir comes from the resolved storage layout (installed
+/// app-data or portable `data/`); the frontend never builds paths.
+/// A failed probe is an error, never "not installed".
+#[tauri::command]
+async fn arabic_font_status(state: tauri::State<'_, AppState>) -> Result<ArabicFontStatus, String> {
+    let engine = state.manager.engine().clone();
+    let data_dir = PathBuf::from(&state.portable.data_dir);
+    tauri::async_runtime::spawn_blocking(move || {
+        weavon_gui_core::fonts::arabic_font_status(&engine, &data_dir)
+    })
+    .await
+    .map_err(|e| format!("Arabic font check task failed: {e}"))?
+}
+
+/// Download + install the Arabic font. `confirmed` is the explicit
+/// per-operation consent from the UI dialog; the core refuses
+/// without it. One download only — the standing engine-network
+/// Settings policy is not changed.
+#[tauri::command]
+async fn arabic_font_install_network(
+    state: tauri::State<'_, AppState>,
+    confirmed: bool,
+) -> Result<ArabicFontInstall, String> {
+    let engine = state.manager.engine().clone();
+    let data_dir = PathBuf::from(&state.portable.data_dir);
+    tauri::async_runtime::spawn_blocking(move || {
+        weavon_gui_core::fonts::install_arabic_network(&engine, &data_dir, confirmed)
+    })
+    .await
+    .map_err(|e| format!("Arabic font download task failed: {e}"))?
+}
+
+/// Install the Arabic font from a user-chosen folder, fully offline
+/// (engine verifies the pinned SHA-256; nothing installs on mismatch).
+#[tauri::command]
+async fn arabic_font_install_from_folder(
+    state: tauri::State<'_, AppState>,
+    from_dir: String,
+) -> Result<ArabicFontInstall, String> {
+    let engine = state.manager.engine().clone();
+    let data_dir = PathBuf::from(&state.portable.data_dir);
+    tauri::async_runtime::spawn_blocking(move || {
+        weavon_gui_core::fonts::install_arabic_from_folder(
+            &engine,
+            &data_dir,
+            &PathBuf::from(&from_dir),
+        )
+    })
+    .await
+    .map_err(|e| format!("Arabic font install task failed: {e}"))?
 }
 
 // ---------------------------------------------------------------------------
@@ -1491,6 +1549,11 @@ pub fn run() {
             if let Some(warning) = &portable.warning {
                 eprintln!("weavon-GUI: {warning}");
             }
+            // Conversions/builds get --data-dir=<resolved data dir>
+            // from the spawn gate, so the engine finds font packs
+            // under <data dir>/fonts (portable runs keep the Arabic
+            // font next to the exe). Clones share it.
+            engine.set_data_dir(PathBuf::from(&portable.data_dir));
             let db_path = PathBuf::from(&portable.data_dir).join("weavon-gui.db");
             let db = Arc::new(
                 Database::open(&db_path)
@@ -1607,6 +1670,9 @@ pub fn run() {
             engine_status,
             engine_capabilities,
             engine_doctor,
+            arabic_font_status,
+            arabic_font_install_network,
+            arabic_font_install_from_folder,
             submit_convert,
             submit_chunk,
             run_diff,

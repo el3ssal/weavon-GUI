@@ -35,6 +35,7 @@ interface PresetOptions {
   pdf_engine?: string | null;
   pdf_watermark?: string | null;
   pdf_page_numbers?: { style: string; start: number } | null;
+  fail_if_warnings?: boolean;
 }
 
 const PAGE_NUMBER_STYLES = ["plain", "page", "arabic", "padded"] as const;
@@ -68,6 +69,9 @@ export function Convert() {
     setActiveJobs,
     pendingDrop,
     consumeDrop,
+    navigate,
+    arabicFont,
+    arabicFontError,
   } = useApp();
   const { t } = useI18n();
 
@@ -83,6 +87,7 @@ export function Convert() {
   const [pageNumbersOn, setPageNumbersOn] = useState(false);
   const [pageNumberStyle, setPageNumberStyle] = useState<PageNumberStyle>("plain");
   const [pageNumberStart, setPageNumberStart] = useState("1");
+  const [failIfWarnings, setFailIfWarnings] = useState(false);
   const [presets, setPresets] = useState<Preset[]>([]);
   const [presetName, setPresetName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -198,6 +203,7 @@ export function Convert() {
       } else {
         setPageNumbersOn(false);
       }
+      setFailIfWarnings(opts.fail_if_warnings === true);
     } catch {
       // A preset with unparseable options still applies its formats.
     }
@@ -218,6 +224,7 @@ export function Convert() {
           Number(pageNumberStart) <= 999999
             ? { style: pageNumberStyle, start: Number(pageNumberStart) }
             : null,
+        fail_if_warnings: failIfWarnings && toFormat === "pdf",
       };
       await api.savePreset({
         name: presetName.trim(),
@@ -299,6 +306,7 @@ export function Convert() {
               pdf_page_numbers: pageNumbersActive
                 ? { style: pageNumberStyle, start: pageNumberStartValue }
                 : null,
+              fail_if_warnings: failIfWarnings && toFormat === "pdf",
             });
             jobs.push(job);
             setFiles((prev) => prev.map((e) => (e.path === f.path ? { ...e, job } : e)));
@@ -335,7 +343,7 @@ export function Convert() {
     } finally {
       if (runId.current === myRun) setBusy(false);
     }
-  }, [files, fromFormat, toFormat, outputDir, pdfEngine, standalone, toc, watermarkActive, watermarkText, pageNumbersActive, pageNumberStyle, pageNumberStartValue]);
+  }, [files, fromFormat, toFormat, outputDir, pdfEngine, standalone, toc, watermarkActive, watermarkText, pageNumbersActive, pageNumberStyle, pageNumberStartValue, failIfWarnings]);
 
   const startConvert = () => {
     if (!canConvert) return;
@@ -653,6 +661,33 @@ export function Convert() {
                   </span>
                 </div>
               </div>
+            </div>
+          ) : null}
+          <Checkbox
+            label={t("convertFailIfWarnings")}
+            hint={
+              toFormat === "pdf"
+                ? t("convertFailIfWarningsHint")
+                : t("convertFailIfWarningsPdfOnly")
+            }
+            checked={failIfWarnings}
+            onChange={setFailIfWarnings}
+            disabled={busy || toFormat !== "pdf"}
+          />
+          {toFormat === "pdf" && arabicFont && !arabicFont.installed ? (
+            <div className="row-wrap" role="note">
+              <span className="pill pill-warning">{t("fontArabicNotInstalled")}</span>
+              <span style={{ fontSize: 13 }}>{t("convertArabicFontMissing")}</span>
+              <Button size="sm" variant="ghost" onClick={() => navigate("settings")}>
+                {t("convertArabicFontOpenSettings")}
+              </Button>
+            </div>
+          ) : toFormat === "pdf" && arabicFontError ? (
+            <div className="row-wrap" role="note">
+              <span style={{ fontSize: 13 }}>{t("convertArabicFontCheckFailed")}</span>
+              <Button size="sm" variant="ghost" onClick={() => navigate("settings")}>
+                {t("convertArabicFontOpenSettings")}
+              </Button>
             </div>
           ) : null}
         </div>

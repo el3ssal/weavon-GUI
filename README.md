@@ -52,7 +52,11 @@ hotkey, real-key AI).
   confirmation, per-file job status, cancellation, job history. Optional
   text watermark for PDF output (engine `--pdf-watermark`: centered
   diagonal, light gray, fixed style — only the text is configurable;
-  Arabic text needs the engine's Arabic font, warned about in the UI).
+  Arabic text needs the Arabic font — guided setup in Settings →
+  "Arabic font for PDF", warned about in Convert). Optional
+  fail-on-warning guard for PDF (`--fail-if-warnings`): any engine
+  warning, e.g. missing Arabic glyphs, fails the conversion instead
+  of writing a broken PDF.
   Optional PDF page numbers (engine `--pdf-bates`: fixed bottom-right
   stamp; styles `1` / `Page 1` / `صفحة 1` / `001` plus start-at — no
   position or total-pages option exists in the engine; PDF only,
@@ -163,7 +167,7 @@ details and limits: [docs/PORTABLE.md](docs/PORTABLE.md).
 | Layer | Choice |
 |---|---|
 | Desktop shell | Tauri **2.13.0** (resolved in `src-tauri/Cargo.lock`; `Cargo.toml` requires `tauri = "2"`, a compatible range, not an exact pin — NOT Tauri 3 alpha) |
-| Backend | Rust (stable 1.100.1, edition 2024); shared core crate `weavon_gui_core` + Tauri app crate (97 commands) |
+| Backend | Rust (stable 1.100.1, edition 2024); shared core crate `weavon_gui_core` + Tauri app crate (100 commands) |
 | Frontend | React 19 + TypeScript + Vite (16 pages, i18n en/ar) |
 | Persistence | SQLite (`rusqlite` 0.32.1, bundled) — migrations v1–v3, FTS5 |
 | Engine | Weavon **v0.3.0** bundled as a sidecar binary (see `docs/ENGINE_PIN.md`) |
@@ -224,7 +228,7 @@ the host triple → `weavon` on `PATH`.
 - Engine invoked via argv arrays only — never shell strings, never
   `shell=true`, never string-interpolated commands.
 - One spawn gate (`Engine::command`): every invocation is validated
-  against the v0.3.0 flag allowlist (68 long + 7 short flags; 7 forbidden,
+  against the v0.3.0 flag allowlist (71 long + 7 short flags; 7 forbidden,
   including `--allow-network` and `--trust-config`), hardened per command
   category (`--compat=native` everywhere it is accepted; `--no-config`,
   `--offline` and `--diagnostics=json` on convert/build; lint gets
@@ -253,7 +257,7 @@ weavon-GUI/
     core/               weavon_gui_core: adapter, capabilities, jobs, db,
                         documents, editor, templates, workflows, OCR, AI,
                         search, mobile/* (Android-ready shared core)
-    src/                Tauri app crate: lib.rs (97 commands), main.rs
+    src/                Tauri app crate: lib.rs (100 commands), main.rs
     binaries/           Weavon engine binary (fetched at setup) + README
     capabilities/       Tauri capability sets (least privilege)
     installer/          custom NSIS template (context menu + Send To)

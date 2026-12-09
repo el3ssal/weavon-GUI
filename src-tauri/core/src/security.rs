@@ -81,6 +81,12 @@ pub const ALLOWED_LONG_FLAGS: &[&str] = &[
     // Redact (metadata preview/strip; verified v0.3.0 live, A1).
     "dry-run",
     "scrub-metadata",
+    // Arabic font setup + PDF glyph guard (verified v0.3.0 live, B):
+    // setup --fonts list|arabic [--from DIR] --dir DIR, and
+    // convert/build --data-dir=<abs> --fail-if-warnings.
+    "fonts",
+    "data-dir",
+    "fail-if-warnings",
     // Informational.
     "list-input-formats",
     "list-output-formats",
@@ -156,6 +162,25 @@ pub fn validate_flag(flag: &str) -> Result<(), String> {
             ("profile", Some(v)) if !matches!(v, "pii" | "secrets" | "metadata" | "all") => Err(
                 format!("only --profile pii|secrets|metadata|all is allowed, got --profile={v}"),
             ),
+            // Font pack: only the Arabic pack and its list probe are
+            // exposed; other packs/groups (all/cjk/…) would download
+            // files the user never asked for.
+            ("fonts", Some(v)) if !matches!(v, "list" | "arabic") => Err(format!(
+                "only --fonts list or --fonts arabic is allowed, got --fonts={v}"
+            )),
+            // --data-dir is built by the backend from the resolved app
+            // data dir, always in =<absolute path> form; a relative or
+            // bare form would make font lookup depend on the child CWD.
+            ("data-dir", v) => match v {
+                Some(path) if is_absolute_path_value(path) => Ok(()),
+                _ => Err("only --data-dir=<absolute path> is allowed".to_string()),
+            },
+            // Bare or =true only: =false would silently disable the
+            // guard the user explicitly turned on.
+            ("fail-if-warnings", v) if !matches!(v, None | Some("true")) => Err(format!(
+                "only --fail-if-warnings or --fail-if-warnings=true is allowed, got --fail-if-warnings{}",
+                v.map(|v| format!("={v}")).unwrap_or_default()
+            )),
             ("pdf-watermark", v) => match v {
                 Some(text) => validate_watermark_text(text).map(|_| ()),
                 None => Err("--pdf-watermark requires =TEXT".to_string()),
@@ -249,6 +274,23 @@ pub fn validate_bates_spec(spec: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Absolute-path check for flag values that arrive as strings
+/// (`--data-dir=…`): Unix `/…`, Windows `C:\…` / `C:/…`, or UNC `\\…`.
+/// NUL bytes are always rejected.
+pub fn is_absolute_path_value(value: &str) -> bool {
+    if value.is_empty() || value.contains('\0') {
+        return false;
+    }
+    if value.starts_with('/') || value.starts_with("\\\\") {
+        return true;
+    }
+    let bytes = value.as_bytes();
+    bytes.len() >= 3
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && (bytes[2] == b'\\' || bytes[2] == b'/')
+}
+
 /// Validate a whole argv slice: every token starting with `-` must pass
 /// [`validate_flag`]. Also rejects a bare `--` separator being smuggled in
 /// as a flag value (positional args after `--` are not used by this app).
@@ -256,6 +298,40 @@ pub fn validate_argv(argv: &[String]) -> Result<(), String> {
     let mut i = 0;
     while i < argv.len() {
         let arg = &argv[i];
+        if arg == "--fonts" {
+            // Separate-value form (the shape argv builders produce):
+            // only the list probe and the Arabic pack.
+            match argv.get(i + 1).map(String::as_str) {
+                Some("list" | "arabic") => {
+                    i += 2;
+                    continue;
+                }
+                other => {
+                    return Err(format!(
+                        "only --fonts list or --fonts arabic is allowed, got --fonts{}",
+                        other.map(|v| format!(" {v}")).unwrap_or_default()
+                    ));
+                }
+            }
+        }
+        if argv.first().map(String::as_str) == Some("setup")
+            && matches!(arg.as_str(), "--from" | "--dir")
+        {
+            // setup paths are backend-built absolute paths; a relative
+            // value would resolve against the child working directory.
+            match argv.get(i + 1).map(String::as_str) {
+                Some(path) if is_absolute_path_value(path) => {
+                    i += 2;
+                    continue;
+                }
+                other => {
+                    return Err(format!(
+                        "setup {arg} requires an absolute path, got {arg}{}",
+                        other.map(|v| format!(" {v}")).unwrap_or_default()
+                    ));
+                }
+            }
+        }
         if arg == "--profile" {
             // Separate-value form: the next token is the value and must be
             // one of the verified profiles (never another flag).
@@ -527,7 +603,7 @@ mod tests {
         .map(|s| s.to_string())
         .collect();
         assert!(validate_argv(&argv).is_ok());
-        assert_eq!(ALLOWED_LONG_FLAGS.len(), 68);
+        assert_eq!(ALLOWED_LONG_FLAGS.len(), 71);
     }
 
     #[test]
@@ -660,5 +736,69 @@ mod tests {
             Some(Path::new("/tmp/out")),
         );
         assert_eq!(out, PathBuf::from("/tmp/out/note.pdf"));
+    }
+
+    #[test]
+    fn font_setup_flags_are_restricted() {
+        // B: fonts/data-dir/fail-if-warnings with pinned values only.
+        for ok in [
+            "--fonts=list",
+            "--fonts=arabic",
+            "--data-dir=/tmp/app-data",
+            r"--data-dir=C:\Users\a\AppData\Roaming\weavon-gui",
+            "--fail-if-warnings",
+            "--fail-if-warnings=true",
+        ] {
+            assert!(validate_flag(ok).is_ok(), "{ok}");
+        }
+        for bad in [
+            "--fonts=all",
+            "--fonts=cjk",
+            "--fonts=japanese",
+            "--fonts=",
+            "--data-dir",
+            "--data-dir=relative/path",
+            "--data-dir=",
+            "--fail-if-warnings=false",
+            "--fail-if-warnings=yes",
+        ] {
+            assert!(validate_flag(bad).is_err(), "{bad} should be rejected");
+        }
+        let argv = |parts: &[&str]| parts.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert!(
+            validate_argv(&argv(&[
+                "setup",
+                "--fonts",
+                "list",
+                "--dir",
+                "/tmp/data/fonts"
+            ]))
+            .is_ok()
+        );
+        assert!(
+            validate_argv(&argv(&[
+                "setup",
+                "--fonts",
+                "arabic",
+                "--from",
+                "/tmp/from",
+                "--dir",
+                "/tmp/data/fonts"
+            ]))
+            .is_ok()
+        );
+        for bad in [
+            argv(&["setup", "--fonts", "all", "--dir", "/tmp/data/fonts"]),
+            argv(&["setup", "--fonts"]),
+            argv(&[
+                "setup", "--fonts", "arabic", "--from", "relative", "--dir", "/tmp/f",
+            ]),
+            argv(&["setup", "--fonts", "arabic", "--dir", "relative/fonts"]),
+            argv(&["setup", "--fonts", "arabic", "--as-pandoc"]),
+        ] {
+            // --as-pandoc is not allowlisted at all: drop-in mode is
+            // never reachable through this gate.
+            assert!(validate_argv(&bad).is_err(), "{bad:?} should be rejected");
+        }
     }
 }
