@@ -22,11 +22,13 @@
 //! `[{"kind","status","error","output_path"}, ...]` with status one of
 //! `"succeeded" | "failed" | "skipped"`.
 
+use crate::argv::{build_argv, chunk_argv};
 use crate::db::Database;
 use crate::documents::write_document;
 use crate::engine::Engine;
-use crate::jobs::{last_lines, spawn_and_wait};
+use crate::jobs::spawn_and_wait;
 use crate::markdown::{merge_documents, slugify, split_by_heading};
+use crate::models::ConvertRequest;
 use crate::models::WorkflowDef;
 use crate::security;
 use serde::{Deserialize, Serialize};
@@ -41,6 +43,11 @@ pub struct StepResult {
     pub status: String,
     pub error: Option<String>,
     pub output_path: Option<String>,
+    /// Engine output hit the capture cap during this step.
+    #[serde(default)]
+    pub truncated_stdout: bool,
+    #[serde(default)]
+    pub truncated_stderr: bool,
 }
 
 impl StepResult {
@@ -50,6 +57,8 @@ impl StepResult {
             status: "succeeded".to_string(),
             error: None,
             output_path,
+            truncated_stdout: false,
+            truncated_stderr: false,
         }
     }
 
@@ -59,6 +68,8 @@ impl StepResult {
             status: "failed".to_string(),
             error: Some(error),
             output_path: None,
+            truncated_stdout: false,
+            truncated_stderr: false,
         }
     }
 
@@ -68,12 +79,21 @@ impl StepResult {
             status: "skipped".to_string(),
             error: None,
             output_path: None,
+            truncated_stdout: false,
+            truncated_stderr: false,
         }
     }
 }
 
 fn succeeded_with_output(kind: &str, output: &str) -> StepResult {
     StepResult::succeeded(kind, Some(output.to_string()))
+}
+
+fn succeeded_engine(kind: &str, output: &str, out: &crate::engine::ChildOutcome) -> StepResult {
+    let mut result = succeeded_with_output(kind, output);
+    result.truncated_stdout = out.truncated_stdout;
+    result.truncated_stderr = out.truncated_stderr;
+    result
 }
 
 // -- params_json helpers ----------------------------------------------------
@@ -137,23 +157,29 @@ fn run_convert_step(
     let input_path = req_string(params, "convert", "input_path")?;
     let from_format = opt_string(params, "from_format").unwrap_or_else(|| "markdown".to_string());
     let to_format = req_string(params, "convert", "to_format")?;
-    let input = PathBuf::from(&input_path);
-    security::validate_input_path(&input)?;
+    let input = security::absolutize_input(Path::new(&input_path))?;
+    let input_path = input.display().to_string();
     let output = match opt_string(params, "output_path") {
         Some(p) => PathBuf::from(p),
         None => security::default_output_path(&input, &to_format, None),
     };
-    let output = security::validate_output_path(&input, &output)?;
-    let argv: Vec<String> = vec![
-        input_path.clone(),
-        "-f".to_string(),
-        from_format.clone(),
-        "-t".to_string(),
-        to_format.clone(),
-        "-o".to_string(),
-        output.display().to_string(),
-    ];
-    security::validate_argv(&argv)?;
+    let output = security::absolutize_output(&input, &output)?;
+    // Same shared builder as convert jobs; workflow steps simply carry
+    // no standalone/toc/pdf options (their params contract has none).
+    let req = ConvertRequest {
+        input_path: input_path.clone(),
+        from_format: from_format.clone(),
+        to_format: to_format.clone(),
+        output_path: Some(output.display().to_string()),
+        output_dir: None,
+        overwrite: true,
+        pdf_engine: None,
+        standalone: false,
+        toc: false,
+        pdf_watermark: None,
+        pdf_page_numbers: None,
+    };
+    let argv = crate::argv::convert_argv(&req, &output.display().to_string());
     let out = spawn_and_wait(engine, &argv, cancel)?;
     if out.cancelled {
         return Err("cancelled by user".to_string());
@@ -162,13 +188,14 @@ fn run_convert_step(
         return Err(format!(
             "engine exited with {}: {}",
             out.status,
-            last_lines(&out.stderr, 5)
+            out.error_detail()
         ));
     }
     let _ = db.record_recent(&input_path, Some(&from_format));
-    Ok(succeeded_with_output(
+    Ok(succeeded_engine(
         "convert",
         &output.display().to_string(),
+        &out,
     ))
 }
 
@@ -180,8 +207,8 @@ fn run_chunk_step(
 ) -> Result<StepResult, String> {
     let input_path = req_string(params, "chunk", "input_path")?;
     let max_tokens = opt_u32(params, "max_tokens", 512);
-    let input = PathBuf::from(&input_path);
-    security::validate_input_path(&input)?;
+    let input = security::absolutize_input(Path::new(&input_path))?;
+    let input_path = input.display().to_string();
     let output = match opt_string(params, "output_path") {
         Some(p) => PathBuf::from(p),
         None => {
@@ -195,19 +222,10 @@ fn run_chunk_step(
                 .unwrap_or_else(|| PathBuf::from(format!("{stem}.jsonl")))
         }
     };
-    let output = security::validate_output_path(&input, &output)?;
+    let output = security::absolutize_output(&input, &output)?;
     // Overlap is not part of the frontend contract; the engine gets 0.
-    let argv: Vec<String> = vec![
-        "chunk".to_string(),
-        input_path.clone(),
-        "--max-tokens".to_string(),
-        max_tokens.to_string(),
-        "--overlap".to_string(),
-        "0".to_string(),
-        "-o".to_string(),
-        output.display().to_string(),
-    ];
-    security::validate_argv(&argv)?;
+    // Same shared builder as chunk jobs.
+    let argv = chunk_argv(&input_path, max_tokens, 0, &output.display().to_string());
     let out = spawn_and_wait(engine, &argv, cancel)?;
     if out.cancelled {
         return Err("cancelled by user".to_string());
@@ -216,13 +234,14 @@ fn run_chunk_step(
         return Err(format!(
             "engine exited with {}: {}",
             out.status,
-            last_lines(&out.stderr, 5)
+            out.error_detail()
         ));
     }
     let _ = db.record_recent(&input_path, None);
-    Ok(succeeded_with_output(
+    Ok(succeeded_engine(
         "chunk",
         &output.display().to_string(),
+        &out,
     ))
 }
 
@@ -231,20 +250,21 @@ fn run_merge_step(params: &serde_json::Value) -> Result<StepResult, String> {
     let separator = opt_string(params, "separator").unwrap_or_default();
     let output_path = req_string(params, "merge", "output_path")?;
     let mut docs = Vec::new();
+    let mut abs_inputs: Vec<PathBuf> = Vec::new();
     for p in &input_paths {
-        let path = PathBuf::from(p);
-        security::validate_input_path(&path)?;
+        let path = security::absolutize_input(Path::new(p))?;
+        abs_inputs.push(path.clone());
         docs.push(
             std::fs::read_to_string(&path)
                 .map_err(|e| format!("cannot read {}: {e}", path.display()))?,
         );
     }
     let merged = merge_documents(&docs, &separator);
-    let output = PathBuf::from(&output_path);
-    let first = PathBuf::from(&input_paths[0]);
-    security::validate_output_path(&first, &output)?;
-    for p in &input_paths[1..] {
-        if Path::new(p) == output.as_path() {
+    let first = abs_inputs[0].clone();
+    let output = security::absolutize_output(&first, Path::new(&output_path))?;
+    let output_path = output.display().to_string();
+    for p in &abs_inputs[1..] {
+        if p == &output {
             return Err("output path must not be the same file as an input".to_string());
         }
     }
@@ -256,14 +276,12 @@ fn run_split_step(params: &serde_json::Value) -> Result<StepResult, String> {
     let input_path = req_string(params, "split", "input_path")?;
     let level = opt_u32(params, "level", 2);
     let output_dir = req_string(params, "split", "output_dir")?;
-    let input = PathBuf::from(&input_path);
-    security::validate_input_path(&input)?;
+    let input = security::absolutize_input(Path::new(&input_path))?;
     let text = std::fs::read_to_string(&input)
         .map_err(|e| format!("cannot read {}: {e}", input.display()))?;
     let parts = split_by_heading(&text, level);
-    let dir = PathBuf::from(&output_dir);
-    std::fs::create_dir_all(&dir)
-        .map_err(|e| format!("cannot create output directory {}: {e}", dir.display()))?;
+    let dir = security::absolutize_dir(Path::new(&output_dir), true)?;
+    let output_dir = dir.display().to_string();
     let mut used_names: Vec<String> = Vec::new();
     for (i, (title, content)) in parts.iter().enumerate() {
         let slug = slugify(title);
@@ -293,22 +311,18 @@ fn run_build_step(
     let inputs = req_string_list(params, "build", "inputs")?;
     let output_dir = req_string(params, "build", "output_dir")?;
     let target = opt_string(params, "target");
+    let mut abs_inputs: Vec<String> = Vec::new();
     for input in &inputs {
-        security::validate_input_path(Path::new(input))?;
+        abs_inputs.push(
+            security::absolutize_input(Path::new(input))?
+                .display()
+                .to_string(),
+        );
     }
-    let dir = PathBuf::from(&output_dir);
-    std::fs::create_dir_all(&dir)
-        .map_err(|e| format!("cannot create output directory {}: {e}", dir.display()))?;
-    let mut argv: Vec<String> = vec!["build".to_string()];
-    argv.extend(inputs.iter().cloned());
-    argv.push("--output-dir".to_string());
-    argv.push(output_dir.clone());
-    if let Some(target) = &target {
-        argv.push("-t".to_string());
-        argv.push(target.clone());
-    }
-    // NEVER --trust-config.
-    security::validate_argv(&argv)?;
+    let dir = security::absolutize_dir(Path::new(&output_dir), true)?;
+    let output_dir = dir.display().to_string();
+    // Same shared builder as build jobs. NEVER --trust-config.
+    let argv = build_argv(&abs_inputs, &output_dir, target.as_deref());
     let out = spawn_and_wait(engine, &argv, cancel)?;
     if out.cancelled {
         return Err("cancelled by user".to_string());
@@ -317,10 +331,10 @@ fn run_build_step(
         return Err(format!(
             "engine exited with {}: {}",
             out.status,
-            last_lines(&out.stderr, 5)
+            out.error_detail()
         ));
     }
-    Ok(succeeded_with_output("build", &output_dir))
+    Ok(succeeded_engine("build", &output_dir, &out))
 }
 
 /// Run the steps of `def` sequentially against the real engine.

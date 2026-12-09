@@ -152,6 +152,13 @@ pub struct DiffResult {
     #[serde(default)]
     pub words_removed: u32,
     pub format: String,
+    /// Engine stdout hit the capture cap (parser paths fail instead of
+    /// returning partial data, so this is normally false there).
+    #[serde(default)]
+    pub truncated_stdout: bool,
+    /// Engine stderr hit the capture cap; warnings may be incomplete.
+    #[serde(default)]
+    pub truncated_stderr: bool,
 }
 
 /// One lint diagnostic.
@@ -168,6 +175,13 @@ pub struct LintDiagnostic {
 pub struct LintResult {
     pub diagnostics: Vec<LintDiagnostic>,
     pub raw: String,
+    /// Engine stdout hit the capture cap (parser paths fail instead of
+    /// returning partial data, so this is normally false there).
+    #[serde(default)]
+    pub truncated_stdout: bool,
+    /// Engine stderr hit the capture cap; warnings may be incomplete.
+    #[serde(default)]
+    pub truncated_stderr: bool,
 }
 
 /// Element counts from `weavon inspect --json` (`counts` object).
@@ -217,6 +231,13 @@ pub struct InspectResult {
     pub counts: Option<InspectCounts>,
     #[serde(default)]
     pub outline: Vec<OutlineEntry>,
+    /// Engine stdout hit the capture cap (parser paths fail instead of
+    /// returning partial data, so this is normally false there).
+    #[serde(default)]
+    pub truncated_stdout: bool,
+    /// Engine stderr hit the capture cap; warnings may be incomplete.
+    #[serde(default)]
+    pub truncated_stderr: bool,
 }
 
 /// One link or image found in a document (engine JSON AST).
@@ -243,6 +264,13 @@ pub struct DocumentLinksResult {
     pub links: Vec<DocumentLink>,
     pub broken: u32,
     pub unchecked: u32,
+    /// Engine stdout hit the capture cap (parser paths fail instead of
+    /// returning partial data, so this is normally false there).
+    #[serde(default)]
+    pub truncated_stdout: bool,
+    /// Engine stderr hit the capture cap; warnings may be incomplete.
+    #[serde(default)]
+    pub truncated_stderr: bool,
 }
 
 /// One file written by asset extraction.
@@ -259,6 +287,13 @@ pub struct ExtractAssetsResult {
     pub assets: Vec<ExtractedAsset>,
     /// Engine stderr warnings (e.g. a referenced image that is missing).
     pub warnings: String,
+    /// Engine stdout hit the capture cap (parser paths fail instead of
+    /// returning partial data, so this is normally false there).
+    #[serde(default)]
+    pub truncated_stdout: bool,
+    /// Engine stderr hit the capture cap; warnings may be incomplete.
+    #[serde(default)]
+    pub truncated_stderr: bool,
 }
 
 // ---------------------------------------------------------------------------
@@ -290,6 +325,13 @@ pub struct Settings {
     /// Opt-in, same reasoning as `close_to_tray`.
     #[serde(default)]
     pub minimize_to_tray: bool,
+    /// Allow the engine to use the network (remote images/includes in
+    /// documents). Default OFF: conversions/builds run with `--offline`
+    /// where the engine accepts it. Turning this on only drops
+    /// `--offline`; `--allow-network` stays forbidden. `#[serde(default)]`
+    /// so settings stored by older versions load as offline.
+    #[serde(default)]
+    pub allow_engine_network: bool,
 }
 
 fn default_true() -> bool {
@@ -313,6 +355,7 @@ impl Default for Settings {
             global_hotkey: default_global_hotkey(),
             close_to_tray: false,
             minimize_to_tray: false,
+            allow_engine_network: false,
         }
     }
 }
@@ -402,6 +445,13 @@ pub struct PreviewResult {
 pub struct FormatPreviewResult {
     pub formatted: String,
     pub changed: bool,
+    /// Engine stdout hit the capture cap (parser paths fail instead of
+    /// returning partial data, so this is normally false there).
+    #[serde(default)]
+    pub truncated_stdout: bool,
+    /// Engine stderr hit the capture cap; warnings may be incomplete.
+    #[serde(default)]
+    pub truncated_stderr: bool,
 }
 
 /// Result of `engine_doctor`.
@@ -544,6 +594,13 @@ pub struct SnapshotInfo {
 pub struct ScaffoldResult {
     pub dir: String,
     pub files: Vec<String>,
+    /// Engine stdout hit the capture cap (parser paths fail instead of
+    /// returning partial data, so this is normally false there).
+    #[serde(default)]
+    pub truncated_stdout: bool,
+    /// Engine stderr hit the capture cap; warnings may be incomplete.
+    #[serde(default)]
+    pub truncated_stderr: bool,
 }
 
 /// Result of `export_backup` / `import_backup`: counts per section.
@@ -609,6 +666,13 @@ pub struct RenderCitationsResult {
     pub output_path: String,
     pub supported_by_engine: bool,
     pub engine_note: String,
+    /// Engine stdout hit the capture cap (parser paths fail instead of
+    /// returning partial data, so this is normally false there).
+    #[serde(default)]
+    pub truncated_stdout: bool,
+    /// Engine stderr hit the capture cap; warnings may be incomplete.
+    #[serde(default)]
+    pub truncated_stderr: bool,
 }
 
 /// One regex match with line/column context (line and column are 1-based).
@@ -649,6 +713,13 @@ pub struct MetadataPreview {
     pub items: Vec<MetadataItem>,
     pub redact_report: String,
     pub would_remove_frontmatter: bool,
+    /// Engine stdout hit the capture cap (parser paths fail instead of
+    /// returning partial data, so this is normally false there).
+    #[serde(default)]
+    pub truncated_stdout: bool,
+    /// Engine stderr hit the capture cap; warnings may be incomplete.
+    #[serde(default)]
+    pub truncated_stderr: bool,
 }
 
 /// Result of `metadata_strip`.
@@ -656,6 +727,13 @@ pub struct MetadataPreview {
 pub struct MetadataStripResult {
     pub removed: Vec<String>,
     pub output_path: String,
+    /// Engine stdout hit the capture cap (parser paths fail instead of
+    /// returning partial data, so this is normally false there).
+    #[serde(default)]
+    pub truncated_stdout: bool,
+    /// Engine stderr hit the capture cap; warnings may be incomplete.
+    #[serde(default)]
+    pub truncated_stderr: bool,
 }
 
 /// Result of `sanitize_preview` / `sanitize_apply`.
@@ -784,4 +862,21 @@ pub struct PdfDiagnostics {
 pub struct LlmsTxtResult {
     pub output_path: String,
     pub entries: usize,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn settings_without_network_field_load_as_offline() {
+        // Regression (A1): settings stored before allow_engine_network
+        // existed must load with engine network access OFF.
+        let old = r#"{"theme":"system","language":"en","accent":"indigo",
+            "density":"comfortable","default_output_dir":null,
+            "confirm_overwrite":true}"#;
+        let settings: Settings = serde_json::from_str(old).unwrap();
+        let value = serde_json::to_value(&settings).unwrap();
+        assert_eq!(value["allow_engine_network"], serde_json::json!(false));
+    }
 }

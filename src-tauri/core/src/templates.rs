@@ -17,7 +17,6 @@
 //! `scaffold_template` runs the real engine and lists the files it created.
 
 use crate::engine::{Engine, QUICK_TIMEOUT};
-use crate::jobs::last_lines;
 use crate::models::{EngineTemplate, ScaffoldResult};
 use crate::security;
 use std::path::Path;
@@ -73,8 +72,8 @@ pub fn scaffold_template(
     if dir.as_os_str().to_string_lossy().contains('\0') {
         return Err(format!("path contains a NUL byte: {}", dir.display()));
     }
-    std::fs::create_dir_all(dir)
-        .map_err(|e| format!("cannot create scaffold directory {}: {e}", dir.display()))?;
+    let dir = security::absolutize_dir(dir, true)?;
+    let dir = dir.as_path();
     let argv: Vec<String> = vec![
         "init".to_string(),
         "--template".to_string(),
@@ -82,13 +81,12 @@ pub fn scaffold_template(
         "--dir".to_string(),
         dir.display().to_string(),
     ];
-    security::validate_argv(&argv)?;
     let out = engine.run(&argv, QUICK_TIMEOUT)?;
     if !out.status.success() {
         return Err(format!(
             "init --template {name} failed (exit {}): {}",
             out.status,
-            last_lines(&out.stderr, 5)
+            out.error_detail()
         ));
     }
     let mut files = Vec::new();
@@ -97,6 +95,8 @@ pub fn scaffold_template(
     Ok(ScaffoldResult {
         dir: dir.display().to_string(),
         files,
+        truncated_stdout: out.truncated_stdout,
+        truncated_stderr: out.truncated_stderr,
     })
 }
 

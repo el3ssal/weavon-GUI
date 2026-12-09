@@ -108,16 +108,20 @@ pub fn discover(engine: &Engine) -> Result<Capabilities, String> {
     use crate::engine::QUICK_TIMEOUT;
     let (version, _) = engine.version()?;
 
-    let input_formats = engine
-        .run(&["--list-input-formats".to_string()], QUICK_TIMEOUT)
-        .map(|o| parse_format_list(&o.stdout))
-        .unwrap_or_default();
-    let output_formats = engine
-        .run(&["--list-output-formats".to_string()], QUICK_TIMEOUT)
-        .map(|o| parse_format_list(&o.stdout))
-        .unwrap_or_default();
+    // A truncated probe would silently advertise an incomplete format
+    // list; treat truncation as a failed probe instead.
+    let probe = |flag: &str| -> Vec<String> {
+        match engine.run(&[flag.to_string()], QUICK_TIMEOUT) {
+            Ok(o) if !o.truncated_stdout => parse_format_list(&o.stdout),
+            _ => Vec::new(),
+        }
+    };
+    let input_formats = probe("--list-input-formats");
+    let output_formats = probe("--list-output-formats");
     let subcommands = engine
         .run(&["--help".to_string()], QUICK_TIMEOUT)
+        .ok()
+        .filter(|o| !o.truncated_stdout)
         .map(|o| parse_subcommands(&o.stdout))
         .unwrap_or_default();
     let pdf_engines = engine

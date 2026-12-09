@@ -174,9 +174,7 @@ fn format_preview(
     state: tauri::State<'_, AppState>,
     path: String,
 ) -> Result<FormatPreviewResult, String> {
-    let (formatted, changed) =
-        jobs::ops::format_preview(state.manager.engine(), PathBuf::from(&path).as_path())?;
-    Ok(FormatPreviewResult { formatted, changed })
+    jobs::ops::format_preview(state.manager.engine(), PathBuf::from(&path).as_path())
 }
 
 #[tauri::command]
@@ -523,6 +521,11 @@ fn save_settings(
             None,
         );
     }
+    // Engine network policy reaches the live job worker immediately
+    // (shared flag on the engine clones); no restart needed.
+    state
+        .manager
+        .set_allow_engine_network(settings.allow_engine_network);
     // Tray menu labels are native strings: rebuild them in the new
     // language immediately, no restart needed.
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -1508,6 +1511,9 @@ pub fn run() {
             // value) must not stop the app starting: it is recorded in
             // the status, shown in Settings, and toasted on load.
             let stored = db.get_settings().unwrap_or_default();
+            // Stored engine-network policy (default offline) applies from
+            // the first job; save_settings updates it live afterwards.
+            manager.set_allow_engine_network(stored.allow_engine_network);
             let (shortcut, registered, error) =
                 match weavon_gui_core::hotkey::normalize_shortcut(&stored.global_hotkey) {
                     Ok(canonical) => {

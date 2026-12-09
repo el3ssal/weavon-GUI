@@ -14,42 +14,33 @@ original weavon-GUI code. Everything listed below keeps its own license.
 ## Bundled engine
 
 ### Weavon — document conversion engine
-- **Version pinned:** 0.2.0 (released 2026-12-04)
+- **Version pinned:** 0.3.0 (released 2026-12-07)
 - **Source:** https://github.com/weavon/weavon — https://weavon.org/
 - **License:** MIT OR Apache-2.0 (dual). The release archives ship
-  `LICENSE-MIT`, `LICENSE-APACHE`, `THIRD_PARTY_LICENSES.html`,
-  `THIRD_PARTY_NOTICES.md`, and a `third_party/licences/` directory
-  (36 files). Verified 2026-12-06 by downloading both pinned archives,
-  checking their SHA-256, and listing their contents — the files are
-  present in both the Windows zip and the Linux tarball.
+  `LICENSE-MIT`, `LICENSE-APACHE`, `THIRD_PARTY_LICENSES.html`, and
+  `THIRD_PARTY_NOTICES.md`.
 - **SHA-256 (official SHA256SUMS.txt):**
-  - Windows `weavon-v0.2.0-x86_64-pc-windows-msvc.zip`:
-    `8c90513a7afa66f3ac919afbbcf997f1da1b83e3e981dfba6e7bdf9eb86fa1ea`
-  - Linux `weavon-v0.2.0-x86_64-unknown-linux-gnu.tar.gz`:
-    `7d85443c36619bb7328804484096a510e4b1aa67053511a62127d46492289590`
+  - Windows `weavon-v0.3.0-x86_64-pc-windows-msvc.zip`:
+    `489b347f1c4f491e0e9ed57233ed7da7e370b9ecca9f497ec75b83f7fedd6361`
+  - Linux `weavon-v0.3.0-x86_64-unknown-linux-gnu.tar.gz`:
+    `ffe74a7d08e9ecf68b7690189ff8c11e1626b6caf279608a3a511109e9991712`
 - **Linux binary (fetched at setup, not vendored in git):**
   `scripts/fetch-engine.sh` downloads the tarball above and verifies both
-  hashes. Extracted binary SHA-256 (reference value, verified 2026-12-06):
-  `291b14363358502e33f893b94fc53e083ef3f440703949670c0befba249f3b8f`
+  hashes. Extracted binary SHA-256:
+  `b9dedf2d1c8a2881eac8dd7607bc90b0788c0fbb023442743158e9624cbf41a5`
 - **Use:** bundled as a sidecar binary; invoked as a subprocess with argv
   arrays. Weavon is a Rust reimplementation compatible with
-  Pandoc 3.13. Note: the upstream clean-room/GPL discussion raised on
+  Pandoc 3.14. Note: the upstream clean-room/GPL discussion raised on
   Hacker News at launch is a reputational note only; bundling follows the
   stated MIT/Apache license.
-- **Installer bundling (wired, one permission pending):** the Windows
-  installer must ship the engine's `LICENSE-MIT`, `LICENSE-APACHE`,
-  `THIRD_PARTY_LICENSES.html`, and `THIRD_PARTY_NOTICES.md` (staged from
-  the pinned zip into `src-tauri/resources/weavon/`) plus our own
+- **Installer bundling (current):** the Windows installer ships the
+  engine's `LICENSE-MIT`, `LICENSE-APACHE`, `THIRD_PARTY_LICENSES.html`,
+  and `THIRD_PARTY_NOTICES.md` (staged from the pinned zip into
+  `src-tauri/resources/weavon/` by Windows CI, and by
+  `scripts/fetch-engine.sh` for local builds) plus our own
   `LICENSE-MIT` / `LICENSE-APACHE`, via `bundle.resources` in
-  `src-tauri/tauri.conf.json`. `scripts/fetch-engine.sh` already stages
-  the files for local development builds. The CI staging step lives in
-  `.github/workflows/windows.yml`, which the GitHub App integration could
-  not push (no `workflows` write permission, 403); the `bundle.resources`
-  entry is therefore held out of `tauri.conf.json` until that workflow
-  change lands (adding it first would break the Windows build). See
-  `docs/LICENSE_RECOMMENDATION.md` for the exact pending patch. **Until
-  that lands, do not publish an installer** — it would ship `weavon.exe`
-  with no license files bundled.
+  `src-tauri/tauri.conf.json`. The portable zip carries the same license
+  files next to the executable.
 
 ## Direct dependencies (resolved versions, 2026-12-06; global-shortcut + single-instance plugins and ureq added 2026-12-08)
 

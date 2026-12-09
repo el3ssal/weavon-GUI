@@ -8,6 +8,7 @@
 //! Modules:
 //! - [`models`] — serde types shared with the TypeScript frontend.
 //! - [`engine`] — engine resolution and subprocess execution (argv arrays only).
+//! - [`argv`] — shared engine argv builders + hardening policy.
 //! - [`capabilities`] — runtime capability discovery from the real binary.
 //! - [`security`] — path validation and the flag allowlist.
 //! - [`db`] — SQLite persistence (jobs, logs, presets, library, settings).
@@ -35,6 +36,7 @@
 //! - [`tray`] — tray/close/minimize decisions, tray labels, launch file args (pure).
 
 pub mod ai;
+pub mod argv;
 pub mod backup;
 pub mod capabilities;
 pub mod citations;

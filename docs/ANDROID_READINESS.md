@@ -1,5 +1,11 @@
 # Android readiness review — shared core
 
+> **Historical record.** This document describes the state at its date
+> (see header); numbers and status in it are as of then and are not kept
+> current. For the present state see `README.md`, `ROADMAP.md`, and
+> `docs/ENGINE_PIN.md`.
+
+
 **Date:** 2026-12-06 | **Scope:** `src-tauri/core` at Phase 2 HEAD `40837f5`
 plus Phase 3 (Worker A) and Phase 4 (Worker B) work in progress.
 **Verdict:** the core is already largely platform-neutral by design

@@ -1,5 +1,11 @@
 # Repository metadata — prepared, NOT applied
 
+> **Historical record.** This document describes the state at its date
+> (see header); numbers and status in it are as of then and are not kept
+> current. For the present state see `README.md`, `ROADMAP.md`, and
+> `docs/ENGINE_PIN.md`.
+
+
 > Status 2026-12-06. Applying these settings needs owner write access to the
 > repository (Settings → General). The GitHub connector cannot apply them
 > from here (writes 403), so this file is a proposal for Ahmed to apply.

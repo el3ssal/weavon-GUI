@@ -7,6 +7,7 @@
 //! [`Database::mark_stale_jobs_failed`] so jobs interrupted by a restart
 //! do not stay `queued`/`running` forever.
 
+use crate::argv::{build_argv, chunk_argv, convert_argv, render_argv};
 use crate::db::Database;
 use crate::documents::write_document;
 use crate::engine::{Engine, JOB_TIMEOUT, wait_child};
@@ -123,6 +124,27 @@ fn append_log(job: &mut Job, text: &str) {
     }
 }
 
+/// Absolutize a path string at the submit boundary. On failure the
+/// original string is kept so the existing validation path reports it as
+/// a failed job with the precise reason (never a thrown error here).
+fn abs_input_str(path: &str) -> String {
+    security::absolutize_input(Path::new(path))
+        .map(|p| p.display().to_string())
+        .unwrap_or_else(|_| path.to_string())
+}
+
+fn abs_dir_str(path: &str, create: bool) -> String {
+    security::absolutize_dir(Path::new(path), create)
+        .map(|p| p.display().to_string())
+        .unwrap_or_else(|_| path.to_string())
+}
+
+fn abs_output_str(input: &str, output: &str) -> String {
+    security::absolutize_output(Path::new(input), Path::new(output))
+        .map(|p| p.display().to_string())
+        .unwrap_or_else(|_| output.to_string())
+}
+
 pub struct JobManager {
     engine: Engine,
     db: Arc<Database>,
@@ -157,6 +179,13 @@ impl JobManager {
         &self.engine
     }
 
+    /// Apply the Settings engine-network policy to the live worker.
+    /// The worker holds a clone of the same engine and clones share the
+    /// policy flag, so this takes effect on the next job/op, no restart.
+    pub fn set_allow_engine_network(&self, allow: bool) {
+        self.engine.set_allow_network(allow);
+    }
+
     fn register_cancel_flag(&self, job_id: &str) -> Arc<AtomicBool> {
         let flag = Arc::new(AtomicBool::new(false));
         self.cancel_flags
@@ -170,6 +199,14 @@ impl JobManager {
     /// or a job already marked `failed` when validation rejects the request
     /// (e.g. output exists and `overwrite` is false).
     pub fn submit_convert(&self, req: ConvertRequest) -> Result<Job, String> {
+        let mut req = req;
+        req.input_path = abs_input_str(&req.input_path);
+        if let Some(dir) = &req.output_dir {
+            req.output_dir = Some(abs_dir_str(dir, true));
+        }
+        if let Some(out) = &req.output_path {
+            req.output_path = Some(abs_output_str(&req.input_path, out));
+        }
         let input = PathBuf::from(&req.input_path);
         let mut job = Job::new(
             new_job_id(),
@@ -276,7 +313,7 @@ impl JobManager {
     ) -> Result<PathBuf, String> {
         if let Some(p) = &req.output_path {
             let out = PathBuf::from(p);
-            return security::validate_output_path(input, &out);
+            return security::absolutize_output(input, &out);
         }
         if let Some(dir) = &req.output_dir {
             let dir = PathBuf::from(dir);
@@ -290,15 +327,20 @@ impl JobManager {
                 .map(|s| s.to_string_lossy().into_owned())
                 .unwrap_or_else(|| "output".to_string());
             let out = dir.join(format!("{stem}.{}", req.to_format));
-            return security::validate_output_path(input, &out);
+            return security::absolutize_output(input, &out);
         }
         let out = security::default_output_path(input, &req.to_format, None);
-        security::validate_output_path(input, &out)
+        security::absolutize_output(input, &out)
     }
 
     /// Submit a chunk job. Returns the created `Job` (or a failed one on
     /// validation error, mirroring [`JobManager::submit_convert`]).
     pub fn submit_chunk(&self, req: ChunkRequest) -> Result<Job, String> {
+        let mut req = req;
+        req.input_path = abs_input_str(&req.input_path);
+        if let Some(out) = &req.output_path {
+            req.output_path = Some(abs_output_str(&req.input_path, out));
+        }
         let input = PathBuf::from(&req.input_path);
         let mut job = Job::new(
             new_job_id(),
@@ -334,7 +376,7 @@ impl JobManager {
                     .unwrap_or_else(|| PathBuf::from(format!("{stem}.jsonl")))
             }
         };
-        let output = match security::validate_output_path(&input, &output) {
+        let output = match security::absolutize_output(&input, &output) {
             Ok(p) => p,
             Err(e) => return fail(&mut job, e),
         };
@@ -353,6 +395,11 @@ impl JobManager {
     /// Mirrors [`JobManager::submit_convert`]: validation failures become
     /// a failed job, not a thrown error.
     pub fn submit_merge(&self, req: MergeRequest) -> Result<Job, String> {
+        let mut req = req;
+        req.input_paths = req.input_paths.iter().map(|p| abs_input_str(p)).collect();
+        if let Some(first) = req.input_paths.first().cloned() {
+            req.output_path = abs_output_str(&first, &req.output_path);
+        }
         let mut job = Job::new(
             new_job_id(),
             "merge",
@@ -408,6 +455,9 @@ impl JobManager {
 
     /// Submit a split job (pure-Rust split by heading level).
     pub fn submit_split(&self, req: SplitRequest) -> Result<Job, String> {
+        let mut req = req;
+        req.input_path = abs_input_str(&req.input_path);
+        req.output_dir = abs_dir_str(&req.output_dir, true);
         let mut job = Job::new(
             new_job_id(),
             "split",
@@ -454,6 +504,9 @@ impl JobManager {
 
     /// Submit a batch build job (`weavon build` over explicit inputs).
     pub fn submit_build(&self, req: BuildRequest) -> Result<Job, String> {
+        let mut req = req;
+        req.inputs = req.inputs.iter().map(|p| abs_input_str(p)).collect();
+        req.output_dir = abs_dir_str(&req.output_dir, true);
         let mut job = Job::new(
             new_job_id(),
             "build",
@@ -543,6 +596,8 @@ impl JobManager {
     /// engine is present). The recognized text lands in `result_json`
     /// (`{"text": ...}`, capped).
     pub fn submit_ocr(&self, req: OcrRequest) -> Result<Job, String> {
+        let mut req = req;
+        req.image_path = abs_input_str(&req.image_path);
         let mut job = Job::new(
             new_job_id(),
             "ocr",
@@ -574,6 +629,9 @@ impl JobManager {
     /// Submit a repo-packaging job (pure Rust; per-file progress in the
     /// job log, file lists in `result_json`).
     pub fn submit_package_repo(&self, req: PackageRepoRequest) -> Result<Job, String> {
+        let mut req = req;
+        req.dir_path = abs_dir_str(&req.dir_path, false);
+        req.output_path = abs_output_str(&req.dir_path, &req.output_path);
         let mut job = Job::new(
             new_job_id(),
             "package_repo",
@@ -614,6 +672,11 @@ impl JobManager {
     /// Submit a publish export: resolves the target id to a format and
     /// reuses the conversion path (see `run_publish_export`).
     pub fn submit_publish_export(&self, req: PublishExportRequest) -> Result<Job, String> {
+        let mut req = req;
+        req.input_path = abs_input_str(&req.input_path);
+        if let Some(out) = &req.output_path {
+            req.output_path = Some(abs_output_str(&req.input_path, out));
+        }
         let mut job = Job::new(
             new_job_id(),
             "publish_export",
@@ -894,7 +957,7 @@ fn run_convert(
         }
         Ok(out) => {
             append_log(&mut job, &out.stdout);
-            append_log(&mut job, &out.stderr);
+            append_log(&mut job, &out.stderr_for_log());
             if out.cancelled {
                 job.status = "cancelled".to_string();
                 job.finished_at = Some(now_iso());
@@ -906,7 +969,7 @@ fn run_convert(
             if !out.status.success() {
                 job.status = "failed".to_string();
                 job.finished_at = Some(now_iso());
-                let detail = last_lines(&out.stderr, 5);
+                let detail = out.error_detail();
                 job.error = Some(format!(
                     "engine exited with {}: {}",
                     out.status,
@@ -927,6 +990,8 @@ fn run_convert(
                         serde_json::json!({
                             "output_path": output_path,
                             "output_bytes": meta.len(),
+                            "truncated_stdout": out.truncated_stdout,
+                            "truncated_stderr": out.truncated_stderr,
                         })
                         .to_string(),
                     );
@@ -949,50 +1014,8 @@ fn run_convert(
     }
 }
 
-/// Build the engine argv for a conversion (no shell; every token is
-/// checked against the allowlist by the caller before spawning).
-fn build_convert_argv(req: &ConvertRequest, output_path: &str) -> Vec<String> {
-    let mut argv: Vec<String> = vec![
-        req.input_path.clone(),
-        "-f".to_string(),
-        req.from_format.clone(),
-        "-t".to_string(),
-        req.to_format.clone(),
-    ];
-    if req.output_dir.is_some() && req.output_path.is_none() {
-        // Verified behaviour: --output-dir DIR writes DIR/<stem>.<to>.
-        argv.push("--output-dir".to_string());
-        argv.push(req.output_dir.clone().unwrap());
-    } else {
-        argv.push("-o".to_string());
-        argv.push(output_path.to_string());
-    }
-    if req.standalone {
-        argv.push("--standalone".to_string());
-    }
-    if req.toc {
-        argv.push("--toc".to_string());
-    }
-    // A watermark / page numbers require the embedded PDF engine
-    // (engine-enforced), so requesting either implies it even if the
-    // picker was left unset. Both together are supported by the engine
-    // (verified v0.3.0: diagonal watermark + bottom-right numbers).
-    if req.pdf_engine.as_deref() == Some("embedded")
-        || req.pdf_watermark.is_some()
-        || req.pdf_page_numbers.is_some()
-    {
-        argv.push("--pdf-engine=embedded".to_string());
-    }
-    if let Some(watermark) = &req.pdf_watermark {
-        argv.push(format!("--pdf-watermark={}", watermark.trim()));
-    }
-    if let Some(page_numbers) = &req.pdf_page_numbers
-        && let Ok(spec) = security::page_number_spec(&page_numbers.style, page_numbers.start)
-    {
-        argv.push(format!("--pdf-bates={spec}"));
-    }
-    argv
-}
+/// Conversion argv: the shared builder in [`crate::argv`].
+use convert_argv as build_convert_argv;
 
 fn run_chunk(
     engine: &Engine,
@@ -1026,16 +1049,7 @@ fn run_chunk(
     );
     let _ = db.update_job(&job);
 
-    let argv: Vec<String> = vec![
-        "chunk".to_string(),
-        req.input_path.clone(),
-        "--max-tokens".to_string(),
-        req.max_tokens.to_string(),
-        "--overlap".to_string(),
-        req.overlap.to_string(),
-        "-o".to_string(),
-        output_path.clone(),
-    ];
+    let argv = chunk_argv(&req.input_path, req.max_tokens, req.overlap, &output_path);
 
     if let Err(e) = security::validate_argv(&argv) {
         job.status = "failed".to_string();
@@ -1057,7 +1071,7 @@ fn run_chunk(
         }
         Ok(out) => {
             append_log(&mut job, &out.stdout);
-            append_log(&mut job, &out.stderr);
+            append_log(&mut job, &out.stderr_for_log());
             if out.cancelled {
                 job.status = "cancelled".to_string();
                 job.finished_at = Some(now_iso());
@@ -1069,7 +1083,7 @@ fn run_chunk(
             if !out.status.success() {
                 job.status = "failed".to_string();
                 job.finished_at = Some(now_iso());
-                let detail = last_lines(&out.stderr, 5);
+                let detail = out.error_detail();
                 job.error = Some(format!(
                     "engine exited with {}: {}",
                     out.status,
@@ -1091,6 +1105,8 @@ fn run_chunk(
                             "output_path": output_path,
                             "chunk_count": chunk_count,
                             "total_tokens": total_tokens,
+                            "truncated_stdout": out.truncated_stdout,
+                            "truncated_stderr": out.truncated_stderr,
                         })
                         .to_string(),
                     );
@@ -1118,7 +1134,9 @@ pub(crate) fn spawn_and_wait(
     argv: &[String],
     cancel: &AtomicBool,
 ) -> Result<crate::engine::ChildOutcome, String> {
-    let mut cmd = engine.command(argv);
+    // Engine::command is the spawn gate: allowlist validation +
+    // hardening flags + explicit working directory, always.
+    let mut cmd = engine.command(argv)?;
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("failed to start engine: {e}"))?;
@@ -1295,7 +1313,7 @@ fn run_build(
         }
         Ok(out) => {
             append_log(&mut job, &out.stdout);
-            append_log(&mut job, &out.stderr);
+            append_log(&mut job, &out.stderr_for_log());
             if out.cancelled {
                 job.status = "cancelled".to_string();
                 job.finished_at = Some(now_iso());
@@ -1307,7 +1325,7 @@ fn run_build(
             if !out.status.success() {
                 job.status = "failed".to_string();
                 job.finished_at = Some(now_iso());
-                let detail = last_lines(&out.stderr, 5);
+                let detail = out.error_detail();
                 job.error = Some(format!(
                     "engine exited with {}: {}",
                     out.status,
@@ -1322,7 +1340,14 @@ fn run_build(
             }
             job.status = "succeeded".to_string();
             job.finished_at = Some(now_iso());
-            job.result_json = Some(serde_json::json!({ "output_dir": req.output_dir }).to_string());
+            job.result_json = Some(
+                serde_json::json!({
+                    "output_dir": req.output_dir,
+                    "truncated_stdout": out.truncated_stdout,
+                    "truncated_stderr": out.truncated_stderr,
+                })
+                .to_string(),
+            );
             append_log(&mut job, &format!("done: {}", req.output_dir));
             finish_job(db, &job);
         }
@@ -1373,6 +1398,15 @@ fn run_workflow_job(
     let _ = db.update_job(&job);
 
     let (results, first_error) = run_workflow_steps(engine, db, &def, cancel);
+    if results
+        .iter()
+        .any(|r| r.truncated_stdout || r.truncated_stderr)
+    {
+        append_log(
+            &mut job,
+            "warning: engine output was truncated at 8 MiB in at least one step; the full output is not shown",
+        );
+    }
     job.result_json = Some(serde_json::to_string(&results).unwrap_or_else(|_| "[]".to_string()));
     if cancel.load(Ordering::Relaxed) {
         job.status = "cancelled".to_string();
@@ -1566,19 +1600,14 @@ pub fn count_chunks(path: &Path) -> Result<(u64, u64), String> {
     Ok((count, tokens))
 }
 
-pub(crate) fn last_lines(text: &str, n: usize) -> String {
-    let lines: Vec<&str> = text.lines().collect();
-    let start = lines.len().saturating_sub(n);
-    lines[start..].join("\n").trim().to_string()
-}
-
 /// Synchronous (non-job) engine operations used by the Tauri commands.
 /// These run on the calling thread; keep them for quick operations only.
 pub mod ops {
     use super::*;
     use crate::engine::QUICK_TIMEOUT;
     use crate::models::{
-        DiffResult, InspectCounts, InspectResult, LintDiagnostic, LintResult, OutlineEntry,
+        DiffResult, FormatPreviewResult, InspectCounts, InspectResult, LintDiagnostic, LintResult,
+        OutlineEntry,
     };
     use std::io::Write;
 
@@ -1591,8 +1620,8 @@ pub mod ops {
         b: &Path,
         format: &str,
     ) -> Result<DiffResult, String> {
-        security::validate_input_path(a)?;
-        security::validate_input_path(b)?;
+        let a = security::absolutize_input(a)?;
+        let b = security::absolutize_input(b)?;
         let format = if format.is_empty() {
             "criticmarkup".to_string()
         } else {
@@ -1606,15 +1635,15 @@ pub mod ops {
             format.clone(),
             "--stats".to_string(),
         ];
-        security::validate_argv(&argv)?;
         let out = engine.run(&argv, QUICK_TIMEOUT)?;
         if !out.status.success() {
             return Err(format!(
                 "diff failed (exit {}): {}",
                 out.status,
-                last_lines(&out.stderr, 5)
+                out.error_detail()
             ));
         }
+        out.ensure_stdout_complete("diff")?;
         let stats = parse_diff_stats(&out.stderr).unwrap_or_else(|| {
             let (added, removed) = count_critic_markup(&out.stdout);
             DiffStats {
@@ -1632,6 +1661,8 @@ pub mod ops {
             words_added: stats.words_added,
             words_removed: stats.words_removed,
             format,
+            truncated_stdout: out.truncated_stdout,
+            truncated_stderr: out.truncated_stderr,
         })
     }
 
@@ -1710,18 +1741,16 @@ pub mod ops {
         )
     }
 
-    /// Run `weavon lint PATH --diagnostics json`. Note: lint exits 1 when
+    /// Run `weavon lint PATH --diagnostics=json`. Note: lint exits 1 when
     /// findings reach the fail-on level (default: warning), so exit code 1
     /// with valid JSON is a *successful* lint, not an engine failure.
     pub fn lint_document(engine: &Engine, path: &Path) -> Result<LintResult, String> {
-        security::validate_input_path(path)?;
+        let path = security::absolutize_input(path)?;
         let argv: Vec<String> = vec![
             "lint".to_string(),
             path.display().to_string(),
-            "--diagnostics".to_string(),
-            "json".to_string(),
+            "--diagnostics=json".to_string(),
         ];
-        security::validate_argv(&argv)?;
         let out = engine.run(&argv, QUICK_TIMEOUT)?;
         let raw = if out.stdout.is_empty() {
             out.stderr.clone()
@@ -1734,17 +1763,23 @@ pub mod ops {
             return Err(format!(
                 "lint failed (exit {}): {}",
                 out.status,
-                last_lines(&out.stderr, 5)
+                out.error_detail()
             ));
         }
+        out.ensure_stdout_complete("lint")?;
         let diagnostics = parse_lint_json(&out.stdout).unwrap_or_else(|| {
             // Tolerant fallback: keep the raw output, no structured items.
             Vec::new()
         });
-        Ok(LintResult { diagnostics, raw })
+        Ok(LintResult {
+            diagnostics,
+            raw,
+            truncated_stdout: out.truncated_stdout,
+            truncated_stderr: out.truncated_stderr,
+        })
     }
 
-    /// Parse `weavon lint --diagnostics json` output. Real shape (v0.2.0):
+    /// Parse `weavon lint --diagnostics=json` output. Real shape (v0.3.0):
     /// `[{"code":"W001","severity":"warning","message":"…",
     ///   "location":{"start_line":3,…},…}]`.
     /// Unknown shapes yield `None` (caller falls back to raw text).
@@ -1786,24 +1821,26 @@ pub mod ops {
     /// Run `weavon inspect PATH --json` and parse format + headings.
     /// Falls back to the human-readable output when `--json` parsing fails.
     pub fn inspect_document(engine: &Engine, path: &Path) -> Result<InspectResult, String> {
-        security::validate_input_path(path)?;
+        let path = security::absolutize_input(path)?;
         let argv: Vec<String> = vec![
             "inspect".to_string(),
             path.display().to_string(),
             "--json".to_string(),
         ];
-        security::validate_argv(&argv)?;
         let out = engine.run(&argv, QUICK_TIMEOUT)?;
         if !out.status.success() {
             return Err(format!(
                 "inspect failed (exit {}): {}",
                 out.status,
-                last_lines(&out.stderr, 5)
+                out.error_detail()
             ));
         }
+        out.ensure_stdout_complete("inspect")?;
         let mut result =
             parse_inspect_json(&out.stdout).unwrap_or_else(|| parse_inspect_human(&out.stdout));
         result.raw = out.stdout;
+        result.truncated_stdout = out.truncated_stdout;
+        result.truncated_stderr = out.truncated_stderr;
         Ok(result)
     }
 
@@ -1861,6 +1898,8 @@ pub mod ops {
             metadata_keys: str_list("metadata"),
             counts,
             outline,
+            truncated_stdout: false,
+            truncated_stderr: false,
         })
     }
 
@@ -1877,6 +1916,8 @@ pub mod ops {
             metadata_keys: Vec::new(),
             counts: None,
             outline: Vec::new(),
+            truncated_stdout: false,
+            truncated_stderr: false,
         };
         let mut in_outline = false;
         for line in stdout.lines() {
@@ -1914,22 +1955,28 @@ pub mod ops {
 
     /// Run `weavon fmt PATH` and compare with the file on disk.
     /// Returns the formatted text and whether it differs.
-    pub fn format_preview(engine: &Engine, path: &Path) -> Result<(String, bool), String> {
-        security::validate_input_path(path)?;
-        let original = std::fs::read_to_string(path)
+    pub fn format_preview(engine: &Engine, path: &Path) -> Result<FormatPreviewResult, String> {
+        let path = security::absolutize_input(path)?;
+        let original = std::fs::read_to_string(&path)
             .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
         let argv: Vec<String> = vec!["fmt".to_string(), path.display().to_string()];
-        security::validate_argv(&argv)?;
         let out = engine.run(&argv, QUICK_TIMEOUT)?;
         if !out.status.success() {
             return Err(format!(
                 "fmt failed (exit {}): {}",
                 out.status,
-                last_lines(&out.stderr, 5)
+                out.error_detail()
             ));
         }
+        // Truncated formatted text must never be offered as the document.
+        out.ensure_stdout_complete("fmt")?;
         let changed = out.stdout != original;
-        Ok((out.stdout, changed))
+        Ok(FormatPreviewResult {
+            formatted: out.stdout,
+            changed,
+            truncated_stdout: out.truncated_stdout,
+            truncated_stderr: out.truncated_stderr,
+        })
     }
 
     /// Convert a document to standalone HTML via the engine into a temp
@@ -1939,29 +1986,23 @@ pub mod ops {
         input: &Path,
         from_format: &str,
     ) -> Result<String, String> {
-        security::validate_input_path(input)?;
+        let input = security::absolutize_input(input)?;
         let dir = std::env::temp_dir().join(format!("weavon-gui-preview-{}", std::process::id()));
         std::fs::create_dir_all(&dir)
             .map_err(|e| format!("cannot create preview temp dir: {e}"))?;
         let out_path = dir.join(format!("preview-{}.html", new_job_id()));
-        let argv: Vec<String> = vec![
-            input.display().to_string(),
-            "-f".to_string(),
-            from_format.to_string(),
-            "-t".to_string(),
-            "html".to_string(),
-            "--standalone".to_string(),
-            "-o".to_string(),
-            out_path.display().to_string(),
-        ];
-        security::validate_argv(&argv)?;
+        let argv = render_argv(
+            &input.display().to_string(),
+            from_format,
+            &out_path.display().to_string(),
+        );
         let result = (|| -> Result<String, String> {
             let out = engine.run(&argv, QUICK_TIMEOUT)?;
             if !out.status.success() {
                 return Err(format!(
                     "preview conversion failed (exit {}): {}",
                     out.status,
-                    last_lines(&out.stderr, 5)
+                    out.error_detail()
                 ));
             }
             std::fs::read_to_string(&out_path)
@@ -2057,23 +2098,16 @@ pub mod ops {
         if req.inputs.is_empty() {
             return Err("build needs at least one input".to_string());
         }
+        let mut inputs: Vec<String> = Vec::new();
         for input in &req.inputs {
-            security::validate_input_path(Path::new(input))?;
+            inputs.push(
+                security::absolutize_input(Path::new(input))?
+                    .display()
+                    .to_string(),
+            );
         }
-        let dir = PathBuf::from(&req.output_dir);
-        std::fs::create_dir_all(&dir)
-            .map_err(|e| format!("cannot create output directory {}: {e}", dir.display()))?;
-        let mut argv: Vec<String> = vec!["build".to_string()];
-        argv.extend(req.inputs.iter().cloned());
-        argv.push("--output-dir".to_string());
-        argv.push(req.output_dir.clone());
-        if let Some(target) = &req.target
-            && !target.is_empty()
-        {
-            argv.push("-t".to_string());
-            argv.push(target.clone());
-        }
-        security::validate_argv(&argv)?;
+        let dir = security::absolutize_dir(Path::new(&req.output_dir), true)?;
+        let argv = build_argv(&inputs, &dir.display().to_string(), req.target.as_deref());
         spawn_and_wait(engine, &argv, cancel)
     }
 

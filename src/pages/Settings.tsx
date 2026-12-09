@@ -401,6 +401,15 @@ export function Settings() {
           <dt>{t("homeEngineFeatures")}</dt>
           <dd>{engine?.features.length ? engine.features.join(", ") : "—"}</dd>
         </dl>
+        <div style={{ marginTop: 12 }}>
+          <Checkbox
+            label={t("settingsEngineNetwork")}
+            checked={settings.allow_engine_network}
+            disabled={saving}
+            onChange={(v) => void save({ allow_engine_network: v })}
+          />
+        </div>
+        <p className="card-sub" style={{ marginTop: 8 }}>{t("settingsEngineNetworkHint")}</p>
         <div className="row-wrap" style={{ marginTop: 12 }}>
           <Button onClick={() => void runDoctor()} disabled={doctorRunning}>
             {doctorRunning ? <Spinner /> : null}

@@ -321,6 +321,11 @@ export const ar: Dict = {
   settingsEngine: "المحرك",
   settingsEngineDoctor: "التشخيص (doctor)",
   settingsEngineDoctorHint: "المخرجات الخام للفحص الذاتي للمحرك.",
+  settingsEngineNetwork: "السماح للمحرك باستخدام الشبكة",
+  settingsEngineNetworkHint:
+    "معطَّل افتراضيًا: تعمل التحويلات والبناء دون اتصال، فلا تُجلب الصور أو التضمينات البعيدة في المستند. فعّله فقط لمستندات تثق بها وتحتاج موارد بعيدة.",
+  engineOutputTruncated:
+    "اقتُطعت مخرجات المحرك (حد 8 MiB) — لا تظهر المخرجات كاملة.",
   settingsRunDoctor: "تشغيل التشخيص",
   settingsAbout: "حول",
   settingsAboutText:

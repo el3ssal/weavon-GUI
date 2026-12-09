@@ -1,5 +1,11 @@
 # Weavon Desktop — Engine Audit
 
+> **Historical record.** This document describes the state at its date
+> (see header); numbers and status in it are as of then and are not kept
+> current. For the present state see `README.md`, `ROADMAP.md`, and
+> `docs/ENGINE_PIN.md`.
+
+
 **Date:** 2026-12-05 (Africa/Cairo)
 **Auditor:** Muse (with delegated web/environment research, then direct verification)
 **Engine under audit:** Weavon v0.2.0 — `github.com/weavon/weavon`

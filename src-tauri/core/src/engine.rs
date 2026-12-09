@@ -2,8 +2,12 @@
 //!
 //! The bundled Weavon binary is always invoked through `std::process::Command`
 //! with an argv array — never through a shell, so no shell metacharacter
-//! handling is ever needed. All flags passed here must first pass the
-//! allowlist in [`crate::security`].
+//! handling is ever needed. [`Engine::command`] is the single spawn gate:
+//! it validates argv against the allowlist in [`crate::security`], appends
+//! the hardening flags for the command category ([`crate::argv::hardened`],
+//! matrix verified live against v0.3.0), and sets an explicit working
+//! directory. No caller can bypass it — `run` and the job worker both go
+//! through it.
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -36,6 +40,112 @@ pub struct ChildOutcome {
     pub truncated_stderr: bool,
     /// True when the wait ended because `cancel` was set (child was killed).
     pub cancelled: bool,
+}
+
+impl ChildOutcome {
+    /// Explicit failure when stdout was truncated: a parser consuming a
+    /// cut-off stream would otherwise fail with a misleading message (or
+    /// worse, succeed on partial data).
+    pub fn ensure_stdout_complete(&self, what: &str) -> Result<(), String> {
+        if self.truncated_stdout {
+            return Err(format!(
+                "{what}: engine output exceeded the {} MiB capture limit and was truncated; refusing to parse partial output",
+                MAX_CAPTURE_BYTES / (1024 * 1024)
+            ));
+        }
+        Ok(())
+    }
+
+    /// Human-readable stderr for logs: diagnostics JSON (convert/build,
+    /// `--diagnostics=json`) is rendered as `severity[CODE]: message`
+    /// lines, an empty diagnostics array becomes empty, anything else is
+    /// passed through trimmed. Truncation is always called out.
+    pub fn stderr_for_log(&self) -> String {
+        let mut text = format_engine_stderr(&self.stderr);
+        if self.truncated_stderr {
+            if !text.is_empty() {
+                text.push('\n');
+            }
+            text.push_str(&format!(
+                "warning: engine error output was truncated at {} MiB; the full output is not shown",
+                MAX_CAPTURE_BYTES / (1024 * 1024)
+            ));
+        }
+        if self.truncated_stdout {
+            if !text.is_empty() {
+                text.push('\n');
+            }
+            text.push_str(&format!(
+                "warning: engine output was truncated at {} MiB; the full output is not shown",
+                MAX_CAPTURE_BYTES / (1024 * 1024)
+            ));
+        }
+        text
+    }
+
+    /// Short error detail (last lines of the rendered stderr), with the
+    /// truncation warning included when stderr was cut off.
+    pub fn error_detail(&self) -> String {
+        last_lines(&self.stderr_for_log(), 5)
+    }
+}
+
+/// Last `n` lines of `text`, trimmed. Shared error-detail helper.
+pub fn last_lines(text: &str, n: usize) -> String {
+    let lines: Vec<&str> = text.lines().collect();
+    let start = lines.len().saturating_sub(n);
+    lines[start..].join("\n").trim().to_string()
+}
+
+/// Render engine stderr for humans. With `--diagnostics=json` the engine
+/// writes a JSON array to stderr (verified v0.3.0: `[]` on clean success,
+/// `[{"code":"W_PDF_IMAGE_FALLBACK","severity":"warning","message":"…",
+/// "location":null,…}]` on warnings/errors). Render each entry as
+/// `severity[CODE]: message (file:line:col)`; non-diagnostics stderr is
+/// returned trimmed, unchanged.
+pub fn format_engine_stderr(stderr: &str) -> String {
+    let trimmed = stderr.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(trimmed) else {
+        return trimmed.to_string();
+    };
+    let Some(items) = value.as_array() else {
+        return trimmed.to_string();
+    };
+    if items.is_empty() {
+        return String::new();
+    }
+    // Only treat it as diagnostics when every entry has the shape.
+    if !items
+        .iter()
+        .all(|i| i.get("code").is_some() && i.get("message").is_some())
+    {
+        return trimmed.to_string();
+    }
+    items
+        .iter()
+        .map(|item| {
+            let code = item.get("code").and_then(|v| v.as_str()).unwrap_or("?");
+            let severity = item
+                .get("severity")
+                .and_then(|v| v.as_str())
+                .unwrap_or("error");
+            let message = item.get("message").and_then(|v| v.as_str()).unwrap_or("");
+            let location = item.get("location").and_then(|l| {
+                let file = l.get("file")?.as_str()?;
+                let line = l.get("start_line")?.as_u64()?;
+                let col = l.get("start_col").and_then(|v| v.as_u64()).unwrap_or(0);
+                Some(format!(" ({file}:{line}:{col})"))
+            });
+            format!(
+                "{severity}[{code}]: {message}{}",
+                location.unwrap_or_default()
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// Target triple of the current host, e.g. `x86_64-unknown-linux-gnu`.
@@ -198,43 +308,73 @@ pub fn parse_version_output(output: &str) -> Result<(String, Vec<String>), Strin
     }
 }
 
-/// A resolved Weavon engine binary.
+/// A resolved Weavon engine binary. Clones share the network policy, so
+/// flipping it in Settings reaches the live job worker and every
+/// synchronous op holding a clone.
 #[derive(Debug, Clone)]
 pub struct Engine {
     path: PathBuf,
+    allow_network: Arc<AtomicBool>,
 }
 
 impl Engine {
     /// Resolve the binary (see [`resolve_engine`]).
     pub fn resolve() -> Result<Self, String> {
-        Ok(Self {
-            path: resolve_engine()?,
-        })
+        Ok(Self::from_path(resolve_engine()?))
     }
 
     /// Build an Engine around an already-known path (used by tests).
+    /// Engine network access starts OFF (`--offline` where accepted).
     pub fn from_path(path: PathBuf) -> Self {
-        Self { path }
+        Self {
+            path,
+            allow_network: Arc::new(AtomicBool::new(false)),
+        }
+    }
+
+    /// Allow/deny engine network access. Allowing only drops the
+    /// `--offline` hardening flag where the command accepts it;
+    /// `--allow-network` remains forbidden in the allowlist.
+    pub fn set_allow_network(&self, allow: bool) {
+        self.allow_network.store(allow, Ordering::Relaxed);
+    }
+
+    pub fn allow_network(&self) -> bool {
+        self.allow_network.load(Ordering::Relaxed)
     }
 
     pub fn path(&self) -> &Path {
         &self.path
     }
 
-    /// Build a `Command` for the engine with the given argv (no shell).
-    pub fn command(&self, args: &[String]) -> Command {
+    /// Build a `Command` for the engine — THE spawn gate. Validates argv
+    /// against the allowlist, appends the category hardening flags
+    /// (re-validated), and sets an explicit working directory: the first
+    /// input file's folder, so relative resources referenced by the
+    /// document (images, includes) resolve against the document — the
+    /// engine resolves them from the process CWD (verified v0.3.0) — or
+    /// the `--dir`/`--output-dir` target, or the system temp dir for
+    /// informational probes. The inherited app CWD is never used.
+    /// Callers pass absolute paths (see `security::absolutize_*`), so the
+    /// working directory only affects resources inside documents.
+    pub fn command(&self, args: &[String]) -> Result<Command, String> {
+        crate::security::validate_argv(args)?;
+        let argv = crate::argv::hardened(args, self.allow_network());
+        crate::security::validate_argv(&argv)?;
         let mut cmd = Command::new(&self.path);
-        cmd.args(args);
+        cmd.args(&argv);
+        cmd.current_dir(working_dir_for(&argv));
         cmd.stdin(Stdio::null());
         cmd.stdout(Stdio::piped());
         cmd.stderr(Stdio::piped());
-        cmd
+        Ok(cmd)
     }
 
     /// Run the engine once and capture output, with a timeout.
-    /// Returns an error on spawn failure or timeout (child is killed).
+    /// Returns an error on validation failure, spawn failure, or timeout
+    /// (child is killed).
     pub fn run(&self, args: &[String], timeout: Duration) -> Result<ChildOutcome, String> {
-        let mut cmd = self.command(args);
+        let mut cmd = self.command(args)?;
         let mut child = cmd
             .spawn()
             .map_err(|e| format!("failed to start engine {}: {e}", self.path.display()))?;
@@ -301,6 +441,42 @@ impl Engine {
             ))
         }
     }
+}
+
+/// Explicit working directory for an engine invocation (see
+/// [`Engine::command`]).
+fn working_dir_for(argv: &[String]) -> PathBuf {
+    // First existing file token = the input document in every argv shape
+    // this app builds (convert/chunk/diff/lint/inspect/fmt/redact/...).
+    for arg in argv {
+        let path = Path::new(arg);
+        if path.is_file()
+            && let Some(parent) = path.parent()
+            && !parent.as_os_str().is_empty()
+            && let Ok(dir) = parent.canonicalize()
+        {
+            return dir;
+        }
+    }
+    // init --dir DIR / build --output-dir DIR (separate or = form).
+    let mut i = 0;
+    while i < argv.len() {
+        let arg = &argv[i];
+        let value = if arg == "--dir" || arg == "--output-dir" {
+            argv.get(i + 1).map(String::as_str)
+        } else {
+            arg.strip_prefix("--dir=")
+                .or_else(|| arg.strip_prefix("--output-dir="))
+        };
+        if let Some(dir) = value
+            && let Ok(dir) = Path::new(dir).canonicalize()
+            && dir.is_dir()
+        {
+            return dir;
+        }
+        i += 1;
+    }
+    std::env::temp_dir()
 }
 
 /// Drain one child pipe into `buf`, respecting the capture cap.
@@ -467,5 +643,103 @@ mod tests {
         } else {
             assert!(!name.ends_with(".exe"));
         }
+    }
+
+    #[test]
+    fn run_validates_argv_before_spawn() {
+        // Regression (A1): the metadata redact bypass — validation lives
+        // in Engine::run/command, so even a caller that forgets
+        // validate_argv cannot reach the binary with a forbidden flag.
+        // The binary does not exist; a spawn error would prove the gate
+        // was skipped, a forbidden-flag error proves it ran first.
+        let engine = Engine::from_path(PathBuf::from("/nonexistent/weavon"));
+        let err = engine
+            .run(
+                &["redact".to_string(), "--allow-network".to_string()],
+                QUICK_TIMEOUT,
+            )
+            .unwrap_err();
+        assert!(err.contains("forbidden"), "{err}");
+        // And the exact metadata argv passes the gate (fails only at spawn).
+        let err = engine
+            .run(
+                &[
+                    "redact".to_string(),
+                    "/tmp/in.md".to_string(),
+                    "--profile".to_string(),
+                    "metadata".to_string(),
+                    "--scrub-metadata".to_string(),
+                    "-o".to_string(),
+                    "/tmp/out.md".to_string(),
+                ],
+                QUICK_TIMEOUT,
+            )
+            .unwrap_err();
+        assert!(err.contains("failed to start engine"), "{err}");
+    }
+
+    #[test]
+    fn diagnostics_json_stderr_renders_readably() {
+        // Captured shape, v0.3.0 convert --diagnostics=json (stderr).
+        assert_eq!(format_engine_stderr("[]\n"), "");
+        let warning = r#"[{"code":"W_PDF_IMAGE_FALLBACK","severity":"warning","message":"The embedded PDF engine cannot show the image missing.png","location":null,"secondary":[],"help":"Check that the image path exists","suggestion":null}]"#;
+        assert_eq!(
+            format_engine_stderr(warning),
+            "warning[W_PDF_IMAGE_FALLBACK]: The embedded PDF engine cannot show the image missing.png"
+        );
+        let located = r#"[{"code":"W006","severity":"warning","message":"image missing","location":{"file":"in.md","start_line":8,"start_col":40},"secondary":[],"help":null,"suggestion":null}]"#;
+        assert_eq!(
+            format_engine_stderr(located),
+            "warning[W006]: image missing (in.md:8:40)"
+        );
+        assert_eq!(format_engine_stderr("plain error\n"), "plain error");
+        assert_eq!(format_engine_stderr(""), "");
+    }
+
+    #[test]
+    fn truncation_is_surfaced_not_silent() {
+        let outcome = ChildOutcome {
+            status: std::process::Command::new("true").status().unwrap(),
+            stdout: String::new(),
+            stderr: "boom".to_string(),
+            truncated_stdout: true,
+            truncated_stderr: true,
+            cancelled: false,
+        };
+        let err = outcome.ensure_stdout_complete("inspect").unwrap_err();
+        assert!(err.contains("truncated"), "{err}");
+        assert!(outcome.stderr_for_log().contains("truncated"));
+        assert!(outcome.error_detail().contains("boom"));
+        assert!(outcome.error_detail().contains("truncated"));
+    }
+
+    #[test]
+    fn working_dir_is_input_folder() {
+        let dir = std::env::temp_dir().join("weavon-gui-cwd-test");
+        let _ = std::fs::create_dir_all(&dir);
+        let file = dir.join("doc.md");
+        std::fs::write(&file, "# hi\n").unwrap();
+        let argv = vec![
+            "chunk".to_string(),
+            file.display().to_string(),
+            "-o".to_string(),
+            dir.join("out.jsonl").display().to_string(),
+        ];
+        assert_eq!(working_dir_for(&argv), dir.canonicalize().unwrap());
+        // Informational probe: explicit temp dir, never inherited CWD.
+        assert_eq!(
+            working_dir_for(&["--version".to_string()]),
+            std::env::temp_dir()
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn network_policy_is_shared_across_clones() {
+        let engine = Engine::from_path(PathBuf::from("weavon"));
+        let clone = engine.clone();
+        assert!(!engine.allow_network());
+        engine.set_allow_network(true);
+        assert!(clone.allow_network());
     }
 }

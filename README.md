@@ -5,14 +5,16 @@ Local-first: your files stay on your machine. Convert, read, compare, edit, and
 prepare documents for AI/RAG workflows — with a beautiful, document-first
 interface, in English and Arabic (RTL).
 
-> **Status (2026-12-06): Phases 0–4 implemented and backend-tested.**
-> 190 Rust core tests pass (0 failed), clippy has 0 warnings, the frontend
-> builds clean. Windows CI was green on the previous repository (runs #2–#5);
-> the replacement repository's only run so far (#1) was cancelled and produced
-> no artifact — a fresh CI run is pending.
-> **GUI runtime behaviour is still pending a real Windows run** — the app has
-> never been launched in a window yet. **No release has been published.**
-> The repository is public.
+> **Status (2026-12-10): Phases 0–4 implemented, backend-tested, and run
+> on real Windows by the owner (2026-12-08).**
+> 257 Rust core tests pass (207 unit + 50 integration, 0 failed), the
+> frontend builds clean, and Windows CI (fmt + core tests + installers +
+> portable zip) is green on `main`. On 2026-12-08 the owner installed the
+> CI build on his Windows PC and verified real conversions, OCR and chunk
+> jobs succeeding in History, the global hotkey active, Tesseract
+> detected (Arabic tessdata not yet installed), and the AI review working
+> with a real provider key. **No release has been published yet** — that
+> still needs the owner's explicit approval. The repository is public.
 > See `docs/IMPLEMENTATION_PLAN.md` and `IMPLEMENTATION_TRACKER.md` for the
 > roadmap and the evidence log.
 
@@ -40,10 +42,11 @@ upstream copyright notices and license files are preserved (see
 `THIRD_PARTY_NOTICES.md`). The application's own license is **MIT OR Apache-2.0**
 (see `LICENSE-MIT` and `LICENSE-APACHE`).
 
-## Features (actual state, 2026-12-08)
+## Features (actual state, 2026-12-10)
 
-Implemented and backend-tested against the real engine. "Backend-tested"
-means Rust tests pass; the GUI itself has not been run on Windows yet.
+Implemented and backend-tested against the real engine, and exercised on
+the owner's Windows PC on 2026-12-08 (conversions/OCR/chunk in History,
+hotkey, real-key AI).
 
 - **Convert Studio** — single-file and batch conversion, presets, overwrite
   confirmation, per-file job status, cancellation, job history. Optional
@@ -86,7 +89,8 @@ means Rust tests pass; the GUI itself has not been run on Windows yet.
   `PATH` or in the default Windows install folder — with language
   selection from the installed tessdata. Without Tesseract the feature
   reports itself unavailable and shows the setup steps instead of dead
-  controls. Real-engine OCR is pending verification on Windows.
+  controls. Verified on the owner's Windows PC on 2026-12-08 (Tesseract
+  detected; Arabic tessdata still to install there).
 - **Citations, regex tools, metadata stripping, sanitization, repo-to-document
   packaging, publishing / print preview** — implemented with documented limits.
 - **AI review** — real OpenAI-compatible providers (OpenAI, OpenRouter,
@@ -95,8 +99,8 @@ means Rust tests pass; the GUI itself has not been run on Windows yet.
   accept/reject. Text is sent only to the endpoint you configured, only
   when you run an edit; HTTPS is required except for localhost. A
   deterministic local stub remains as a fully offline option. Verified
-  against a local mock server; a real-key provider call is pending the
-  owner's test.
+  against a local mock server and with a real provider key on the
+  owner's Windows PC (2026-12-08).
 - **Windows integration** — NSIS installer with Explorer context menu,
   Send To shortcut, and `.md` file association; command palette (`Ctrl+K`);
   global show/hide hotkey (default `Ctrl+Alt+W`, configurable in Settings;
@@ -106,9 +110,9 @@ means Rust tests pass; the GUI itself has not been run on Windows yet.
   closing quits normally; tray Quit always exits); single instance
   (a second launch focuses the running window and forwards file
   arguments, e.g. from Explorer "Open with"); dark / light / system
-  themes; English + Arabic with full RTL. The hotkey, tray, and
-  single-instance behaviour are pending verification on a real
-  Windows run. The OS icon is the solid logo mark large inside a
+  themes; English + Arabic with full RTL. The global hotkey was verified
+  active on the owner's Windows PC on 2026-12-08; tray and
+  single-instance behaviour still await a dedicated check there. The OS icon is the solid logo mark large inside a
   slate-blue document with a light diagonal band on transparency
   (readable on dark and light taskbars/desktops);
   Windows may keep showing the previous icon from its icon cache until
@@ -123,6 +127,9 @@ and no local tool). See `docs/TTS_TRANSLATION_EVAL.md` and `docs/PDF_EVAL.md`.
 **Not available in this engine:** built-in OCR (external `--ocr CMD` only),
 full LaTeX/TikZ in the embedded PDF engine, a `reader` subcommand. PDF
 reading and Arabic PDF shaping are **not advertised** until real tests pass.
+The engine's mail-merge (`merge` subcommand, new in v0.3.0) exists upstream
+but is **not exposed in this GUI yet**; the Merge feature above is the
+core's own document joining.
 
 ## Install — Windows (from CI artifacts; no release yet)
 
@@ -216,6 +223,18 @@ the host triple → `weavon` on `PATH`.
 
 - Engine invoked via argv arrays only — never shell strings, never
   `shell=true`, never string-interpolated commands.
+- One spawn gate (`Engine::command`): every invocation is validated
+  against the v0.3.0 flag allowlist (68 long + 7 short flags; 7 forbidden,
+  including `--allow-network` and `--trust-config`), hardened per command
+  category (`--compat=native` everywhere it is accepted; `--no-config`,
+  `--offline` and `--diagnostics=json` on convert/build; lint gets
+  `--no-config` + diagnostics — the matrix was verified live against the
+  pinned binary, see `docs/ENGINE_PIN.md`), and run with an explicit
+  working directory (the input document's folder, so relative resources
+  resolve). Paths reaching the engine are absolute.
+- Engine network access is off by default (`--offline`); the Settings
+  toggle "Allow the engine to use the network" only drops `--offline`
+  for convert/build. `--allow-network` is never passed.
 - All paths and options are validated in Rust before execution.
 - Least-privilege Tauri capabilities (`src-tauri/capabilities/`).
 - Preview HTML is isolated (scripts disabled, no `file://` access).

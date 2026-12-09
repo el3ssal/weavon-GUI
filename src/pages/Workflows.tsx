@@ -97,6 +97,8 @@ interface StepResult {
   status?: string;
   error?: string;
   output_path?: string;
+  truncated_stdout?: boolean;
+  truncated_stderr?: boolean;
 }
 
 function parseStepResults(resultJson: string | null): StepResult[] | null {
@@ -112,6 +114,8 @@ function parseStepResults(resultJson: string | null): StepResult[] | null {
             status: typeof o.status === "string" ? o.status : undefined,
             error: typeof o.error === "string" ? o.error : undefined,
             output_path: typeof o.output_path === "string" ? o.output_path : undefined,
+            truncated_stdout: o.truncated_stdout === true,
+            truncated_stderr: o.truncated_stderr === true,
           };
         }
         return {};
@@ -422,7 +426,7 @@ export function Workflows() {
                   <div key={i} className="file-row">
                     <div className="file-row-main">
                       <div className="file-row-name">{r.kind ?? `Step ${i + 1}`}</div>
-                      <div className="file-row-meta">{r.status ?? ""}{r.error ? ` · ${r.error}` : ""}{r.output_path ? ` · ${r.output_path}` : ""}</div>
+                      <div className="file-row-meta">{r.status ?? ""}{r.error ? ` · ${r.error}` : ""}{r.output_path ? ` · ${r.output_path}` : ""}{r.truncated_stdout || r.truncated_stderr ? ` · ${t("engineOutputTruncated")}` : ""}</div>
                     </div>
                   </div>
                 ))}

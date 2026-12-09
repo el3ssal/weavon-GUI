@@ -10,6 +10,36 @@ All notable changes to weavon-GUI are documented here. The format is based on
 
 ## [Unreleased]
 
+### Changed — Engine upgrade to Weavon v0.3.0 + runtime hardening A1 (2026-12-10)
+
+- Engine pin upgraded from v0.2.0 to **v0.3.0** (Pandoc 3.14 baseline;
+  Windows/Linux archive SHA-256 and the extracted-binary hash are in
+  `docs/ENGINE_PIN.md`, which now also carries the upgrade checklist:
+  every functional pin location plus live re-verification of flags,
+  parsers and diagnostics before the next bump).
+- Single spawn gate: every engine invocation validates against the flag
+  allowlist (68 long + 7 short; `--dry-run`/`--scrub-metadata` added —
+  the metadata redact path previously bypassed validation), restricts
+  value-bearing flags (`--compat=native`, `--pdf-engine=embedded`,
+  `--diagnostics=json|sarif`, `--profile pii|secrets|metadata|all`), and
+  appends hardening flags per command category from a matrix verified
+  live against the pinned binary (convert/build get `--no-config
+  --offline --diagnostics=json`; lint never gets `--offline`;
+  chunk/diff/inspect/fmt/init/redact/doctor get `--compat=native` only).
+- Engine network access is off by default; the new Settings toggle
+  "Allow the engine to use the network" drops `--offline` for
+  convert/build only and applies live. `--allow-network` stays forbidden.
+- Absolute paths at submit/ops boundaries; the engine runs in the input
+  document's folder so relative resources resolve.
+- 8 MiB output-truncation is surfaced (parser paths fail explicitly;
+  job logs/errors and ops results report it) instead of being dropped.
+- Convert/chunk/build/render argv builders are shared across jobs,
+  workflows and documents; diagnostics JSON renders as readable
+  `severity[CODE]: message` lines.
+- Documentation refresh: README/ROADMAP status (owner's real Windows run
+  2026-12-08, 97 commands, MIT OR Apache-2.0, public repo),
+  THIRD_PARTY_NOTICES to engine 0.3.0, historical docs labelled as such.
+
 ### Fixed — Website v9 (2026-12-09)
 
 - Screenshot system redesigned (different approach): full-window

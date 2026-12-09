@@ -1,5 +1,11 @@
 # Owner-only settings — everything Ahmed must do himself
 
+> **Historical record.** This document describes the state at its date
+> (see header); numbers and status in it are as of then and are not kept
+> current. For the present state see `README.md`, `ROADMAP.md`, and
+> `docs/ENGINE_PIN.md`.
+
+
 > Status 2026-12-06. The agent cannot change any of these: the GitHub
 > connector's write path is blocked (403, 5 failures) and its read tools do
 > not expose these settings. Each item gives the exact location in the

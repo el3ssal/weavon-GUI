@@ -78,6 +78,9 @@ pub const ALLOWED_LONG_FLAGS: &[&str] = &[
     "meta",
     "ast",
     "json",
+    // Redact (metadata preview/strip; verified v0.3.0 live, A1).
+    "dry-run",
+    "scrub-metadata",
     // Informational.
     "list-input-formats",
     "list-output-formats",
@@ -133,12 +136,26 @@ pub fn validate_flag(flag: &str) -> Result<(), String> {
             ));
         }
         match (name, value) {
-            ("pdf-engine", Some(v)) if v != "embedded" => Err(format!(
-                "only --pdf-engine=embedded is allowed, got --pdf-engine={v}"
+            // Value-bearing hardening flags require the `=value` form with
+            // exactly one allowed value: a bare `--compat` / `--pdf-engine`
+            // / `--diagnostics` would let the engine pick the value.
+            ("pdf-engine", v) if v != Some("embedded") => Err(format!(
+                "only --pdf-engine=embedded is allowed, got --pdf-engine{}",
+                v.map(|v| format!("={v}")).unwrap_or_default()
             )),
-            ("compat", Some(v)) if v != "native" => {
-                Err(format!("only --compat=native is allowed, got --compat={v}"))
-            }
+            ("compat", v) if v != Some("native") => Err(format!(
+                "only --compat=native is allowed, got --compat{}",
+                v.map(|v| format!("={v}")).unwrap_or_default()
+            )),
+            ("diagnostics", v) if !matches!(v, Some("json") | Some("sarif")) => Err(format!(
+                "only --diagnostics=json or --diagnostics=sarif is allowed, got --diagnostics{}",
+                v.map(|v| format!("={v}")).unwrap_or_default()
+            )),
+            // `--profile` also accepts a separate value token; that form is
+            // checked in `validate_argv`, which can see the next token.
+            ("profile", Some(v)) if !matches!(v, "pii" | "secrets" | "metadata" | "all") => Err(
+                format!("only --profile pii|secrets|metadata|all is allowed, got --profile={v}"),
+            ),
             ("pdf-watermark", v) => match v {
                 Some(text) => validate_watermark_text(text).map(|_| ()),
                 None => Err("--pdf-watermark requires =TEXT".to_string()),
@@ -236,10 +253,30 @@ pub fn validate_bates_spec(spec: &str) -> Result<(), String> {
 /// [`validate_flag`]. Also rejects a bare `--` separator being smuggled in
 /// as a flag value (positional args after `--` are not used by this app).
 pub fn validate_argv(argv: &[String]) -> Result<(), String> {
-    for arg in argv {
+    let mut i = 0;
+    while i < argv.len() {
+        let arg = &argv[i];
+        if arg == "--profile" {
+            // Separate-value form: the next token is the value and must be
+            // one of the verified profiles (never another flag).
+            match argv.get(i + 1).map(String::as_str) {
+                Some(v @ ("pii" | "secrets" | "metadata" | "all")) => {
+                    let _ = v;
+                    i += 2;
+                    continue;
+                }
+                other => {
+                    return Err(format!(
+                        "only --profile pii|secrets|metadata|all is allowed, got --profile{}",
+                        other.map(|v| format!(" {v}")).unwrap_or_default()
+                    ));
+                }
+            }
+        }
         if arg.starts_with('-') {
             validate_flag(arg)?;
         }
+        i += 1;
     }
     Ok(())
 }
@@ -304,6 +341,72 @@ pub fn default_output_path(input: &Path, to_format: &str, output_dir: Option<&Pa
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_else(|| "output".to_string());
     dir.join(format!("{stem}.{to_format}"))
+}
+
+/// Resolve an existing input file to an absolute, canonical path.
+/// Engine argv must never carry relative paths: the child runs with an
+/// explicit working directory (the input's folder, so relative resources
+/// in the document resolve), and a relative input would silently change
+/// meaning. Canonicalization also resolves symlinks/`..` once, here.
+pub fn absolutize_input(path: &Path) -> Result<PathBuf, String> {
+    validate_input_path(path)?;
+    path.canonicalize()
+        .map(strip_verbatim_prefix)
+        .map_err(|e| format!("cannot resolve input path {}: {e}", path.display()))
+}
+
+/// Windows `canonicalize` returns verbatim `\\?\C:\…` paths. They work,
+/// but they leak into the UI, job history and path comparisons, so strip
+/// the prefix for ordinary drive paths (UNC verbatim paths are kept).
+fn strip_verbatim_prefix(path: PathBuf) -> PathBuf {
+    let text = path.to_string_lossy();
+    if let Some(rest) = text.strip_prefix(r"\\?\")
+        && !rest.starts_with(r"UNC\")
+    {
+        return PathBuf::from(rest.to_string());
+    }
+    path
+}
+
+/// Resolve an output path to absolute form: the parent directory is
+/// created if needed and canonicalized, then the file name is appended.
+/// The output file itself need not exist yet. Rejects output == input.
+pub fn absolutize_output(input: &Path, output: &Path) -> Result<PathBuf, String> {
+    let output = validate_output_path(input, output)?;
+    let name = output
+        .file_name()
+        .ok_or_else(|| format!("output path has no file name: {}", output.display()))?;
+    let parent = match output.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent.to_path_buf(),
+        _ => PathBuf::from("."),
+    };
+    let parent = parent
+        .canonicalize()
+        .map(strip_verbatim_prefix)
+        .map_err(|e| format!("cannot resolve output directory {}: {e}", parent.display()))?;
+    let resolved = parent.join(name);
+    if let Ok(canonical_input) = input.canonicalize()
+        && canonical_input == resolved
+    {
+        return Err("output path must not be the same file as the input".to_string());
+    }
+    Ok(resolved)
+}
+
+/// Resolve a directory to absolute form, creating it first when `create`
+/// is set (output/scaffold folders), or requiring it to exist otherwise.
+pub fn absolutize_dir(path: &Path, create: bool) -> Result<PathBuf, String> {
+    reject_nul(path)?;
+    if create {
+        std::fs::create_dir_all(path)
+            .map_err(|e| format!("cannot create directory {}: {e}", path.display()))?;
+    }
+    if !path.is_dir() {
+        return Err(format!("directory does not exist: {}", path.display()));
+    }
+    path.canonicalize()
+        .map(strip_verbatim_prefix)
+        .map_err(|e| format!("cannot resolve directory {}: {e}", path.display()))
 }
 
 #[cfg(test)]
@@ -405,6 +508,77 @@ mod tests {
     }
 
     #[test]
+    fn redact_flags_are_allowlisted() {
+        // Regression (A1): metadata.rs runs these two flags; they must be
+        // on the allowlist so the central validate_argv gate accepts the
+        // exact argv metadata builds.
+        assert!(validate_flag("--dry-run").is_ok());
+        assert!(validate_flag("--scrub-metadata").is_ok());
+        let argv: Vec<String> = [
+            "redact",
+            "/tmp/in.md",
+            "--profile",
+            "metadata",
+            "--scrub-metadata",
+            "-o",
+            "/tmp/out.md",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+        assert!(validate_argv(&argv).is_ok());
+        assert_eq!(ALLOWED_LONG_FLAGS.len(), 68);
+    }
+
+    #[test]
+    fn value_bearing_hardening_flags_require_equals_form() {
+        // Regression (A1): bare forms used to pass and let the engine
+        // pick a value (e.g. `--compat` alone, `--pdf-engine` alone).
+        for bad in [
+            "--compat",
+            "--compat=nativex",
+            "--pdf-engine",
+            "--pdf-engine=typst",
+            "--diagnostics",
+            "--diagnostics=xml",
+            "--diagnostics=",
+        ] {
+            assert!(validate_flag(bad).is_err(), "{bad} should be rejected");
+        }
+        for ok in [
+            "--compat=native",
+            "--pdf-engine=embedded",
+            "--diagnostics=json",
+            "--diagnostics=sarif",
+        ] {
+            assert!(validate_flag(ok).is_ok(), "{ok} should be allowed");
+        }
+    }
+
+    #[test]
+    fn profile_values_are_restricted() {
+        for ok in ["pii", "secrets", "metadata", "all"] {
+            assert!(validate_flag(&format!("--profile={ok}")).is_ok(), "{ok}");
+            let argv: Vec<String> = vec![
+                "redact".to_string(),
+                "/tmp/in.md".to_string(),
+                "--profile".to_string(),
+                ok.to_string(),
+            ];
+            assert!(validate_argv(&argv).is_ok(), "separate {ok}");
+        }
+        assert!(validate_flag("--profile=everything").is_err());
+        for bad in [
+            vec!["redact", "/tmp/in.md", "--profile", "everything"],
+            vec!["redact", "/tmp/in.md", "--profile"],
+            vec!["redact", "/tmp/in.md", "--profile", "--dry-run"],
+        ] {
+            let argv: Vec<String> = bad.iter().map(|s| s.to_string()).collect();
+            assert!(validate_argv(&argv).is_err(), "{argv:?} should be rejected");
+        }
+    }
+
+    #[test]
     fn argv_validation_rejects_bad_flag_anywhere() {
         let argv: Vec<String> = ["input.md", "-f", "markdown", "--lua-filter", "x.lua"]
             .iter()
@@ -443,6 +617,37 @@ mod tests {
     fn nul_byte_paths_rejected() {
         let bad = PathBuf::from("a\0b.md");
         assert!(validate_input_path(&bad).is_err());
+    }
+
+    #[test]
+    fn verbatim_prefix_stripped_for_drive_paths_only() {
+        assert_eq!(
+            strip_verbatim_prefix(PathBuf::from(r"\\?\C:\docs\in.md")),
+            PathBuf::from(r"C:\docs\in.md")
+        );
+        assert_eq!(
+            strip_verbatim_prefix(PathBuf::from(r"\\?\UNC\server\share\in.md")),
+            PathBuf::from(r"\\?\UNC\server\share\in.md")
+        );
+        assert_eq!(
+            strip_verbatim_prefix(PathBuf::from("/tmp/in.md")),
+            PathBuf::from("/tmp/in.md")
+        );
+    }
+
+    #[test]
+    fn absolutize_resolves_relative_paths() {
+        let dir = std::env::temp_dir().join("weavon-gui-abs-test");
+        let _ = fs::create_dir_all(&dir);
+        let file = dir.join("in.md");
+        fs::write(&file, "# hi\n").unwrap();
+        let abs = absolutize_input(&file).unwrap();
+        assert!(abs.is_absolute());
+        let out = absolutize_output(&file, &dir.join("sub").join("out.html")).unwrap();
+        assert!(out.is_absolute());
+        assert!(out.ends_with("sub/out.html") || out.ends_with(r"sub\out.html"));
+        assert!(absolutize_output(&file, &file).is_err());
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

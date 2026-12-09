@@ -1,12 +1,12 @@
 //! Document file I/O and rendering Markdown text through the engine.
 //!
 //! Reads/writes are validated through [`crate::security`]; rendering
-//! mirrors `jobs::ops::render_preview_html` (write the text to a temp
+//! shares the argv builder with `jobs::ops::render_preview_html` (write the text to a temp
 //! `.md` file, convert to standalone HTML, read back, delete the temp).
 
 use crate::db::Database;
 use crate::engine::{Engine, QUICK_TIMEOUT};
-use crate::jobs::{last_lines, new_id};
+use crate::jobs::new_id;
 use crate::markdown::content_hash;
 use crate::models::SnapshotInfo;
 use crate::security;
@@ -121,23 +121,18 @@ pub fn render_markdown_text(
     let out_path = dir.join("output.html");
     let result = (|| -> Result<String, String> {
         std::fs::write(&in_path, text).map_err(|e| format!("cannot write render input: {e}"))?;
-        let argv: Vec<String> = vec![
-            in_path.display().to_string(),
-            "-f".to_string(),
-            from_format.to_string(),
-            "-t".to_string(),
-            "html".to_string(),
-            "--standalone".to_string(),
-            "-o".to_string(),
-            out_path.display().to_string(),
-        ];
-        security::validate_argv(&argv)?;
+        // Same shared render builder as the Reader preview.
+        let argv = crate::argv::render_argv(
+            &in_path.display().to_string(),
+            from_format,
+            &out_path.display().to_string(),
+        );
         let out = engine.run(&argv, QUICK_TIMEOUT)?;
         if !out.status.success() {
             return Err(format!(
                 "render failed (exit {}): {}",
                 out.status,
-                last_lines(&out.stderr, 5)
+                out.error_detail()
             ));
         }
         std::fs::read_to_string(&out_path)

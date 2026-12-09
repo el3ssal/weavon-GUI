@@ -1,5 +1,11 @@
 # TTS / Translation Evaluation (Phase 3)
 
+> **Historical record.** This document describes the state at its date
+> (see header); numbers and status in it are as of then and are not kept
+> current. For the present state see `README.md`, `ROADMAP.md`, and
+> `docs/ENGINE_PIN.md`.
+
+
 **Date:** 2026-12-06 | **Status:** Evaluated only — nothing implemented beyond diagnostics.
 
 ## Findings on this VM (verified with `which`)
