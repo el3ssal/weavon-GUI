@@ -5,19 +5,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>weavon-GUI — a Windows document workspace</title>
 <meta name="description" content="Convert, read, compare, chunk and publish documents on Windows. A polished desktop GUI wrapping the Weavon engine — independent project, Arabic and English.">
-<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon.svg?v=4" type="image/svg+xml">
 <script>try{var t=localStorage.getItem('wg-theme');document.documentElement.dataset.theme=t||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark')}catch(e){document.documentElement.dataset.theme='dark'}</script>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <header><div class="header-in">
-  <a class="brand" href="#top"><img src="assets/logo.svg" alt="">weavon-GUI</a>
+  <a class="brand" href="#top"><img src="assets/logo.svg?v=4" alt="">weavon-GUI</a>
   <nav class="main">
     <a href="#numbers">Numbers</a><a href="#workspace">Workspace</a><a href="#gallery">Gallery</a>
     <a href="#download">Download</a><a href="#faq">FAQ</a>
   </nav>
-  <div class="header-actions">
-    <button class="theme-btn" aria-label="Theme">☀</button>
+  <button class="nav-btn" aria-label="Menu" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><div class="header-actions">
+    <button class="theme-btn" aria-label="Theme" aria-pressed="false"><svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13.5A8.5 8.5 0 1 1 10.5 4a7 7 0 0 0 9.5 9.5z"/></svg></button>
     <button class="kbd" data-palette aria-label="Open command palette">Ctrl K</button>
     <a href="ar.html" lang="ar">العربية</a>
     <a href="https://github.com/el3ssal/weavon-GUI">GitHub</a>
@@ -33,7 +33,7 @@
       <h1 class="wordmark rv in">documents,<span class="dim">beautifully handled.</span></h1>
       <p class="sub rv in">weavon-GUI is a desktop workspace for converting, reading, comparing,
       chunking and publishing documents. <span class="dim">Sixteen tools around the Weavon
-      engine, in Arabic and English, entirely on your machine.</span><span class="caret" aria-hidden="true"></span></p>
+      engine, in Arabic and English, entirely on your machine.</span></p>
       <div class="hero-cta rv in">
         <a class="btn btn-solid" href="#download">Download</a>
         <a class="btn btn-ghost" href="https://github.com/el3ssal/weavon-GUI">View source</a>
@@ -48,27 +48,27 @@
 - (652)₈ → binary
 - (941)₁₀ → BCD</p>
           <ul><li>headings &amp; lists</li><li>live preview</li><li>outline, focus mode</li></ul>
-          <p class="stamp">source</p></article>
+          <div class="rule"></div><p>Every conversion is a job on record — inputs, outputs, status.</p><p class="stamp">source</p></article>
         <article class="doc" data-cap="PDF with watermark and page numbers stamped by the engine — or read back into Markdown.">
           <p class="fmt">PDF · .pdf</p><h4>Digital Logic Design</h4>
           <p>Report 1 — Fall 2026–2027. Exercise 1: general arithmetic and number conversions, worked in full.</p>
           <ul><li>watermark, page numbers</li><li>read back to Markdown</li><li>Arabic shaping</li></ul>
-          <p class="stamp">page 1</p></article>
+          <div class="rule"></div><p>Every conversion is a job on record — inputs, outputs, status.</p><p class="stamp">page 1</p></article>
         <article class="doc" data-cap="Convert between formats in batches — every file its own job, with history and presets.">
           <p class="fmt">Convert · batch</p><h4>One file in.<br>Every format out.</h4>
           <p>PDF → Markdown, HTML, DOCX, EPUB and the rest of the engine's list. Standalone documents, tables of contents, presets.</p>
           <ul><li>batch jobs, presets</li><li>per-file status</li><li>full history</li></ul>
-          <p class="stamp">succeeded ✓</p></article>
+          <div class="rule"></div><p>Every conversion is a job on record — inputs, outputs, status.</p><p class="stamp">succeeded ✓</p></article>
         <article class="doc" data-cap="Word documents round-trip cleanly — convert DOCX to Markdown and back without the mess.">
           <p class="fmt">Word · .docx</p><h4>Assignment — IS platform</h4>
           <p>A wedding-hall management system: requirements, diagrams and the database design, kept in sync.</p>
           <ul><li>requirements &amp; diagrams</li><li>database design</li><li>kept in sync</li></ul>
-          <p class="stamp">round-trip</p></article>
+          <div class="rule"></div><p>Every conversion is a job on record — inputs, outputs, status.</p><p class="stamp">round-trip</p></article>
         <article class="doc" data-cap="Publish to EPUB, HTML, print preview and llms.txt from the same source document.">
           <p class="fmt">EPUB · .epub</p><h4>Chapter one</h4>
           <p>Published from the same Markdown you edited — web page, PDF, Word, EPUB, print, llms.txt.</p>
           <ul><li>EPUB · HTML · print</li><li>llms.txt included</li><li>one source file</li></ul>
-          <p class="stamp">published</p></article>
+          <div class="rule"></div><p>Every conversion is a job on record — inputs, outputs, status.</p><p class="stamp">published</p></article>
       </div>
       <div class="seg" data-seg="fan" role="tablist" aria-label="Formats">
         <button role="tab" aria-selected="false" data-i="0">Markdown</button>
@@ -104,43 +104,43 @@
     <p class="sec-meta">real screenshots<br>Windows, 8 Dec 2026</p></div>
   <div class="ws-grid">
     <div class="ws-rows">
-      <article class="ws-row active" data-img="assets/shots/convert-done.svg" data-cap="Convert — PDF to Markdown, succeeded" data-idx="01 / 06" data-alt="Convert page after a successful PDF to Markdown conversion">
+      <article class="ws-row active" data-img="assets/shots/convert-done.svg?v=4" data-cap="Convert — PDF to Markdown, succeeded" data-idx="01 / 06" data-alt="Convert page after a successful PDF to Markdown conversion">
         <p class="idx">01</p><h3>Convert</h3>
         <p>Single files or batches, presets, per-file job status and history. PDF watermark and page numbers stamped by the engine, exactly as it supports them — no fake controls.</p></article>
-      <article class="ws-row" data-img="assets/shots/reader-doc.svg" data-cap="Reader — rendered document preview" data-idx="02 / 06" data-alt="Reader with a document open and find highlighting matches">
+      <article class="ws-row" data-img="assets/shots/reader-doc.svg?v=4" data-cap="Reader — rendered document preview" data-idx="02 / 06" data-alt="Reader with a document open and find highlighting matches">
         <p class="idx">02</p><h3>Read</h3>
         <p>A rendered preview with outline and focus mode. Ctrl+F finds and highlights in preview and source, with match navigation and case toggle.</p></article>
-      <article class="ws-row" data-img="assets/shots/palette-dark.svg" data-cap="Command palette — Ctrl+K anywhere" data-idx="03 / 06" data-alt="Command palette open over the Home page">
+      <article class="ws-row" data-img="assets/shots/palette-dark.svg?v=4" data-cap="Command palette — Ctrl+K anywhere" data-idx="03 / 06" data-alt="Command palette open over the Home page">
         <p class="idx">03</p><h3>Jump anywhere</h3>
         <p>Ctrl+K opens a command palette over every page; Ctrl+Alt+W summons the app from anywhere in Windows. Compare and Inspect are one keystroke away, like everything else.</p></article>
-      <article class="ws-row" data-img="assets/shots/history.svg" data-cap="History — every job, succeeded" data-idx="04 / 06" data-alt="History page listing successful conversion, chunk and OCR jobs">
+      <article class="ws-row" data-img="assets/shots/history.svg?v=4" data-cap="History — every job, succeeded" data-idx="04 / 06" data-alt="History page listing successful conversion, chunk and OCR jobs">
         <p class="idx">04</p><h3>Every job, on record</h3>
         <p>Conversions, chunks and OCR runs land in History with their outputs one click away. Inspect checks structure, links and assets locally — external links are listed, never fetched.</p></article>
-      <article class="ws-row" data-img="assets/shots/ocr.svg" data-cap="OCR — local Tesseract, guided setup" data-idx="05 / 06" data-alt="OCR page detecting a local Tesseract installation">
+      <article class="ws-row" data-img="assets/shots/ocr.svg?v=4" data-cap="OCR — local Tesseract, guided setup" data-idx="05 / 06" data-alt="OCR page detecting a local Tesseract installation">
         <p class="idx">05</p><h3>OCR, honestly</h3>
         <p>The engine has no built-in OCR, so the app guides a one-time local Tesseract install — Arabic and English — and detects it automatically. Nothing is uploaded.</p></article>
-      <article class="ws-row" data-img="assets/shots/ai.svg" data-cap="AI review — your key, your endpoint" data-idx="06 / 06" data-alt="AI page with provider setup and edit review">
+      <article class="ws-row" data-img="assets/shots/ai.svg?v=4" data-cap="AI review — your key, your endpoint" data-idx="06 / 06" data-alt="AI page with provider setup and edit review">
         <p class="idx">06</p><h3>AI edit review</h3>
         <p>OpenAI-compatible providers — OpenAI, OpenRouter, Groq, or a local Ollama — with your key in the OS credential store. Every edit is a diff you accept or reject; nothing is written before you say so.</p></article>
     </div>
     <div class="ws-visual rv">
-      <div class="ws-frame"><img id="ws-img" src="assets/shots/convert-done.svg" alt="Convert page after a successful PDF to Markdown conversion"></div>
+      <div class="ws-frame"><img id="ws-img" src="assets/shots/convert-done.svg?v=4" alt="Convert page after a successful PDF to Markdown conversion"></div>
       <p class="ws-cap"><span id="ws-cap-l">Convert — PDF to Markdown, succeeded</span><span id="ws-cap-r">01 / 06</span></p>
     </div>
   </div>
-  <p class="tool-index rv"><span>also inside:</span><span>compare</span><span>inspect</span><span>chunk for RAG</span><span>editor</span><span>library</span><span>search</span><span>templates</span><span>workflows</span><span>publish · llms.txt</span><span>drag &amp; drop</span><span>system tray</span><span>portable mode</span></p>
+  <p class="tool-index rv"><span>also inside:</span><span aria-hidden="true">·</span><span>compare</span><span aria-hidden="true">·</span><span>inspect</span><span aria-hidden="true">·</span><span>chunk for RAG</span><span aria-hidden="true">·</span><span>editor</span><span aria-hidden="true">·</span><span>library</span><span aria-hidden="true">·</span><span>search</span><span aria-hidden="true">·</span><span>templates</span><span aria-hidden="true">·</span><span>workflows</span><span aria-hidden="true">·</span><span>publish · llms.txt</span><span aria-hidden="true">·</span><span>drag &amp; drop</span><span aria-hidden="true">·</span><span>system tray</span><span aria-hidden="true">·</span><span>portable mode</span></p>
 </div></section>
 
 <section class="light" id="gallery"><div class="wrap">
   <div class="sec-head rv"><h2>seen <span class="dim">up close</span></h2>
     <p class="sec-meta">click to enlarge<br>no mockups, ever</p></div>
   <div class="gal">
-    <figure class="rv"><div class="shot"><img loading="lazy" src="assets/shots/home-dark.svg" alt="Home page in dark theme"></div><figcaption><span>Home</span><span>dark</span></figcaption></figure>
-    <figure class="rv rv-d1"><div class="shot"><img loading="lazy" src="assets/shots/arabic-rtl.svg" alt="Full Arabic right-to-left interface"></div><figcaption><span>الواجهة العربية</span><span>RTL</span></figcaption></figure>
-    <figure class="rv rv-d2"><div class="shot"><img loading="lazy" src="assets/shots/formats.svg" alt="Output format list open in Convert"></div><figcaption><span>Formats</span><span>engine list</span></figcaption></figure>
-    <figure class="rv"><div class="shot"><img loading="lazy" src="assets/shots/palette-dark.svg" alt="Command palette open over Home"></div><figcaption><span>Command palette</span><span>Ctrl+K</span></figcaption></figure>
-    <figure class="rv rv-d1"><div class="shot"><img loading="lazy" src="assets/shots/convert-done.svg" alt="Convert page after a successful conversion"></div><figcaption><span>Convert</span><span>succeeded</span></figcaption></figure>
-    <figure class="rv rv-d2"><div class="shot"><img loading="lazy" src="assets/shots/history.svg" alt="History of successful jobs"></div><figcaption><span>History</span><span>every job</span></figcaption></figure>
+    <figure class="rv"><div class="shot"><img loading="lazy" src="assets/shots/home-dark.svg?v=4" alt="Home page in dark theme"></div><figcaption><span>Home</span><span>dark</span></figcaption></figure>
+    <figure class="rv rv-d1"><div class="shot"><img loading="lazy" src="assets/shots/arabic-rtl.svg?v=4" alt="Full Arabic right-to-left interface"></div><figcaption><span>الواجهة العربية</span><span>RTL</span></figcaption></figure>
+    <figure class="rv rv-d2"><div class="shot"><img loading="lazy" src="assets/shots/formats.svg?v=4" alt="Output format list open in Convert"></div><figcaption><span>Formats</span><span>engine list</span></figcaption></figure>
+    <figure class="rv"><div class="shot"><img loading="lazy" src="assets/shots/palette-dark.svg?v=4" alt="Command palette open over Home"></div><figcaption><span>Command palette</span><span>Ctrl+K</span></figcaption></figure>
+    <figure class="rv rv-d1"><div class="shot"><img loading="lazy" src="assets/shots/convert-done.svg?v=4" alt="Convert page after a successful conversion"></div><figcaption><span>Convert</span><span>succeeded</span></figcaption></figure>
+    <figure class="rv rv-d2"><div class="shot"><img loading="lazy" src="assets/shots/history.svg?v=4" alt="History of successful jobs"></div><figcaption><span>History</span><span>every job</span></figcaption></figure>
   </div>
 </div></section>
 
@@ -221,12 +221,12 @@
 </div><p class="giant" aria-hidden="true">weavon-GUI</p></footer>
 
 <nav class="dock" aria-label="Sections">
-  <a href="#top"><span>00</span><span class="lbl">Top</span></a>
-  <a href="#numbers"><span>01</span><span class="lbl">Numbers</span></a>
-  <a href="#workspace"><span>02</span><span class="lbl">Workspace</span></a>
-  <a href="#gallery"><span>03</span><span class="lbl">Gallery</span></a>
-  <a href="#download"><span>04</span><span class="lbl">Download</span></a>
-  <a href="#faq"><span>05</span><span class="lbl">FAQ</span></a>
+  <a href="#top" data-lbl="Top"><span>00</span><span class="lbl">Top</span></a>
+  <a href="#numbers" data-lbl="Numbers"><span>01</span><span class="lbl">Numbers</span></a>
+  <a href="#workspace" data-lbl="Workspace"><span>02</span><span class="lbl">Workspace</span></a>
+  <a href="#gallery" data-lbl="Gallery"><span>03</span><span class="lbl">Gallery</span></a>
+  <a href="#download" data-lbl="Download"><span>04</span><span class="lbl">Download</span></a>
+  <a href="#faq" data-lbl="FAQ"><span>05</span><span class="lbl">FAQ</span></a>
 </nav>
 
 <div class="overlay" id="palette" role="dialog" aria-label="Command palette">
@@ -252,6 +252,6 @@
   <figure class="lb-fig"><img id="lightbox-img" alt=""><figcaption class="lb-cap" id="lb-cap"></figcaption></figure>
   <button class="lb-btn lb-next" aria-label="Next">›</button>
 </div>
-<script src="app.js"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>
