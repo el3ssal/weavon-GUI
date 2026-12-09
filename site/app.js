@@ -45,7 +45,7 @@ const docs=$$('.doc'),cap=$('#fan-cap');
 function fanPick(active){
   docs.forEach((d,i)=>{
     const off=i-active;
-    d.style.transform=`rotate(${off*4}deg) translateX(${off*25}px) translateY(${Math.abs(off)*7}px) scale(${i===active?1:.94})`;
+    d.style.transform=`rotate(${off*3}deg) translateX(${off*19}px) translateY(${Math.abs(off)*6}px) scale(${i===active?1:.95})`;
     d.style.filter=i===active?'none':'brightness(.72)';
     d.style.zIndex=i===active?10:10-Math.abs(off);
     d.style.opacity=Math.abs(off)>2?0:1;
@@ -90,7 +90,7 @@ function wsPick(row){
   wsImg.style.opacity=0;pre.src=row.dataset.img;
 }
 rows.forEach(r=>r.addEventListener('click',()=>wsPick(r)));
-const wio=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting)wsPick(e.target)}),{rootMargin:'-38% 0px -38% 0px'});
+const wio=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting)wsPick(e.target)}),{rootMargin:'-50% 0px -50% 0px'});
 rows.forEach(r=>wio.observe(r));
 
 /* faq accordion */
@@ -121,7 +121,8 @@ function lbShow(i){
   lbI=(i+figs.length)%figs.length;
   const img=figs[lbI].querySelector('img'),capEl=figs[lbI].querySelector('figcaption');
   lbImg.src=img.src;lbImg.alt=img.alt;
-  if(lbCap)lbCap.textContent=(capEl?[...capEl.querySelectorAll('span')].map(x=>x.textContent.trim()).filter(Boolean).join(' · '):'')+' — '+(lbI+1)+' / '+figs.length;
+  if(lbCap){lbCap.textContent=(capEl?[...capEl.querySelectorAll('span')].map(x=>x.textContent.trim()).filter(Boolean).join(' · '):'')+' — ';
+    const ctr=document.createElement('span');ctr.dir='ltr';ctr.textContent=(lbI+1)+' / '+figs.length;lbCap.appendChild(ctr)}
   lb.classList.add('open');
 }
 function lbClose(){lb&&lb.classList.remove('open')}
@@ -196,3 +197,32 @@ document.addEventListener('click',e=>{
   if(btn&&nav){const open=nav.classList.toggle('open');btn.setAttribute('aria-expanded',open)}
   else if(nav&&e.target.closest('nav.main a'))nav.classList.remove('open');
 });
+
+/* dock occlusion: after scrolling settles, if the dock rect overlaps any
+   interactive element (CTA, FAQ row, gallery figure, workspace text),
+   slide it away; it returns on scroll or when the pointer nears the
+   bottom edge. Anchor landings therefore never leave a CTA under it. */
+if(dock){
+  const rectsOverlap=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
+  let dockTimer=0;
+  const dockCheck=()=>{
+    if(!dock.classList.contains('show')){dock.classList.remove('occluded');return}
+    const was=dock.classList.contains('occluded');
+    dock.classList.remove('occluded');
+    const dr=dock.getBoundingClientRect();
+    const hit=$$('section a,section button,.faq-q,.gal figure,.ws-row,footer a')
+      .some(el=>{const r=el.getBoundingClientRect();
+        return r.height>0&&r.bottom>0&&r.top<innerHeight&&rectsOverlap(dr,r)});
+    dock.classList.toggle('occluded',hit);
+    return hit;
+  };
+  addEventListener('scroll',()=>{dock.classList.remove('occluded');
+    clearTimeout(dockTimer);dockTimer=setTimeout(dockCheck,650)},{passive:true});
+  addEventListener('resize',()=>{clearTimeout(dockTimer);dockTimer=setTimeout(dockCheck,200)});
+  addEventListener('mousemove',e=>{
+    if(e.clientY>innerHeight-90&&dock.classList.contains('occluded')){
+      dock.classList.remove('occluded');
+      clearTimeout(dockTimer);dockTimer=setTimeout(dockCheck,1400);
+    }},{passive:true});
+  setTimeout(dockCheck,900);
+}
