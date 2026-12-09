@@ -16,7 +16,13 @@
 //! | convert (default + subcommand) | yes | yes | yes | yes (stderr) |
 //! | build | yes | yes | yes | yes (stderr) |
 //! | lint | yes | yes | **no** (exit 6) | yes (stdout) |
-//! | chunk / diff / inspect / fmt / init / redact / doctor | yes | no | no | no |
+//! | chunk / diff / inspect / fmt / init / redact / doctor / setup | yes | no | no | no |
+//!
+//! `setup` row verified live 2026-12-10 (B): `setup --fonts list
+//! --dir DIR --compat=native` exits 0 (also `--compat=native` before
+//! the subcommand); `--no-config` and `--offline` exit 6 (unknown
+//! option). Offline for setup is enforced via the `WEAVON_OFFLINE=1`
+//! child env instead (see `engine::NetworkPolicy`).
 //! | --version / --list-* / --help | accepted, not appended (informational) |
 //!
 //! `--offline` is appended only where accepted and only while the user has
@@ -31,7 +37,24 @@ use crate::models::ConvertRequest;
 /// default conversion invocation (first token = input path).
 const SUBCOMMANDS: &[&str] = &[
     "convert", "chunk", "diff", "lint", "inspect", "fmt", "build", "init", "redact", "doctor",
+    "setup",
 ];
+
+/// True for argv shapes that run a conversion: explicit `convert`,
+/// `build`, or the default invocation (first token = input path).
+/// These are exactly the commands verified to accept `--data-dir`
+/// (font pack lookup) on top of the full hardening set; every other
+/// subcommand rejects it. Single definition so the hardening matrix
+/// and the spawn gate can never drift apart.
+pub fn is_conversion_argv(argv: &[String]) -> bool {
+    let first = argv.first().map(String::as_str).unwrap_or("");
+    matches!(first, "convert" | "build")
+        || (!SUBCOMMANDS.contains(&first)
+            && !matches!(
+                first,
+                "--version" | "--help" | "-h" | "--list-input-formats" | "--list-output-formats"
+            ))
+}
 
 fn flag_present(argv: &[String], name: &str) -> bool {
     argv.iter().any(|a| {
@@ -85,7 +108,7 @@ pub fn hardened(argv: &[String], allow_network: bool) -> Vec<String> {
             }
             push(&mut out, "--diagnostics=json");
         }
-        // chunk / diff / inspect / fmt / init / redact / doctor accept
+        // chunk / diff / inspect / fmt / init / redact / doctor / setup accept
         // --compat=native only; the rest exit 6 (verified).
         _ => {}
     }
@@ -115,6 +138,14 @@ pub fn convert_argv(req: &ConvertRequest, output_path: &str) -> Vec<String> {
     }
     if req.toc {
         argv.push("--toc".to_string());
+    }
+    // PDF glyph guard: any engine warning (e.g. W_PDF_GLYPH_MISSING
+    // when the Arabic font is not installed) fails the conversion
+    // (exit 3, no output written — verified v0.3.0) instead of
+    // silently producing a PDF with `?` glyphs. PDF only; the submit
+    // boundary rejects it for other formats.
+    if req.fail_if_warnings && req.to_format == "pdf" {
+        argv.push("--fail-if-warnings".to_string());
     }
     // A watermark / page numbers require the embedded PDF engine
     // (engine-enforced), so requesting either implies it even if the
@@ -165,6 +196,40 @@ pub fn build_argv(inputs: &[String], output_dir: &str, target: Option<&str>) -> 
         argv.push("-t".to_string());
         argv.push(target.to_string());
     }
+    argv
+}
+
+/// `weavon setup --fonts list --dir <data_dir>/fonts` — Arabic font
+/// status probe. Fixed argv; the fonts dir is backend-derived from
+/// the resolved app data dir (portable-safe), never UI input.
+pub fn font_list_argv(fonts_dir: &str) -> Vec<String> {
+    vec![
+        "setup".to_string(),
+        "--fonts".to_string(),
+        "list".to_string(),
+        "--dir".to_string(),
+        fonts_dir.to_string(),
+    ]
+}
+
+/// `weavon setup --fonts arabic [--from DIR] --dir <data_dir>/fonts`.
+/// Without `from_dir` the engine downloads the pinned, SHA-256-verified
+/// font file (network — only ever run after explicit per-operation UI
+/// consent, see `fonts::install_arabic_network`); with it, the engine
+/// copies `DroidNaskh-Regular.ttf` from that folder after the same
+/// SHA-256 check, fully offline.
+pub fn font_install_argv(fonts_dir: &str, from_dir: Option<&str>) -> Vec<String> {
+    let mut argv = vec![
+        "setup".to_string(),
+        "--fonts".to_string(),
+        "arabic".to_string(),
+    ];
+    if let Some(from) = from_dir {
+        argv.push("--from".to_string());
+        argv.push(from.to_string());
+    }
+    argv.push("--dir".to_string());
+    argv.push(fonts_dir.to_string());
     argv
 }
 
@@ -234,6 +299,7 @@ mod tests {
             argv(&["init", "--template", "paper", "--dir", "/tmp/x"]),
             argv(&["redact", "/tmp/in.md", "--dry-run"]),
             argv(&["doctor"]),
+            argv(&["setup", "--fonts", "list", "--dir", "/tmp/data/fonts"]),
         ] {
             let out = hardened(&base, false);
             assert!(out.contains(&"--compat=native".to_string()), "{base:?}");
@@ -285,5 +351,18 @@ mod tests {
         assert!(
             security::validate_argv(&render_argv("/tmp/in.md", "markdown", "/tmp/o.html")).is_ok()
         );
+        // Font setup builders: fixed argv, hardened with compat only.
+        for base in [
+            font_list_argv("/tmp/data/fonts"),
+            font_install_argv("/tmp/data/fonts", None),
+            font_install_argv("/tmp/data/fonts", Some("/tmp/from")),
+        ] {
+            let out = hardened(&base, false);
+            assert!(out.contains(&"--compat=native".to_string()), "{base:?}");
+            for flag in ["--no-config", "--offline", "--diagnostics=json"] {
+                assert!(!out.contains(&flag.to_string()), "{base:?} got {flag}");
+            }
+            assert!(security::validate_argv(&out).is_ok(), "{out:?}");
+        }
     }
 }

@@ -133,6 +133,7 @@ fn convert_markdown_to_html() {
             toc: false,
             pdf_watermark: None,
             pdf_page_numbers: None,
+            fail_if_warnings: false,
         })
         .unwrap();
     assert_eq!(job.status, "queued");
@@ -177,6 +178,7 @@ fn convert_markdown_to_pdf_embedded() {
             toc: false,
             pdf_watermark: None,
             pdf_page_numbers: None,
+            fail_if_warnings: false,
         })
         .unwrap();
     let done = wait_for_terminal(&db, &job.id, 120);
@@ -219,6 +221,7 @@ fn convert_markdown_to_pdf_with_watermark() {
             toc: false,
             pdf_watermark: Some("DRAFT".to_string()),
             pdf_page_numbers: None,
+            fail_if_warnings: false,
         })
         .unwrap();
     let done = wait_for_terminal(&db, &job.id, 120);
@@ -260,6 +263,7 @@ fn convert_watermark_rejected_for_non_pdf_and_empty_text() {
                 toc: false,
                 pdf_watermark: Some(watermark.to_string()),
                 pdf_page_numbers: None,
+                fail_if_warnings: false,
             })
             .unwrap();
         assert_eq!(job.status, "failed", "{to_format}/{watermark:?}");
@@ -302,6 +306,7 @@ fn convert_page_numbers_with_watermark_multi_page_pdf() {
                 style: "page".to_string(),
                 start: 5,
             }),
+            fail_if_warnings: false,
         })
         .unwrap();
     let done = wait_for_terminal(&db, &job.id, 120);
@@ -376,6 +381,7 @@ fn convert_page_numbers_rejected_for_non_pdf_and_bad_start() {
                     style: style.to_string(),
                     start,
                 }),
+                fail_if_warnings: false,
             })
             .unwrap();
         assert_eq!(job.status, "failed", "{to_format}/{style}/{start}");
@@ -408,6 +414,7 @@ fn convert_arabic_filename_with_spaces() {
             toc: false,
             pdf_watermark: None,
             pdf_page_numbers: None,
+            fail_if_warnings: false,
         })
         .unwrap();
     let done = wait_for_terminal(&db, &job.id, 60);
@@ -450,6 +457,7 @@ fn convert_overwrite_refused_without_flag() {
             toc: false,
             pdf_watermark: None,
             pdf_page_numbers: None,
+            fail_if_warnings: false,
         })
         .unwrap();
     assert_eq!(job.status, "failed");
@@ -614,6 +622,7 @@ fn cancel_unknown_and_finished_jobs() {
             toc: false,
             pdf_watermark: None,
             pdf_page_numbers: None,
+            fail_if_warnings: false,
         })
         .unwrap();
     let done = wait_for_terminal(&db, &job.id, 60);
@@ -644,6 +653,7 @@ fn retry_job_resubmits() {
             toc: false,
             pdf_watermark: None,
             pdf_page_numbers: None,
+            fail_if_warnings: false,
         })
         .unwrap();
     let done = wait_for_terminal(&db, &job.id, 60);
@@ -780,6 +790,7 @@ fn convert_pdf_resolves_relative_image_from_document_folder() {
             toc: false,
             pdf_watermark: None,
             pdf_page_numbers: None,
+            fail_if_warnings: false,
         })
         .unwrap();
     let done = wait_for_terminal(&db, &job.id, 30);
@@ -790,4 +801,182 @@ fn convert_pdf_resolves_relative_image_from_document_folder() {
         done.log
     );
     assert!(output.is_file());
+}
+
+// ---------------------------------------------------------------------------
+// Arabic font setup (B): guided `setup --fonts arabic`, verified live
+// against v0.3.0 on 2026-12-10. All state lives in temp data dirs; the
+// real user data folder is never touched.
+// ---------------------------------------------------------------------------
+
+use weavon_gui_core::fonts;
+
+fn arabic_md(dir: &Path) -> PathBuf {
+    let input = dir.join("arabic.md");
+    std::fs::write(
+        &input,
+        "# عنوان\n\nمرحبا بالعالم، هذا اختبار للخط العربي.\n",
+    )
+    .unwrap();
+    input
+}
+
+fn pdf_convert_request(input: &Path, output: &Path, fail_if_warnings: bool) -> ConvertRequest {
+    ConvertRequest {
+        input_path: input.display().to_string(),
+        from_format: "markdown".to_string(),
+        to_format: "pdf".to_string(),
+        output_path: Some(output.display().to_string()),
+        output_dir: None,
+        overwrite: true,
+        pdf_engine: None,
+        standalone: false,
+        toc: false,
+        pdf_watermark: None,
+        pdf_page_numbers: None,
+        fail_if_warnings,
+    }
+}
+
+#[test]
+fn arabic_font_absent_probe_and_bad_folder_install_fails_safely() {
+    let Some(engine) = engine_or_skip() else {
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let data_dir = tmp.path().join("data");
+
+    // Fresh data dir: probe reports absent (not an error).
+    let status = fonts::arabic_font_status(&engine, &data_dir).unwrap();
+    assert!(!status.installed, "{status:?}");
+    assert!(status.fonts_dir.ends_with("fonts"), "{status:?}");
+    assert_eq!(status.file_name, "DroidNaskh-Regular.ttf");
+
+    // Empty folder: engine exits 4, nothing installs, still absent.
+    let empty = tmp.path().join("empty");
+    std::fs::create_dir_all(&empty).unwrap();
+    let err = fonts::install_arabic_from_folder(&engine, &data_dir, &empty).unwrap_err();
+    assert!(err.contains("does not exist"), "{err}");
+    assert!(
+        !fonts::arabic_font_status(&engine, &data_dir)
+            .unwrap()
+            .installed
+    );
+
+    // Wrong file (SHA-256 mismatch): refused, nothing installs.
+    let bad = tmp.path().join("bad");
+    std::fs::create_dir_all(&bad).unwrap();
+    std::fs::write(bad.join("DroidNaskh-Regular.ttf"), b"not a font").unwrap();
+    let err = fonts::install_arabic_from_folder(&engine, &data_dir, &bad).unwrap_err();
+    assert!(err.contains("SHA-256 mismatch"), "{err}");
+    assert!(
+        !fonts::arabic_font_status(&engine, &data_dir)
+            .unwrap()
+            .installed
+    );
+    assert!(!Path::new(&status.font_path).exists());
+}
+
+#[test]
+fn arabic_pdf_without_font_warns_and_fail_if_warnings_fails() {
+    let Some(engine) = engine_or_skip() else {
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let data_dir = tmp.path().join("data");
+    std::fs::create_dir_all(data_dir.join("fonts")).unwrap();
+    engine.set_data_dir(data_dir);
+    let input = arabic_md(tmp.path());
+    let db = Arc::new(Database::open_in_memory().unwrap());
+    let manager = JobManager::new(engine, Arc::clone(&db));
+
+    // Without the guard: succeeds but the glyph warning is in the log.
+    let out = tmp.path().join("nofont.pdf");
+    let job = manager
+        .submit_convert(pdf_convert_request(&input, &out, false))
+        .unwrap();
+    let done = wait_for_terminal(&db, &job.id, 60);
+    assert_eq!(done.status, "succeeded", "log: {}", done.log);
+    assert!(
+        done.log.contains("W_PDF_GLYPH_MISSING"),
+        "log: {}",
+        done.log
+    );
+    assert!(out.is_file());
+
+    // With the guard: fails (engine exit 3) and writes no output.
+    let out2 = tmp.path().join("guarded.pdf");
+    let job = manager
+        .submit_convert(pdf_convert_request(&input, &out2, true))
+        .unwrap();
+    let done = wait_for_terminal(&db, &job.id, 60);
+    assert_eq!(done.status, "failed", "log: {}", done.log);
+    assert!(
+        done.log.contains("W_PDF_GLYPH_MISSING"),
+        "log: {}",
+        done.log
+    );
+    assert!(!out2.exists(), "guarded conversion must not write output");
+}
+
+#[test]
+fn arabic_font_install_from_folder_then_pdf_is_clean() {
+    let Some(engine) = engine_or_skip() else {
+        return;
+    };
+    // Needs the real pinned font file; CI has none and must not
+    // download one in tests, so this runs only when pointed at a
+    // local copy (verified locally 2026-12-10).
+    let Ok(font_file) = std::env::var("WEAVON_GUI_TEST_ARABIC_FONT") else {
+        println!("SKIP: WEAVON_GUI_TEST_ARABIC_FONT not set (real DroidNaskh-Regular.ttf)");
+        return;
+    };
+    let font_file = PathBuf::from(font_file);
+    if !font_file.is_file() {
+        println!(
+            "SKIP: WEAVON_GUI_TEST_ARABIC_FONT missing: {}",
+            font_file.display()
+        );
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let data_dir = tmp.path().join("data");
+    let from = tmp.path().join("from");
+    std::fs::create_dir_all(&from).unwrap();
+    std::fs::copy(&font_file, from.join("DroidNaskh-Regular.ttf")).unwrap();
+
+    let install = fonts::install_arabic_from_folder(&engine, &data_dir, &from).unwrap();
+    assert!(install.status.installed, "{install:?}");
+    assert!(
+        install.message.contains("SHA-256 verified"),
+        "{}",
+        install.message
+    );
+    // Repeat install is a clean no-op ("already installed").
+    let again = fonts::install_arabic_from_folder(&engine, &data_dir, &from).unwrap();
+    assert!(again.status.installed);
+    assert!(
+        again.message.contains("already installed"),
+        "{}",
+        again.message
+    );
+
+    // The installed font is found via --data-dir: guarded Arabic PDF
+    // conversion now succeeds with no glyph warning.
+    engine.set_data_dir(data_dir);
+    let input = arabic_md(tmp.path());
+    let db = Arc::new(Database::open_in_memory().unwrap());
+    let manager = JobManager::new(engine, Arc::clone(&db));
+    let out = tmp.path().join("withfont.pdf");
+    let job = manager
+        .submit_convert(pdf_convert_request(&input, &out, true))
+        .unwrap();
+    let done = wait_for_terminal(&db, &job.id, 60);
+    assert_eq!(done.status, "succeeded", "log: {}", done.log);
+    assert!(
+        !done.log.contains("W_PDF_GLYPH_MISSING"),
+        "log: {}",
+        done.log
+    );
+    assert!(out.is_file());
 }

@@ -274,6 +274,17 @@ impl JobManager {
                 return fail(&mut job, e);
             }
         }
+        if req.fail_if_warnings && req.to_format != "pdf" {
+            // Exposed as a PDF glyph guard only; failing early beats
+            // silently ignoring a guard the user asked for.
+            return fail(
+                &mut job,
+                format!(
+                    "fail-if-warnings is only available for PDF output, not {}",
+                    req.to_format
+                ),
+            );
+        }
 
         let output = self.resolve_convert_output(&req, &input);
         let output = match output {
@@ -1574,6 +1585,7 @@ fn run_publish_export(
         toc: false,
         pdf_watermark: None,
         pdf_page_numbers: None,
+        fail_if_warnings: false,
     };
     run_convert(engine, db, job_id, &convert_req, cancel);
 }
@@ -2271,6 +2283,7 @@ mod tests {
             toc: false,
             pdf_watermark: Some("  DRAFT  ".to_string()),
             pdf_page_numbers: None,
+            fail_if_warnings: false,
         };
         let argv = build_convert_argv(&req, "out.pdf");
         assert!(
@@ -2308,6 +2321,7 @@ mod tests {
                 style: "page".to_string(),
                 start: 5,
             }),
+            fail_if_warnings: true,
         };
         let argv = build_convert_argv(&req, "out.pdf");
         assert!(
@@ -2319,6 +2333,7 @@ mod tests {
             "{argv:?}"
         );
         assert!(argv.contains(&"--pdf-bates=Page 5".to_string()), "{argv:?}");
+        assert!(argv.contains(&"--fail-if-warnings".to_string()), "{argv:?}");
         assert!(security::validate_argv(&argv).is_ok());
     }
 

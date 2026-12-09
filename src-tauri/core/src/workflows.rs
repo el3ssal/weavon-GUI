@@ -178,6 +178,7 @@ fn run_convert_step(
         toc: false,
         pdf_watermark: None,
         pdf_page_numbers: None,
+        fail_if_warnings: false,
     };
     let argv = crate::argv::convert_argv(&req, &output.display().to_string());
     let out = spawn_and_wait(engine, &argv, cancel)?;

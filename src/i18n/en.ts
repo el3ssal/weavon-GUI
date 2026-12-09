@@ -113,7 +113,7 @@ export const en = {
   convertWatermarkPdfOnly: "Available only when the output format is PDF.",
   convertWatermarkPreview: "Preview (approximate)",
   convertWatermarkArabicWarning:
-    "Arabic watermark text needs the engine's Arabic font (weavon setup --fonts arabic). Without it, the PDF shows ? instead of the Arabic characters — check the job log for a glyph warning.",
+    "Arabic watermark text needs the Arabic font (Settings → Arabic font for PDF). Without it, the PDF shows ? instead of the Arabic characters — check the job log for a glyph warning.",
   convertWatermarkEmpty: "Enter watermark text, or turn the watermark off.",
   convertPageNumbers: "PDF page numbers",
   convertPageNumbersHint:
@@ -126,7 +126,7 @@ export const en = {
   convertPageNumbersStylePadded: "Zero-padded (001, 002)",
   convertPageNumbersStart: "Start at",
   convertPageNumbersArabicWarning:
-    "The Arabic label needs the engine's Arabic font (weavon setup --fonts arabic). Without it, the label shows ? instead of the Arabic characters — the digits still print.",
+    "The Arabic label needs the Arabic font (Settings → Arabic font for PDF). Without it, the label shows ? instead of the Arabic characters — the digits still print.",
   convertPageNumbersInvalidStart: "Page numbers must start at a whole number between 1 and 999999.",
   convertOverwrite: "Overwrite existing outputs",
   convertOverwriteHint: "When off, converting over an existing file asks first.",
@@ -323,6 +323,39 @@ export const en = {
   settingsEngineNetwork: "Allow the engine to use the network",
   settingsEngineNetworkHint:
     "Off by default: conversions and builds run offline, so remote images or includes in a document are not fetched. Turn this on only for documents you trust that need remote resources.",
+fontArabicTitle: "Arabic font for PDF",
+  fontArabicHint:
+    "The embedded PDF engine ships without an Arabic font, so Arabic text in a PDF shows as ? until the Arabic font pack is installed. Installing it once fixes every later PDF conversion.",
+  fontArabicChecking: "Checking the Arabic font…",
+  fontArabicInstalled: "Installed",
+  fontArabicNotInstalled: "Not installed",
+  fontArabicCheckFailed: "The font check failed — this does not mean the font is missing.",
+  fontArabicRetry: "Check again",
+  fontArabicPath: "Font file",
+  fontArabicDownload: "Download and install",
+  fontArabicFromFolder: "Install from a folder (offline)",
+  fontArabicFromFolderHint:
+    "Pick a folder containing DroidNaskh-Regular.ttf. The engine verifies its SHA-256 fingerprint before installing; a wrong or damaged file installs nothing. No network is used.",
+  fontArabicInstalling: "Installing the Arabic font…",
+  fontArabicInstalledToast: "Arabic font installed. Arabic PDF conversions will now embed it.",
+  fontArabicConsentTitle: "Download the Arabic font?",
+  fontArabicConsentWhat:
+    "This downloads one file, DroidNaskh-Regular.ttf (about 91 KB, Apache-2.0 licence), and installs it into the app data folder. The engine verifies the file's pinned SHA-256 fingerprint before installing it.",
+  fontArabicConsentFrom: "Download address",
+  fontArabicConsentOnce:
+    "This consent covers this one download only. It does not turn on the engine network setting, and conversions stay offline unless you change that setting yourself.",
+  fontArabicConsentOffline:
+    "Prefer no network? Cancel and use \"Install from a folder (offline)\" instead — it installs the same verified file from a folder you choose.",
+  fontArabicConsentConfirm: "Download and install",
+  convertFailIfWarnings: "Fail if the engine warns (PDF)",
+  convertFailIfWarningsHint:
+    "Stops the conversion with an error instead of writing the PDF when the engine reports any warning — for example missing Arabic glyphs when the Arabic font is not installed. No output file is written.",
+  convertFailIfWarningsPdfOnly: "Available only when the output format is PDF.",
+  convertArabicFontMissing:
+    "The Arabic font is not installed, so Arabic text in this PDF would show as ?. Install it once in Settings, or turn on \"Fail if the engine warns\" to stop instead of producing a broken PDF.",
+  convertArabicFontCheckFailed:
+    "The Arabic font check failed, so Arabic glyphs in this PDF cannot be guaranteed. See Settings for details.",
+  convertArabicFontOpenSettings: "Open Settings",
   engineOutputTruncated:
     "Engine output was truncated (8 MiB limit) — the full output is not shown.",
   settingsRunDoctor: "Run diagnostics",
