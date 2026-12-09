@@ -45,7 +45,7 @@ const docs=$$('.doc'),cap=$('#fan-cap');
 function fanPick(active){
   docs.forEach((d,i)=>{
     const off=i-active;
-    d.style.transform=`rotate(${off*5}deg) translateX(${off*34}px) translateY(${Math.abs(off)*9}px) scale(${i===active?1:.94})`;
+    d.style.transform=`rotate(${off*4}deg) translateX(${off*25}px) translateY(${Math.abs(off)*7}px) scale(${i===active?1:.94})`;
     d.style.filter=i===active?'none':'brightness(.72)';
     d.style.zIndex=i===active?10:10-Math.abs(off);
     d.style.opacity=Math.abs(off)>2?0:1;
@@ -77,17 +77,17 @@ $$('.bar-fill').forEach(el=>bio.observe(el));
 
 /* sticky workspace rows */
 const rows=$$('.ws-row'),wsImg=$('#ws-img'),wsCap=$('#ws-cap-l'),wsIdx=$('#ws-cap-r');
+let wsToken=0;
 function wsPick(row){
   rows.forEach(r=>r.classList.toggle('active',r===row));
-  if(wsImg&&wsImg.getAttribute('src')!==row.dataset.img){
-    wsImg.style.opacity=0;
-    const pre=new Image();
-    pre.onload=()=>{wsImg.src=row.dataset.img;wsImg.alt=row.dataset.alt||'';wsImg.style.opacity=1};
-    pre.onerror=()=>{wsImg.style.opacity=1};
-    pre.src=row.dataset.img;
-  }
-  if(wsCap)wsCap.textContent=row.dataset.cap||'';
-  if(wsIdx)wsIdx.textContent=row.dataset.idx||'';
+  const apply=()=>{if(wsCap)wsCap.textContent=row.dataset.cap||'';
+    if(wsIdx)wsIdx.textContent=row.dataset.idx||''};
+  if(!wsImg||wsImg.getAttribute('src')===row.dataset.img){apply();return}
+  const token=++wsToken,pre=new Image();
+  pre.onload=()=>{if(token!==wsToken)return;wsImg.src=row.dataset.img;
+    wsImg.alt=row.dataset.alt||'';apply();wsImg.style.opacity=1};
+  pre.onerror=()=>{if(token===wsToken){apply();wsImg.style.opacity=1}};
+  wsImg.style.opacity=0;pre.src=row.dataset.img;
 }
 rows.forEach(r=>r.addEventListener('click',()=>wsPick(r)));
 const wio=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting)wsPick(e.target)}),{rootMargin:'-38% 0px -38% 0px'});
@@ -121,7 +121,7 @@ function lbShow(i){
   lbI=(i+figs.length)%figs.length;
   const img=figs[lbI].querySelector('img'),capEl=figs[lbI].querySelector('figcaption');
   lbImg.src=img.src;lbImg.alt=img.alt;
-  if(lbCap)lbCap.textContent=(capEl?capEl.textContent.trim().replace(/\s+/g,' · '):'')+'  —  '+(lbI+1)+' / '+figs.length;
+  if(lbCap)lbCap.textContent=(capEl?[...capEl.querySelectorAll('span')].map(x=>x.textContent.trim()).filter(Boolean).join(' · '):'')+' — '+(lbI+1)+' / '+figs.length;
   lb.classList.add('open');
 }
 function lbClose(){lb&&lb.classList.remove('open')}

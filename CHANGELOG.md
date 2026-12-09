@@ -10,6 +10,22 @@ All notable changes to weavon-GUI are documented here. The format is based on
 
 ## [Unreleased]
 
+### Fixed — Website v5 (2026-12-09)
+
+- Live review blockers: personal paths solid-redacted in every site
+  screenshot (verified on a contact sheet); Arabic letter-spacing forced
+  to 0 on all elements/pseudo-elements plus cache-proof inline rule and
+  sans labels; Releases is the solid primary download button, CI
+  artifacts a text link; palette/lightbox overlays above header/dock,
+  visible lightbox close, spaced RTL caption; hero fan spacing; dock
+  single label + section clearance; sticky caption swaps only with its
+  image (race-guarded), screenshots object-fit contain; anchor
+  scroll-margin, trimmed dead bands, palette "Enter" hint and theme row
+  near top, stronger progress bar. Assets versioned `?v=5`.
+- Responsive breakpoints kept and code-audited (360/768/1024/desktop,
+  EN + RTL); not visually verifiable in the reviewer's fixed-1920
+  browser, so no visual responsive claim is made.
+
 ### Fixed — Website v4 (2026-12-09)
 
 - Real-browser review found v3 fixes not reaching reviewers: unversioned
