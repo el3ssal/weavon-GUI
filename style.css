@@ -350,3 +350,32 @@ html[lang="ar"] .doc:not(.front) .fmt{letter-spacing:0}
 .ws-grid{align-items:start}
 .ws-visual{margin-bottom:24px}
 @media(max-width:980px){.ws-visual{top:auto}.ws-frame img{max-height:none}}
+
+/* v9 screenshot system redesign: full-window shots (1920x1108 native,
+   served 1600x924), frames adapt to the image aspect — the image
+   fills the frame exactly. No letterbox/pillarbox voids, no padding
+   mat, no dimming/muted filter on screenshots. */
+.ws-frame{padding:0;background:none}
+.ws-frame img,.gal img{width:100%;height:auto;aspect-ratio:1600/924;object-fit:cover;max-height:none;background:none}
+.gal .shot{background:none}
+.gal figure:hover img{transform:none}
+/* light theme: gallery frames, palette and lightbox adapt instead of
+   staying black */
+:root[data-theme="light"] .gal .shot,:root[data-theme="light"] .ws-frame{border-color:rgba(10,12,15,.22);box-shadow:0 30px 70px rgba(10,12,15,.16)}
+:root[data-theme="light"] .palette{background:#fbfbfa;color:#0a0c0f;border-color:rgba(10,12,15,.16)}
+:root[data-theme="light"] .palette input{border-bottom-color:rgba(10,12,15,.12)}
+:root[data-theme="light"] .palette-foot{border-top-color:rgba(10,12,15,.1)}
+:root[data-theme="light"] .overlay{background:rgba(245,245,243,.55)}
+:root[data-theme="light"] .lb-cap{color:#0a0c0f}
+:root[data-theme="light"] .lb-btn,:root[data-theme="light"] .lb-close{background:rgba(251,251,250,.9);color:#0a0c0f;border-color:rgba(10,12,15,.3)}
+/* RTL: progress grows from the right; external-link arrow mirrors */
+html[dir="rtl"] #progress{left:auto;right:0}
+.ext-arrow{display:inline-block}
+html[dir="rtl"] .ext-arrow{transform:scaleX(-1)}
+/* palette placeholder never clips: roomier input, smaller placeholder */
+.palette input{padding-inline:22px;text-overflow:ellipsis}
+.palette input::placeholder{font-size:15px;opacity:.65}
+/* hero fan: rear labels readable, front card content fills the sheet */
+.doc:not(.front) .fmt{color:#c3ccd8}
+.doc{height:322px}
+.fan{height:354px}
