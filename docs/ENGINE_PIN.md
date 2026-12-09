@@ -30,13 +30,11 @@ setup, not committed) has SHA-256
 - **Windows packaging:** the GitHub Actions workflow (`.github/workflows/windows.yml`)
   downloads the pinned Windows zip from the release, verifies its SHA-256
   against the table above, extracts `weavon.exe`, and bundles it as the app
-  sidecar. The build FAILS if the hash does not match.
-  **Known blocker (2026-12-07):** `windows.yml` still pins v0.2.0
-  (`WEAVON_VERSION: "0.2.0"` and the old Windows SHA-256) because the
-  GitHub App used to push here lacks the `workflows` write permission.
-  CI therefore still downloads v0.2.0 while the app expects v0.3.0 —
-  do not merge the v0.3.0 bump until those two lines are updated and CI
-  is green with v0.3.0.
+  sidecar. The build FAILS if the hash does not match. CI pins v0.3.0
+  (`WEAVON_VERSION: "0.3.0"` + the Windows SHA-256 above) and is green
+  with it; the earlier v0.2.0-CI blocker note was resolved when the
+  workflow was updated in the browser (the GitHub App cannot edit
+  `.github/workflows/`).
 - **Never** download a different version, and never run `weavon` from an
   unverified source. A version bump requires updating this file, the
   capability allowlist, and the audit notes — together.
@@ -51,9 +49,15 @@ setup, not committed) has SHA-256
   ONLY `--compat=native`.
 - `--list-input-formats`: **56** formats (v0.2.0: 54);
   `--list-output-formats`: **83** formats (unchanged).
-- All 64 allowlisted flags from the v0.2.0 pin are still present in the
-  v0.3.0 `--help-all` / subcommand help surface. No flag was added to or
-  removed from the allowlist in this bump.
+- All allowlisted flags from the v0.2.0 pin are still present in the
+  v0.3.0 `--help-all` / subcommand help surface. The allowlist is now
+  **68 long flags + 7 short flags + 7 forbidden**: 66 long flags as of
+  the v0.3.0 bump, plus `--dry-run` and `--scrub-metadata` added
+  2026-12-10 (A1) after live verification — `metadata.rs` had been
+  running them outside the allowlist. Value-bearing flags are
+  restricted: `--compat=native` only, `--pdf-engine=embedded` only,
+  `--diagnostics=json|sarif` only (the `=value` form is required), and
+  `--profile` only `pii|secrets|metadata|all`.
 - Subcommands now grouped under category headers in `--help`
   (Convert / Check and compare / AI and retrieval / Project and setup /
   Servers). New since v0.2.0: `merge` (mail merge), `audit`
@@ -104,14 +108,74 @@ numbers, PDF + embedded only; spec restricted to UI-producible shapes),
 `--self-contained`, `--embed-resources`, `--resource-path`,
 `--extract-media`, `--number-sections`, `--wrap`, `--eol`, `--dpi`,
 `--citeproc`, `--reference-doc`, `--sandbox`, `--offline`, `--output-dir`.
-Native: `--compat=native` (default; never silently switch to a pandoc-*
-compat mode), `--diagnostics`, `--clean`, `--main-content`, `--profile`,
+Native: `--compat=native` (only value allowed; never silently switch to
+a pandoc-* compat mode), `--diagnostics=json|sarif`, `--clean`,
+`--main-content`, `--profile` (`pii|secrets|metadata|all` only),
 `--config` (only with `--trust-config` NEVER enabled automatically),
 `--print-config`, `--no-config`, `--keep-going`, `--emit-llms-txt`,
 `--math-svg`.
+
+Subcommands: `--max-tokens`, `--overlap`, `--dir`, `--check`, `--write`,
+`--columns`, `--disable`, `--no-check-files`, `--fail-on`, `--from-old`,
+`--from-new`, `--author`, `--date`, `--no-word-level`, `--stats`,
+`--extensions`, `--meta`, `--ast`, `--json`, `--jobs`, `--base-url`,
+`--pdf-fallback`, `--bibliography`, `--csl`.
+Redact: `--dry-run`, `--scrub-metadata` (with `--profile
+pii|secrets|metadata|all` only).
+Informational: `--list-input-formats`, `--list-output-formats`,
+`--version`, `--help`. Short: `-f -t -o -s -w -j -h`.
+Total: 68 long + 7 short; source of truth is `ALLOWED_LONG_FLAGS` /
+`ALLOWED_SHORT_FLAGS` / `FORBIDDEN_FLAGS` in
+`src-tauri/core/src/security.rs`.
 **Forbidden:** `--filter`, `--lua-filter` (no auto-run of untrusted code),
 `--request-header`, `--no-check-certificate`, `--trust-config`, `--ocr`,
 `--allow-network`. Anything not on this list must be added deliberately
 with a test, never by parsing `--help` output.
 
-Full audit: `docs/ENGINE_AUDIT.md`.
+## Hardening flags by command (verified live, v0.3.0, 2026-12-10)
+
+`Engine::command` is the single spawn gate: allowlist validation, then
+these flags appended (never duplicated), then re-validation, with the
+working directory set to the input document's folder. Acceptance was
+measured by running the fetched, SHA-verified binary per command:
+
+| command | --compat=native | --no-config | --offline | --diagnostics=json |
+|---|---|---|---|---|
+| convert (default + subcommand) | yes | yes | yes | yes (stderr) |
+| build | yes | yes | yes | yes (stderr) |
+| lint | yes | yes | **no** (exit 6) | yes (stdout) |
+| chunk / diff / inspect / fmt / init / redact / doctor | yes | no (exit 6) | no | no |
+| --version / --list-* / --help | accepted, not appended | | | |
+
+`--offline` is appended only while Settings "Allow the engine to use the
+network" is off (the default); `--allow-network` is never passed.
+Diagnostics JSON shape (stderr for convert/build, stdout for lint):
+`[{"code":"W_PDF_IMAGE_FALLBACK","severity":"warning","message":"…",
+"location":null,"secondary":[],"help":"…","suggestion":null}]`, `[]` when
+clean. Logs/errors render it as `severity[CODE]: message (file:line:col)`.
+
+## Engine upgrade checklist
+
+The pin is functional in these places — update **all** of them together,
+then re-verify; a partial bump breaks CI or the version gate:
+
+1. `src-tauri/core/src/engine.rs` — `PINNED_VERSION` const (line 21).
+2. `.github/workflows/windows.yml` — `WEAVON_VERSION` (line 51),
+   `WEAVON_WINDOWS_SHA256` (line 54), and the literal zip name
+   `weavon-v<version>-x86_64-pc-windows-msvc.zip` (line 112; the URL and
+   extraction paths derive from the env var). Workflow edits need the
+   browser (GitHub App gets 403 on `.github/workflows/`).
+3. `scripts/fetch-engine.sh` — `VERSION` (line 12), `TARBALL_SHA256`
+   (line 14), `EXPECTED_BINARY_SHA256` (line 15).
+4. This file, `README.md` (engine pin + hashes), and
+   `THIRD_PARTY_NOTICES.md` (version, hashes, Pandoc-compat note).
+5. Re-verify against the new binary, live: `--version` shape, format
+   list counts, every allowlisted flag still exists (68 long + 7 short),
+   the hardening matrix above per command, diagnostics JSON shape and
+   stream, exit codes the parsers rely on (lint 0/1, usage errors),
+   and the parsers (inspect `--json`, lint diagnostics, diff `--stats`,
+   doctor `pdf engines:`, redact counts).
+6. Run the full core test suite with the fetched binary and a real
+   conversion; only then let Windows CI judge the packaging.
+
+Full audit: `docs/ENGINE_AUDIT.md` (historical, v0.2.0-era surface).

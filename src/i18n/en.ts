@@ -320,6 +320,11 @@ export const en = {
   settingsEngine: "Engine",
   settingsEngineDoctor: "Diagnostics (doctor)",
   settingsEngineDoctorHint: "Raw output of the engine's self-check.",
+  settingsEngineNetwork: "Allow the engine to use the network",
+  settingsEngineNetworkHint:
+    "Off by default: conversions and builds run offline, so remote images or includes in a document are not fetched. Turn this on only for documents you trust that need remote resources.",
+  engineOutputTruncated:
+    "Engine output was truncated (8 MiB limit) — the full output is not shown.",
   settingsRunDoctor: "Run diagnostics",
   settingsAbout: "About",
   settingsAboutText:

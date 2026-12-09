@@ -58,6 +58,10 @@ export interface DiffResult {
   words_added: number;
   words_removed: number;
   format: string;
+  /** Engine stdout hit the 8 MiB capture cap. */
+  truncated_stdout?: boolean;
+  /** Engine stderr hit the 8 MiB capture cap; warnings may be incomplete. */
+  truncated_stderr?: boolean;
 }
 
 export interface LintDiagnostic {
@@ -70,6 +74,10 @@ export interface LintDiagnostic {
 export interface LintResult {
   diagnostics: LintDiagnostic[];
   raw: string;
+  /** Engine stdout hit the 8 MiB capture cap. */
+  truncated_stdout?: boolean;
+  /** Engine stderr hit the 8 MiB capture cap; warnings may be incomplete. */
+  truncated_stderr?: boolean;
 }
 
 export interface InspectCounts {
@@ -97,6 +105,10 @@ export interface InspectResult {
   metadata_keys: string[];
   counts: InspectCounts | null;
   outline: OutlineEntry[];
+  /** Engine stdout hit the 8 MiB capture cap. */
+  truncated_stdout?: boolean;
+  /** Engine stderr hit the 8 MiB capture cap; warnings may be incomplete. */
+  truncated_stderr?: boolean;
 }
 
 export interface DocumentLink {
@@ -114,6 +126,10 @@ export interface DocumentLinksResult {
   links: DocumentLink[];
   broken: number;
   unchecked: number;
+  /** Engine stdout hit the 8 MiB capture cap. */
+  truncated_stdout?: boolean;
+  /** Engine stderr hit the 8 MiB capture cap; warnings may be incomplete. */
+  truncated_stderr?: boolean;
 }
 
 export interface ExtractedAsset {
@@ -125,11 +141,19 @@ export interface ExtractAssetsResult {
   output_dir: string;
   assets: ExtractedAsset[];
   warnings: string;
+  /** Engine stdout hit the 8 MiB capture cap. */
+  truncated_stdout?: boolean;
+  /** Engine stderr hit the 8 MiB capture cap; warnings may be incomplete. */
+  truncated_stderr?: boolean;
 }
 
 export interface FormatPreviewResult {
   formatted: string;
   changed: boolean;
+  /** Engine stdout hit the 8 MiB capture cap. */
+  truncated_stdout?: boolean;
+  /** Engine stderr hit the 8 MiB capture cap; warnings may be incomplete. */
+  truncated_stderr?: boolean;
 }
 
 export type Theme = "system" | "dark" | "light";
@@ -150,6 +174,11 @@ export interface Settings {
   close_to_tray: boolean;
   /** Minimize hides to the system tray instead of the taskbar (opt-in). */
   minimize_to_tray: boolean;
+  /**
+   * Allow the engine to use the network (remote images/includes).
+   * Default false: conversions/builds run with --offline where accepted.
+   */
+  allow_engine_network: boolean;
 }
 
 /** Live registration state of the global show/hide hotkey. */
@@ -297,6 +326,10 @@ export interface BackupSummary {
 export interface ScaffoldResult {
   dir: string;
   files: string[];
+  /** Engine stdout hit the 8 MiB capture cap. */
+  truncated_stdout?: boolean;
+  /** Engine stderr hit the 8 MiB capture cap; warnings may be incomplete. */
+  truncated_stderr?: boolean;
 }
 
 export interface TextFile {
@@ -346,6 +379,10 @@ export interface RenderCitationsResult {
   output_path: string;
   supported_by_engine: boolean;
   engine_note: string;
+  /** Engine stdout hit the 8 MiB capture cap. */
+  truncated_stdout?: boolean;
+  /** Engine stderr hit the 8 MiB capture cap; warnings may be incomplete. */
+  truncated_stderr?: boolean;
 }
 
 export interface RegexMatch {
@@ -376,11 +413,19 @@ export interface MetadataPreview {
   items: MetadataItem[];
   redact_report: string;
   would_remove_frontmatter: boolean;
+  /** Engine stdout hit the 8 MiB capture cap. */
+  truncated_stdout?: boolean;
+  /** Engine stderr hit the 8 MiB capture cap; warnings may be incomplete. */
+  truncated_stderr?: boolean;
 }
 
 export interface MetadataStripResult {
   removed: string[];
   output_path: string;
+  /** Engine stdout hit the 8 MiB capture cap. */
+  truncated_stdout?: boolean;
+  /** Engine stderr hit the 8 MiB capture cap; warnings may be incomplete. */
+  truncated_stderr?: boolean;
 }
 
 export interface SanitizeResult {

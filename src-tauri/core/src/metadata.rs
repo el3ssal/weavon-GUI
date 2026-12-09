@@ -6,7 +6,8 @@
 //!    parsed with the existing [`crate::markdown`] helpers.
 //! 2. The engine's `weavon redact --dry-run` audit report, which counts
 //!    PII / secrets / metadata keys found in the document. Verified
-//!    2026-12-06 against v0.2.0: `redact --dry-run` exits 0 and prints
+//!    against v0.2.0 and re-verified live against v0.3.0 (2026-12-10):
+//!    `redact --dry-run` exits 0 and prints
 //!    counts (`EMAIL 1`, `SSN 1`, `Metadata keys 2`, …).
 //!
 //! Stripping removes the frontmatter block. When the engine is available
@@ -25,7 +26,8 @@ use std::path::Path;
 
 /// Inspect a document's metadata without changing anything.
 pub fn metadata_preview(engine: &Engine, path: &Path) -> Result<MetadataPreview, String> {
-    security::validate_input_path(path)?;
+    let path = security::absolutize_input(path)?;
+    let path = path.as_path();
     let text = std::fs::read_to_string(path)
         .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
     let (fields, _) = parse_frontmatter_fields(&text);
@@ -41,8 +43,12 @@ pub fn metadata_preview(engine: &Engine, path: &Path) -> Result<MetadataPreview,
 
     // Engine redact audit (best-effort: an engine failure must not block
     // the frontmatter preview, but it is reported in the report text).
+    let mut truncated_stdout = false;
+    let mut truncated_stderr = false;
     let redact_report = match run_redact_dry_run(engine, path) {
-        Ok(report) => {
+        Ok((report, t_out, t_err)) => {
+            truncated_stdout = t_out;
+            truncated_stderr = t_err;
             for line in report.lines() {
                 // `EMAIL 1` / `Metadata keys 2` — surface non-zero counts.
                 let mut parts = line.split_whitespace();
@@ -66,27 +72,36 @@ pub fn metadata_preview(engine: &Engine, path: &Path) -> Result<MetadataPreview,
         items,
         redact_report,
         would_remove_frontmatter,
+        truncated_stdout,
+        truncated_stderr,
     })
 }
 
-fn run_redact_dry_run(engine: &Engine, path: &Path) -> Result<String, String> {
+fn run_redact_dry_run(engine: &Engine, path: &Path) -> Result<(String, bool, bool), String> {
     let argv: Vec<String> = vec![
         "redact".to_string(),
         path.display().to_string(),
         "--dry-run".to_string(),
     ];
+    // Validation + hardening happen centrally in Engine::command;
+    // --dry-run/--scrub-metadata are on the allowlist (A1).
     let out = engine.run(&argv, QUICK_TIMEOUT)?;
     if out.status.success() {
-        Ok(if out.stdout.is_empty() {
-            out.stderr
-        } else {
-            out.stdout
-        })
+        out.ensure_stdout_complete("redact --dry-run")?;
+        Ok((
+            if out.stdout.is_empty() {
+                out.stderr_for_log()
+            } else {
+                out.stdout.clone()
+            },
+            out.truncated_stdout,
+            out.truncated_stderr,
+        ))
     } else {
         Err(format!(
             "redact --dry-run failed (exit {}): {}",
             out.status,
-            out.stderr.trim()
+            out.error_detail()
         ))
     }
 }
@@ -100,8 +115,9 @@ pub fn metadata_strip(
     path: &Path,
     output: &Path,
 ) -> Result<MetadataStripResult, String> {
-    security::validate_input_path(path)?;
-    let output = security::validate_output_path(path, output)?;
+    let path = security::absolutize_input(path)?;
+    let path = path.as_path();
+    let output = security::absolutize_output(path, output)?;
     let text = std::fs::read_to_string(path)
         .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
     let (fields, body, _) = crate::markdown::parse_frontmatter(&text);
@@ -113,6 +129,8 @@ pub fn metadata_strip(
     // Write the body to a TEMP file first: `redact` must never read and
     // write the same path (the engine may truncate the input before
     // reading it). The temp file is removed afterwards either way.
+    let mut truncated_stdout = false;
+    let mut truncated_stderr = false;
     let tmp = output.with_extension("weavon-gui-tmp.md");
     std::fs::write(&tmp, &body).map_err(|e| format!("cannot write {}: {e}", tmp.display()))?;
     let result = (|| {
@@ -127,7 +145,13 @@ pub fn metadata_strip(
         ];
         match engine.run(&argv, QUICK_TIMEOUT) {
             Ok(out) if out.status.success() => {
+                truncated_stdout = out.truncated_stdout;
+                truncated_stderr = out.truncated_stderr;
                 removed.push("engine:metadata-profile scrub".to_string());
+                let warnings = out.stderr_for_log();
+                if !warnings.is_empty() {
+                    removed.push(format!("engine warning: {warnings}"));
+                }
             }
             Ok(out) => {
                 // Engine failed: keep the frontmatter-stripped body as the
@@ -136,10 +160,12 @@ pub fn metadata_strip(
                     std::fs::copy(&tmp, &output)
                         .map_err(|e| format!("cannot write {}: {e}", output.display()))?;
                 }
+                truncated_stdout = out.truncated_stdout;
+                truncated_stderr = out.truncated_stderr;
                 removed.push(format!(
                     "engine redact skipped (exit {}): {}",
                     out.status,
-                    out.stderr.trim()
+                    out.error_detail()
                 ));
             }
             Err(e) => {
@@ -158,6 +184,8 @@ pub fn metadata_strip(
     Ok(MetadataStripResult {
         removed,
         output_path: output.display().to_string(),
+        truncated_stdout,
+        truncated_stderr,
     })
 }
 

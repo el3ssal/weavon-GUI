@@ -566,14 +566,16 @@ fn format_preview_detects_change() {
     let tmp = tempfile::tempdir().unwrap();
     let messy = tmp.path().join("messy.md");
     std::fs::write(&messy, "#  Title\n\n\ntext\n").unwrap();
-    let (formatted, changed) = ops::format_preview(&engine, &messy).unwrap();
-    assert!(changed);
+    let preview = ops::format_preview(&engine, &messy).unwrap();
+    assert!(preview.changed);
+    assert!(!preview.truncated_stdout);
+    let formatted = preview.formatted;
     assert!(formatted.starts_with("# Title\n"));
     // The formatted output is canonical: formatting it again changes nothing.
     let formatted_path = tmp.path().join("formatted.md");
     std::fs::write(&formatted_path, &formatted).unwrap();
-    let (_, changed_again) = ops::format_preview(&engine, &formatted_path).unwrap();
-    assert!(!changed_again, "fmt output should be idempotent");
+    let again = ops::format_preview(&engine, &formatted_path).unwrap();
+    assert!(!again.changed, "fmt output should be idempotent");
 }
 
 #[test]
@@ -738,4 +740,54 @@ fn inspect_extras_links_and_asset_extraction() {
         weavon_gui_core::inspect_extras::extract_assets(&engine, &doc, &dir.path().join("nope"))
             .is_err()
     );
+}
+
+#[test]
+fn convert_pdf_resolves_relative_image_from_document_folder() {
+    // A1: the engine resolves relative resources from its CWD, so
+    // Engine::command runs in the input document's folder. A relative
+    // image next to the document must be found (no W_PDF_IMAGE_FALLBACK
+    // warning in the job log) even though the app/test CWD is elsewhere.
+    let Some(engine) = engine_or_skip() else {
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    // 1x1 transparent PNG.
+    let png: [u8; 67] = [
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44,
+        0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F,
+        0x15, 0xC4, 0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0x00,
+        0x01, 0x00, 0x00, 0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49,
+        0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+    ];
+    std::fs::write(tmp.path().join("pic.png"), png).unwrap();
+    let input = tmp.path().join("with-image.md");
+    std::fs::write(&input, "# Doc\n\n![pic](pic.png)\n").unwrap();
+    let output = tmp.path().join("with-image.pdf");
+
+    let db = Arc::new(Database::open_in_memory().unwrap());
+    let manager = JobManager::new(engine, Arc::clone(&db));
+    let job = manager
+        .submit_convert(ConvertRequest {
+            input_path: input.display().to_string(),
+            from_format: "markdown".to_string(),
+            to_format: "pdf".to_string(),
+            output_path: Some(output.display().to_string()),
+            output_dir: None,
+            overwrite: true,
+            pdf_engine: Some("embedded".to_string()),
+            standalone: false,
+            toc: false,
+            pdf_watermark: None,
+            pdf_page_numbers: None,
+        })
+        .unwrap();
+    let done = wait_for_terminal(&db, &job.id, 30);
+    assert_eq!(done.status, "succeeded", "log: {}", done.log);
+    assert!(
+        !done.log.contains("W_PDF_IMAGE_FALLBACK"),
+        "relative image was not resolved from the document folder: {}",
+        done.log
+    );
+    assert!(output.is_file());
 }

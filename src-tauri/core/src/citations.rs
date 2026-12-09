@@ -245,12 +245,16 @@ pub fn render_with_citations(
     to_format: &str,
     output: &Path,
 ) -> Result<RenderCitationsResult, String> {
-    security::validate_input_path(input)?;
-    security::validate_input_path(bib)?;
-    if let Some(c) = csl {
-        security::validate_input_path(c)?;
-    }
-    let output = security::validate_output_path(input, output)?;
+    let input = security::absolutize_input(input)?;
+    let input = input.as_path();
+    let bib = security::absolutize_input(bib)?;
+    let bib = bib.as_path();
+    let csl_abs = match csl {
+        Some(c) => Some(security::absolutize_input(c)?),
+        None => None,
+    };
+    let csl = csl_abs.as_deref();
+    let output = security::absolutize_output(input, output)?;
 
     let mut argv: Vec<String> = vec![
         input.display().to_string(),
@@ -266,17 +270,17 @@ pub fn render_with_citations(
     argv.push(to_format.to_string());
     argv.push("-o".to_string());
     argv.push(output.display().to_string());
-    security::validate_argv(&argv)?;
-
     match engine.run(&argv, QUICK_TIMEOUT) {
         Ok(out) if out.status.success() => Ok(RenderCitationsResult {
             output_path: output.display().to_string(),
             supported_by_engine: true,
-            engine_note: "rendered by weavon --citeproc --bibliography (verified v0.2.0)"
+            engine_note: "rendered by weavon --citeproc --bibliography (verified v0.3.0)"
                 .to_string(),
+            truncated_stdout: out.truncated_stdout,
+            truncated_stderr: out.truncated_stderr,
         }),
         Ok(out) => {
-            let detail = out.stderr.trim().to_string();
+            let detail = out.error_detail();
             fallback_or_error(input, bib, to_format, &output, &detail)
         }
         Err(e) => fallback_or_error(input, bib, to_format, &output, &e),
@@ -305,6 +309,8 @@ fn fallback_or_error(
     Ok(RenderCitationsResult {
         output_path: output.display().to_string(),
         supported_by_engine: false,
+        truncated_stdout: false,
+        truncated_stderr: false,
         engine_note: format!(
             "engine render failed ({engine_error}); fell back to core-side rendering"
         ),

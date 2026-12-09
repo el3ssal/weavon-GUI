@@ -22,7 +22,6 @@
 //! surfaced instead of hidden.
 
 use crate::engine::{Engine, QUICK_TIMEOUT};
-use crate::jobs::last_lines;
 use crate::models::{DocumentLink, DocumentLinksResult, ExtractAssetsResult, ExtractedAsset};
 use crate::security;
 use std::collections::{HashMap, HashSet};
@@ -30,21 +29,22 @@ use std::path::{Path, PathBuf};
 
 /// List and locally check every link/image in a document.
 pub fn document_links(engine: &Engine, path: &Path) -> Result<DocumentLinksResult, String> {
-    security::validate_input_path(path)?;
+    let path = security::absolutize_input(path)?;
+    let path = path.as_path();
     let argv: Vec<String> = vec![
         path.display().to_string(),
         "-t".to_string(),
         "json".to_string(),
     ];
-    security::validate_argv(&argv)?;
     let out = engine.run(&argv, QUICK_TIMEOUT)?;
     if !out.status.success() {
         return Err(format!(
             "reading document structure failed (exit {}): {}",
             out.status,
-            last_lines(&out.stderr, 5)
+            out.error_detail()
         ));
     }
+    out.ensure_stdout_complete("document links")?;
     let dir = path.parent().unwrap_or_else(|| Path::new("."));
     let links = parse_ast_links(&out.stdout, dir)
         .ok_or_else(|| "engine returned unparsable document structure".to_string())?;
@@ -57,6 +57,8 @@ pub fn document_links(engine: &Engine, path: &Path) -> Result<DocumentLinksResul
         links,
         broken,
         unchecked,
+        truncated_stdout: out.truncated_stdout,
+        truncated_stderr: out.truncated_stderr,
     })
 }
 
@@ -68,22 +70,21 @@ pub fn extract_assets(
     path: &Path,
     output_dir: &Path,
 ) -> Result<ExtractAssetsResult, String> {
-    security::validate_input_path(path)?;
-    if !output_dir.is_dir() {
-        return Err(format!(
-            "output folder does not exist: {}",
-            output_dir.display()
-        ));
-    }
+    let path = security::absolutize_input(path)?;
+    let path = path.as_path();
+    let output_dir = security::absolutize_dir(output_dir, false)
+        .map_err(|_| format!("output folder does not exist: {}", output_dir.display()))?;
+    let output_dir = output_dir.as_path();
     let before = snapshot_dir(output_dir);
     let tmp = std::env::temp_dir().join(format!(
         "weavon-gui-extract-{}-{}.md",
         std::process::id(),
         crate::jobs::new_job_id()
     ));
-    // The engine resolves relative media from the process CWD, not the
-    // document folder (verified v0.3.0), so point --resource-path at the
-    // document's folder or referenced images silently fail to copy.
+    // The engine resolves relative media from the process CWD (verified
+    // v0.3.0); Engine::command now runs in the document's folder, and
+    // --resource-path points there too, so referenced images copy either
+    // way.
     let doc_dir = path.parent().unwrap_or_else(|| Path::new("."));
     let argv: Vec<String> = vec![
         path.display().to_string(),
@@ -94,7 +95,6 @@ pub fn extract_assets(
         "-o".to_string(),
         tmp.display().to_string(),
     ];
-    security::validate_argv(&argv)?;
     let result = engine.run(&argv, QUICK_TIMEOUT);
     let _ = std::fs::remove_file(&tmp);
     let out = result?;
@@ -102,7 +102,7 @@ pub fn extract_assets(
         return Err(format!(
             "asset extraction failed (exit {}): {}",
             out.status,
-            last_lines(&out.stderr, 5)
+            out.error_detail()
         ));
     }
     let after = snapshot_dir(output_dir);
@@ -118,7 +118,9 @@ pub fn extract_assets(
     Ok(ExtractAssetsResult {
         output_dir: output_dir.display().to_string(),
         assets,
-        warnings: out.stderr.trim().to_string(),
+        warnings: out.stderr_for_log(),
+        truncated_stdout: out.truncated_stdout,
+        truncated_stderr: out.truncated_stderr,
     })
 }
 

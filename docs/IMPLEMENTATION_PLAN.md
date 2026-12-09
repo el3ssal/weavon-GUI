@@ -1,5 +1,11 @@
 # Weavon Desktop — Implementation Plan
 
+> **Historical record.** This document describes the state at its date
+> (see header); numbers and status in it are as of then and are not kept
+> current. For the present state see `README.md`, `ROADMAP.md`, and
+> `docs/ENGINE_PIN.md`.
+
+
 **Date:** 2026-12-05 (updated 2026-12-06) | **Status:** Active — Phase 0 approved 2026-12-06; scaffold + fixes + lockfiles committed (see `IMPLEMENTATION_TRACKER.md`, the status record). This plan is the roadmap.
 **Basis:** `WEAVON_DESKTOP_MASTER_PLAN.md`, `FEATURES_CATALOG.md`, `docs/ENGINE_AUDIT.md`,
 `docs/DESIGN_REFERENCES.md` (all read/audited 2026-12-05).

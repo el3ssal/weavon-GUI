@@ -53,6 +53,7 @@ export const DEFAULT_SETTINGS: Settings = {
   global_hotkey: "Ctrl+Alt+W",
   close_to_tray: false,
   minimize_to_tray: false,
+  allow_engine_network: false,
 };
 
 /**

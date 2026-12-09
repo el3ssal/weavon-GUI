@@ -1,8 +1,10 @@
 # Roadmap
 
-> Status 2026-12-08. "Done" means implemented and backend-tested (Rust tests
-> pass). "Pending Windows run" means the code exists but has never been
-> launched in a window on Windows. Nothing here is released yet.
+> Status 2026-12-10. "Done" means implemented and backend-tested (Rust
+> tests pass); the owner also ran the installed app on his Windows PC on
+> 2026-12-08 (conversions/OCR/chunk succeeded, hotkey active, real-key AI
+> verified). Nothing here is released yet — a first public release still
+> needs the owner's explicit approval.
 
 ## Done (Phases 0–4)
 
@@ -91,13 +93,16 @@
 
 ## Next — verification (required before any release)
 
-- [ ] **Windows run #5 (CI).** First compile check of the 92 Tauri commands
-  and the NSIS template. (Auto-triggered by the owner's push of the final
-  Phase 0–4 zip.)
-- [ ] **First GUI launch on Windows.** Install the artifact, launch the app,
-  exercise every page, confirm the engine is detected, run a real conversion.
-- [ ] **Screenshots.** Capture real screenshots (light + dark, RTL) for the
-  README and the release notes. Never fabricate screenshots.
+- [x] **Windows CI.** The 97 Tauri commands and the NSIS template compile
+  and package in CI (`.exe` + `.msi` + portable zip, engine SHA-256
+  verified); green on `main`.
+- [x] **First GUI launch on Windows.** The owner installed the CI build
+  and ran it on 2026-12-08: conversions, OCR and chunk jobs succeeded in
+  History, the global hotkey was active, Tesseract was detected, and AI
+  review worked with a real provider key.
+- [x] **Screenshots.** Real screenshots (EN/AR × dark/light) captured from
+  the owner's Windows run and used on the project website. Never
+  fabricated.
 - [ ] **First public release (owner approval required).** Versioning,
   changelog, SHA-256 checksums, install/upgrade/uninstall instructions.
 
@@ -105,12 +110,38 @@
 
 - [x] Open-source docs (CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, CHANGELOG,
   ROADMAP, SUPPORT, issue/PR templates, CODEOWNERS).
-- [ ] **License decision (owner).** Recommendation in
-  `docs/LICENSE_RECOMMENDATION.md`; the owner picks MIT or Apache-2.0.
-- [ ] **Going public (owner).** Repository visibility change, branch
-  protection, secret scanning, Dependabot, private vulnerability reporting
-  (see `docs/OWNER_ONLY_SETTINGS.md`).
+- [x] **License decision (owner).** MIT OR Apache-2.0 (dual), license
+  files at the repo root and bundled in the installer; engine license
+  files bundled via `bundle.resources`.
+- [x] **Going public (owner).** The repository is public permanently,
+  with branch protection on `main` (PR + green Windows CI required).
 - [ ] **Final workflow config documentation.** (CI strategy step 10.)
+
+## Done — 2026-12-10 (engine hardening A1)
+
+- [x] **Engine spawn gate.** All engine invocations validate against the
+  allowlist inside `Engine::command` (the `redact --dry-run` /
+  `--scrub-metadata` bypass is closed; both flags are allowlisted),
+  value-bearing flags are restricted (`--compat=native`,
+  `--pdf-engine=embedded`, `--diagnostics=json|sarif`,
+  `--profile pii|secrets|metadata|all`), and hardening flags are appended
+  per command category from a matrix verified live against v0.3.0
+  (convert/build: `--compat=native --no-config --offline
+  --diagnostics=json`; lint: compat + no-config + diagnostics, never
+  `--offline`; chunk/diff/inspect/fmt/init/redact/doctor: compat only).
+- [x] **Offline by default.** Settings toggle "Allow the engine to use
+  the network" (default off) drops `--offline` for convert/build only;
+  `--allow-network` stays forbidden. The policy reaches the live job
+  worker on save, no restart.
+- [x] **Absolute paths + explicit CWD.** Submit/ops boundaries absolutize
+  inputs/outputs; the engine runs in the input document's folder so
+  relative resources resolve (verified with a relative-image PDF test).
+- [x] **Truncation surfaced.** 8 MiB capture-cap truncation fails parser
+  paths explicitly and is reported in job logs/errors and ops results
+  instead of being silently dropped.
+- [x] **Shared argv builders** for convert/chunk/build/render across
+  jobs, workflows and documents; diagnostics JSON rendered as readable
+  `severity[CODE]: message` lines in logs/errors.
 
 ## Later — evaluated, not scheduled
 

@@ -1,5 +1,11 @@
 # Android setup (for Ahmed's Windows PC)
 
+> **Historical record.** This document describes the state at its date
+> (see header); numbers and status in it are as of then and are not kept
+> current. For the present state see `README.md`, `ROADMAP.md`, and
+> `docs/ENGINE_PIN.md`.
+
+
 **Date:** 2026-12-06 | **Status:** steps only — nothing here was
 installed or run. Do this when the Android work actually starts,
 not before: the toolchain is several gigabytes and the versions

@@ -1,5 +1,11 @@
 # weavon-GUI — Design References
 
+> **Historical record.** This document describes the state at its date
+> (see header); numbers and status in it are as of then and are not kept
+> current. For the present state see `README.md`, `ROADMAP.md`, and
+> `docs/ENGINE_PIN.md`.
+
+
 **Date:** 2026-12-05 (research) / 2026-12-06 (reference images inspected)
 **Status:** 4 user-provided images inspected directly. Direction v2 below is a proposal —
 final colours/layout are NOT locked until Ahmed approves them.
