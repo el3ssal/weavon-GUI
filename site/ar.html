@@ -3,19 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0a0c0f">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f5f5f3">
 <title>weavon-GUI — مساحة عمل للمستندات على ويندوز</title>
 <meta name="description" content="حوّل واقرأ وقارن وقطّع وانشر مستنداتك على ويندوز. واجهة سطح مكتب مصقولة حول محرك Weavon — مشروع مستقل، بالعربية والإنجليزية.">
-<link rel="icon" href="favicon.svg?v=9" type="image/svg+xml">
+<link rel="icon" href="favicon.svg?v=10" type="image/svg+xml">
 <script>try{var t=localStorage.getItem('wg-theme');document.documentElement.dataset.theme=t||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark')}catch(e){document.documentElement.dataset.theme='dark'}</script>
-<link rel="stylesheet" href="style.css?v=9">
+<link rel="stylesheet" href="style.css?v=10">
 <style>html[lang="ar"] *,html[lang="ar"] *::before,html[lang="ar"] *::after{letter-spacing:0!important;text-transform:none!important}</style>
 </head>
 <body>
+<a class="skip" href="#main">تخطَّ إلى المحتوى</a>
 <header><div class="header-in">
-  <a class="brand" href="#top"><img src="assets/logo.svg?v=9" alt=""><span dir="ltr">weavon-GUI</span></a>
+  <a class="brand" href="#top"><img src="assets/logo.svg?v=10" alt="" width="25" height="25"><span dir="ltr">weavon-GUI</span></a>
   <nav class="main">
     <a href="#numbers">الأرقام</a><a href="#workspace">مساحة العمل</a><a href="#gallery">المعرض</a>
-    <a href="#download">التنزيل</a><a href="#faq">الأسئلة</a>
+    <a href="#download">التنزيل</a><a href="install-ar.html">التثبيت</a><a href="#faq">الأسئلة</a>
   </nav>
   <button class="nav-btn" aria-label="Menu" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><div class="header-actions">
     <button class="theme-btn" aria-label="Theme" aria-pressed="false"><svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13.5A8.5 8.5 0 1 1 10.5 4a7 7 0 0 0 9.5 9.5z"/></svg></button>
@@ -25,16 +28,17 @@
   </div>
 </div><div id="progress"></div></header>
 
+<main id="main">
 <section class="hero" id="top">
   <span class="reg" style="top:96px;left:34px">+</span><span class="reg" style="top:96px;right:34px">+</span>
   <span class="reg" style="bottom:40px;left:34px">+</span><span class="reg" style="bottom:40px;right:34px">+</span>
   <div class="wrap hero-grid">
     <div>
-      <p class="eyebrow rv in">ويندوز · Tauri + Rust + React · MIT OR Apache-2.0</p>
-      <h1 class="wordmark rv in">مستنداتك،<span class="dim">بأجمل شكل.</span></h1>
+      <p class="eyebrow rv in">لويندوز 10 و11، بالعربية والإنجليزية</p>
+      <h1 class="wordmark rv in">مستنداتك،<span class="h1-line">بأجمل شكل.</span></h1>
       <p class="sub rv in"><span dir="ltr">weavon-GUI</span> مساحة عمل على سطح المكتب لتحويل المستندات وقراءتها
-      ومقارنتها وتقطيعها ونشرها. <span class="dim">ست عشرة أداة حول محرك Weavon،
-      بالعربية والإنجليزية، وكلها على جهازك.</span></p>
+      ومقارنتها وتقطيعها ونشرها. ست عشرة أداة حول محرك Weavon،
+      بالعربية والإنجليزية، وكلها على جهازك.</p>
       <div class="hero-cta rv in">
         <a class="btn btn-solid" href="#download">تنزيل</a>
         <a class="btn btn-ghost" href="https://github.com/el3ssal/weavon-GUI">الكود المصدري</a>
@@ -43,7 +47,7 @@
     <div class="fan-zone rv in">
       <div class="fan" aria-hidden="true">
         <article class="doc" data-cap="Markdown يدخل، وأي صيغة تخرج — حرّر بمعاينة حية ثم حوّل أو انشر.">
-          <p class="fmt">Markdown · .md</p><h4>ملاحظات ميدانية</h4>
+          <p class="fmt">Markdown (.md)</p><h4>ملاحظات ميدانية</h4>
           <p class="code"># Report 1
 ## Number conversions
 - (652)₈ → binary
@@ -51,24 +55,24 @@
           <ul><li>عناوين وقوائم</li><li>معاينة حية</li><li>مخطط ووضع تركيز</li></ul>
           <div class="rule"></div><p>كل مهمة مسجلة.</p><p class="stamp">المصدر</p></article>
         <article class="doc" data-cap="PDF بعلامة مائية وأرقام صفحات من المحرك نفسه — أو يُقرأ راجعًا إلى Markdown.">
-          <p class="fmt">PDF · .pdf</p><h4>التصميم المنطقي الرقمي</h4>
+          <p class="fmt">PDF (.pdf)</p><h4>التصميم المنطقي الرقمي</h4>
           <p>التقرير الأول — خريف 2026–2027. التمرين الأول: الحساب العام وتحويلات الأعداد، محلولة بالكامل.</p>
           <ul><li>علامة مائية وأرقام صفحات</li><li>يُقرأ راجعًا إلى Markdown</li><li>تشكيل عربي</li></ul>
           <div class="rule"></div><p>كل مهمة مسجلة.</p><p class="stamp">صفحة 1</p></article>
         <article class="doc" data-cap="حوّل بين الصيغ دفعة واحدة — كل ملف مهمة مستقلة، مع سجل وإعدادات محفوظة.">
-          <p class="fmt">تحويل · دفعة</p><h4>ملف واحد يدخل.<br>وكل الصيغ تخرج.</h4>
+          <p class="fmt">تحويل على دفعات</p><h4>ملف واحد يدخل.<br>وكل الصيغ تخرج.</h4>
           <p>PDF إلى Markdown وHTML وDOCX وEPUB وباقي قائمة المحرك. مستندات مكتفية ذاتيًا وجداول محتويات وإعدادات جاهزة.</p>
           <ul><li>مهام دفعة وإعدادات محفوظة</li><li>حالة لكل ملف</li><li>سجل كامل</li></ul>
           <div class="rule"></div><p>كل مهمة مسجلة.</p><p class="stamp">نجح ✓</p></article>
         <article class="doc" data-cap="مستندات Word تذهب وتعود نظيفة — حوّل DOCX إلى Markdown وارجع به دون فوضى.">
-          <p class="fmt">Word · .docx</p><h4>تكليف — منصة نظم المعلومات</h4>
+          <p class="fmt">Word (.docx)</p><h4>تكليف — منصة نظم المعلومات</h4>
           <p>نظام إدارة قاعات أفراح: المتطلبات والمخططات وتصميم قاعدة البيانات، متزامنة دائمًا.</p>
           <ul><li>المتطلبات والمخططات</li><li>تصميم قاعدة البيانات</li><li>متزامنة دائمًا</li></ul>
           <div class="rule"></div><p>كل مهمة مسجلة.</p><p class="stamp">ذهاب وعودة</p></article>
         <article class="doc" data-cap="انشر إلى EPUB وHTML ومعاينة طباعة وllms.txt من نفس المستند المصدر.">
-          <p class="fmt">EPUB · .epub</p><h4>الفصل الأول</h4>
+          <p class="fmt">EPUB (.epub)</p><h4>الفصل الأول</h4>
           <p>منشور من نفس الـ Markdown الذي حرّرته — صفحة ويب وPDF وWord وEPUB وطباعة وllms.txt.</p>
-          <ul><li>EPUB · HTML · طباعة</li><li>وllms.txt أيضًا</li><li>من ملف مصدر واحد</li></ul>
+          <ul><li>EPUB وHTML وطباعة</li><li>وllms.txt أيضًا</li><li>من ملف مصدر واحد</li></ul>
           <div class="rule"></div><p>كل مهمة مسجلة.</p><p class="stamp">نُشر</p></article>
       </div>
       <div class="seg" data-seg="fan" role="tablist" aria-label="الصيغ">
@@ -84,87 +88,127 @@
 </section>
 
 <section class="light" id="numbers"><div class="wrap">
-  <div class="sec-head rv"><h2>بالأرقام <span class="dim">فقط</span></h2>
-    <p class="sec-meta">محسوبة من المستودع نفسه<br><a href="https://github.com/el3ssal/weavon-GUI">تحقق على GitHub <span class="ext-arrow" aria-hidden="true">↗</span></a></p></div>
+  <div class="sec-head"><h2>بالأرقام فقط</h2>
+    <p class="sec-meta">محسوبة من المستودع نفسه. <a href="https://github.com/el3ssal/weavon-GUI">تحقق على GitHub</a></p></div>
   <div class="stat-grid">
-    <div class="stat rv"><p class="num" data-count="16">0</p><p class="lbl">أداة في نافذة واحدة<br>من التحويل إلى النشر</p></div>
-    <div class="stat rv rv-d1"><p class="num" data-count="240">0</p><p class="lbl">اختبار Rust<br>ناجح في CI ويندوز</p></div>
-    <div class="stat rv rv-d2"><p class="num" data-count="784">0</p><p class="lbl">نص واجهة مترجم<br>في كل لغة</p></div>
-    <div class="stat rv rv-d3"><p class="num" data-count="2">0</p><p class="lbl">لغة واجهة<br>العربية RTL · English</p></div>
+    <div class="stat"><p class="num" data-count="16">0</p><p class="lbl">أداة في نافذة واحدة<br>من التحويل إلى النشر</p></div>
+    <div class="stat"><p class="num" data-count="240">0</p><p class="lbl">اختبار Rust<br>ناجح في CI ويندوز</p></div>
+    <div class="stat"><p class="num" data-count="784">0</p><p class="lbl">نص واجهة مترجم<br>في كل لغة</p></div>
+    <div class="stat"><p class="num" data-count="2">0</p><p class="lbl">لغة واجهة<br>العربية RTL وEnglish</p></div>
   </div>
-  <div class="bars rv">
+  <div class="bars">
     <div class="bar-row"><span>العمل محليًا</span><div class="bar-track"><div class="bar-fill" data-w="100"></div></div><span class="bar-val">على الجهاز</span></div>
     <div class="bar-row"><span>مستندات تُرسل لخدمة</span><div class="bar-track"><div class="bar-fill hatched" data-w="4"></div></div><span class="bar-val">أبدًا*</span></div>
     <div class="bar-row"><span>تتبّع وقياس</span><div class="bar-track"><div class="bar-fill hatched" data-w="4"></div></div><span class="bar-val">لا شيء</span></div>
   </div>
   <p class="hero-note" style="color:inherit;opacity:.5">* إلا نصًا ترسله بنفسك صراحةً إلى نقطة AI ضبطتها أنت، حين تشغّل تعديلًا.</p>
+  <div class="perf">
+    <h3>المحرك الذي تحت الواجهة</h3>
+    <p class="perf-note">سرعة التحويل من عمل محرك Weavon، لا من هذه الواجهة.
+    في قياس الأداء المنشور من فريق المحرك نفسه على جهاز ويندوز x86_64، عمل Weavon 0.3.0
+    بمتوسط هندسي قدره <span dir="ltr">37×</span> سرعة Pandoc 3.14 عبر 11 مهمة
+    (المدى من <span dir="ltr">20×</span> إلى <span dir="ltr">73×</span>)، بمخرجات متطابقة في المهام كلها.
+    <a href="https://weavon.org/benchmarks.html">اقرأ القياس وطريقته</a>.</p>
+    <div class="bars perf-bars">
+      <div class="bar-row"><span>محرك Weavon</span><div class="bar-track"><div class="bar-fill" data-w="100"></div></div><span class="bar-val" dir="ltr">37×</span></div>
+      <div class="bar-row"><span>Pandoc 3.14 (الأساس)</span><div class="bar-track"><div class="bar-fill hatched" data-w="3"></div></div><span class="bar-val" dir="ltr">1×</span></div>
+    </div>
+    <p class="perf-note">الأشرطة بمقياس خطي. هذه أرقام المحرك على جهاز اختباره،
+    منقولة مع نسبتها لأصحابها — والبرنامج يضع نافذة حولها، لا أكثر.</p>
+  </div>
+  <div class="formats">
+    <h3>الصيغ على الرف</h3>
+    <p class="formats-list" dir="ltr">Markdown&nbsp;&nbsp;PDF&nbsp;&nbsp;DOCX&nbsp;&nbsp;EPUB&nbsp;&nbsp;HTML&nbsp;&nbsp;PPTX&nbsp;&nbsp;ODT&nbsp;&nbsp;LaTeX&nbsp;&nbsp;Typst&nbsp;&nbsp;JSON&nbsp;&nbsp;plain&nbsp;text</p>
+    <p class="perf-note">يسأل البرنامج المحرك المثبّت عن قائمتي صيغ الإدخال والإخراج
+    كاملتين وقت التشغيل، فتطابق القوائم محركك دائمًا — عشرات الصيغ في كل اتجاه،
+    لا قائمة مكتوبة داخل الواجهة. وتقارير توافق المحرك نفسه على
+    <a href="https://weavon.org/">weavon.org</a>.</p>
+  </div>
 </div></section>
 
 <section class="dark" id="workspace"><div class="wrap">
-  <div class="sec-head rv"><h2>مساحة <span class="dim">العمل</span></h2>
-    <p class="sec-meta">لقطات حقيقية<br>ويندوز، 8 ديسمبر 2026</p></div>
+  <div class="sec-head"><h2>مساحة العمل</h2>
+    <p class="sec-meta">لقطات حقيقية من ويندوز، 8 ديسمبر 2026</p></div>
   <div class="ws-grid">
     <div class="ws-rows">
-      <article class="ws-row active" data-img="assets/shots/convert-done.svg?v=9" data-cap="تحويل — PDF إلى Markdown، نجح" data-idx="01 / 06" data-alt="صفحة التحويل بعد نجاح تحويل PDF إلى Markdown">
-        <p class="idx">01</p><h3>التحويل</h3>
+      <article class="ws-row active" data-img="assets/shots/convert-done.svg?v=10" data-cap="تحويل — PDF إلى Markdown، نجح" data-alt="صفحة التحويل بعد نجاح تحويل PDF إلى Markdown"><h3>التحويل</h3>
         <p>ملف واحد أو دفعة كاملة، إعدادات محفوظة، حالة لكل ملف وسجل كامل. علامة مائية وأرقام صفحات للـ PDF من المحرك نفسه، كما يدعمها بالضبط — بلا عناصر تحكم وهمية.</p></article>
-      <article class="ws-row" data-img="assets/shots/reader-doc.svg?v=9" data-cap="القارئ — معاينة المستند المعروض" data-idx="02 / 06" data-alt="القارئ ومستند مفتوح والبحث يظلل النتائج">
-        <p class="idx">02</p><h3>القراءة</h3>
+      <article class="ws-row" data-img="assets/shots/reader-doc.svg?v=10" data-cap="القارئ — معاينة المستند المعروض" data-alt="القارئ ومستند مفتوح والبحث يظلل النتائج"><h3>القراءة</h3>
         <p>معاينة معروضة مع مخطط ووضع تركيز. Ctrl+F يجد ويظلل في المعاينة والمصدر، مع تنقّل بين النتائج وحساسية حالة الأحرف.</p></article>
-      <article class="ws-row" data-img="assets/shots/palette-dark.svg?v=9" data-cap="لوحة الأوامر — Ctrl+K في أي مكان" data-idx="03 / 06" data-alt="لوحة الأوامر مفتوحة فوق الصفحة الرئيسية">
-        <p class="idx">03</p><h3>اقفز لأي مكان</h3>
+      <article class="ws-row" data-img="assets/shots/palette-dark.svg?v=10" data-cap="لوحة الأوامر — Ctrl+K في أي مكان" data-alt="لوحة الأوامر مفتوحة فوق الصفحة الرئيسية"><h3>اقفز لأي مكان</h3>
         <p>Ctrl+K يفتح لوحة أوامر فوق كل صفحة، وCtrl+Alt+W يستدعي البرنامج من أي مكان في ويندوز. المقارنة والفحص على بُعد ضغطة واحدة، ككل شيء آخر.</p></article>
-      <article class="ws-row" data-img="assets/shots/history.svg?v=9" data-cap="السجل — كل مهمة ناجحة" data-idx="04 / 06" data-alt="صفحة السجل تعرض مهام تحويل وتقطيع وOCR ناجحة">
-        <p class="idx">04</p><h3>كل مهمة مسجلة</h3>
+      <article class="ws-row" data-img="assets/shots/history.svg?v=10" data-cap="السجل — كل مهمة ناجحة" data-alt="صفحة السجل تعرض مهام تحويل وتقطيع وOCR ناجحة"><h3>كل مهمة مسجلة</h3>
         <p>التحويلات والتقطيع وOCR تنتهي في السجل ومخرجاتها على بُعد نقرة. والفحص يتحقق من البنية والروابط والأصول محليًا — الروابط الخارجية تُدرج ولا تُجلب أبدًا.</p></article>
-      <article class="ws-row" data-img="assets/shots/ocr.svg?v=9" data-cap="OCR — Tesseract محلي بإرشاد" data-idx="05 / 06" data-alt="صفحة OCR تكتشف تثبيت Tesseract المحلي">
-        <p class="idx">05</p><h3>OCR بصدق</h3>
+      <article class="ws-row" data-img="assets/shots/ocr.svg?v=10" data-cap="OCR — Tesseract محلي بإرشاد" data-alt="صفحة OCR تكتشف تثبيت Tesseract المحلي"><h3>OCR بصدق</h3>
         <p>المحرك بلا OCR مدمج، فالبرنامج يرشدك لتثبيت Tesseract محلي مرة واحدة — عربي وإنجليزي — ثم يكتشفه تلقائيًا. لا شيء يُرفع لأي مكان.</p></article>
-      <article class="ws-row" data-img="assets/shots/publish.svg?v=9" data-cap="النشر — HTML وPDF وDOCX وEPUB" data-idx="06 / 06" data-alt="صفحة النشر بأهداف HTML وPDF وDOCX وEPUB متاحة">
-        <p class="idx">06</p><h3>النشر</h3>
+      <article class="ws-row" data-img="assets/shots/publish.svg?v=10" data-cap="النشر — HTML وPDF وDOCX وEPUB" data-alt="صفحة النشر بأهداف HTML وPDF وDOCX وEPUB متاحة"><h3>النشر</h3>
         <p>أهداف صفحة ويب وPDF مضمّن وWord وEPUB مع معاينة طباعة، بنفس المحرك. ومراجعة تعديلات AI بالداخل عند الحاجة: مفتاحك ونقطتك، وكل تعديل فرق تقبله أو ترفضه.</p></article>
     </div>
-    <div class="ws-visual rv">
-      <div class="ws-frame"><img id="ws-img" src="assets/shots/convert-done.svg?v=9" alt="صفحة التحويل بعد نجاح تحويل PDF إلى Markdown"></div>
-      <p class="ws-cap"><span id="ws-cap-l">تحويل — PDF إلى Markdown، نجح</span><span id="ws-cap-r" dir="ltr">01 / 06</span></p>
+    <div class="ws-visual">
+      <div class="ws-frame"><img id="ws-img" src="assets/shots/convert-done.svg?v=10" alt="صفحة التحويل بعد نجاح تحويل PDF إلى Markdown" width="1600" height="924"></div>
+      <p class="ws-cap"><span id="ws-cap-l">تحويل — PDF إلى Markdown، نجح</span></p>
     </div>
   </div>
-  <p class="tool-index rv"><span>وبالداخل أيضًا:</span><span aria-hidden="true">·</span><span>المقارنة</span><span aria-hidden="true">·</span><span>الفحص</span><span aria-hidden="true">·</span><span>التقطيع لـ RAG</span><span aria-hidden="true">·</span><span>المحرر</span><span aria-hidden="true">·</span><span>المكتبة</span><span aria-hidden="true">·</span><span>البحث</span><span aria-hidden="true">·</span><span>القوالب</span><span aria-hidden="true">·</span><span>سير العمل</span><span aria-hidden="true">·</span><span>النشر · llms.txt</span><span aria-hidden="true">·</span><span>السحب والإفلات</span><span aria-hidden="true">·</span><span>شريط النظام</span><span aria-hidden="true">·</span><span>الوضع المحمول</span></p>
+  <p class="tool-index">وبالداخل أيضًا: المقارنة، الفحص، التقطيع لـ RAG، المحرر، المكتبة، البحث، القوالب، سير العمل، النشر إلى llms.txt، السحب والإفلات، شريط النظام، الوضع المحمول.</p>
+  <div class="demo">
+    <h3>جرّب الفكرة هنا</h3>
+    <p class="demo-note">عرض صغير في المتصفح للفكرة — اكتب Markdown وشاهده يُنسَّق
+    كمستند. هذا يعمل في متصفحك فقط؛ أما البرنامج نفسه فيستخدم محرك Weavon محليًا
+    على جهازك، بقائمة الصيغ الكاملة.</p>
+    <div class="demo-grid">
+      <div>
+        <label class="demo-label" for="demo-in">Markdown</label>
+        <textarea id="demo-in" name="demo-markdown" rows="9" spellcheck="false" dir="ltr"># Field notes
+
+A **document** is just text with *intent*.
+
+- write once
+- convert to PDF, DOCX, EPUB
+- keep every job on record
+
+&gt; The engine does the heavy lifting locally.</textarea>
+      </div>
+      <div>
+        <p class="demo-label" id="demo-out-label">المعاينة</p>
+        <div class="demo-out" id="demo-out" role="region" aria-labelledby="demo-out-label"></div>
+      </div>
+    </div>
+  </div>
 </div></section>
 
 <section class="light" id="gallery"><div class="wrap">
-  <div class="sec-head rv"><h2>عن <span class="dim">قرب</span></h2>
-    <p class="sec-meta">اضغط للتكبير<br>بلا نماذج وهمية أبدًا</p></div>
+  <div class="sec-head"><h2>عن قرب</h2>
+    <p class="sec-meta">اضغط أي لقطة لتكبيرها. بلا نماذج وهمية أبدًا.</p></div>
   <div class="gal">
-    <figure class="rv"><div class="shot"><img loading="lazy" src="assets/shots/home-dark.svg?v=9" alt="الصفحة الرئيسية بالثيم الغامق"></div><figcaption><span>الرئيسية</span><span>غامق</span></figcaption></figure>
-    <figure class="rv rv-d1"><div class="shot"><img loading="lazy" src="assets/shots/arabic-rtl.svg?v=9" alt="الواجهة العربية الكاملة من اليمين لليسار"></div><figcaption><span>الواجهة العربية</span><span>RTL</span></figcaption></figure>
-    <figure class="rv rv-d2"><div class="shot"><img loading="lazy" src="assets/shots/arabic-dark.svg?v=9" alt="صفحة الإعدادات بالعربية بالثيم الغامق"></div><figcaption><span>الإعدادات</span><span>غامق</span></figcaption></figure>
-    <figure class="rv"><div class="shot"><img loading="lazy" src="assets/shots/palette-dark.svg?v=9" alt="لوحة الأوامر مفتوحة فوق الرئيسية"></div><figcaption><span>لوحة الأوامر</span><span>Ctrl+K</span></figcaption></figure>
-    <figure class="rv rv-d1"><div class="shot"><img loading="lazy" src="assets/shots/convert-done.svg?v=9" alt="صفحة التحويل بعد تحويل ناجح"></div><figcaption><span>التحويل</span><span>نجح</span></figcaption></figure>
-    <figure class="rv rv-d2"><div class="shot"><img loading="lazy" src="assets/shots/history.svg?v=9" alt="سجل المهام الناجحة"></div><figcaption><span>السجل</span><span>كل مهمة</span></figcaption></figure>
+    <figure ><div class="shot"><img loading="lazy" src="assets/shots/home-dark.svg?v=10" alt="الصفحة الرئيسية بالثيم الغامق" width="1600" height="924"></div><figcaption><span>الرئيسية</span><span>غامق</span></figcaption></figure>
+    <figure ><div class="shot"><img loading="lazy" src="assets/shots/arabic-rtl.svg?v=10" alt="الواجهة العربية الكاملة من اليمين لليسار" width="1600" height="924"></div><figcaption><span>الواجهة العربية</span><span>RTL</span></figcaption></figure>
+    <figure ><div class="shot"><img loading="lazy" src="assets/shots/arabic-dark.svg?v=10" alt="صفحة الإعدادات بالعربية بالثيم الغامق" width="1600" height="924"></div><figcaption><span>الإعدادات</span><span>غامق</span></figcaption></figure>
+    <figure ><div class="shot"><img loading="lazy" src="assets/shots/palette-dark.svg?v=10" alt="لوحة الأوامر مفتوحة فوق الرئيسية" width="1600" height="924"></div><figcaption><span>لوحة الأوامر</span><span>Ctrl+K</span></figcaption></figure>
+    <figure ><div class="shot"><img loading="lazy" src="assets/shots/convert-done.svg?v=10" alt="صفحة التحويل بعد تحويل ناجح" width="1600" height="924"></div><figcaption><span>التحويل</span><span>نجح</span></figcaption></figure>
+    <figure ><div class="shot"><img loading="lazy" src="assets/shots/history.svg?v=10" alt="سجل المهام الناجحة" width="1600" height="924"></div><figcaption><span>السجل</span><span>كل مهمة</span></figcaption></figure>
   </div>
 </div></section>
 
 <section class="dark" id="endorsement"><div class="wrap">
-  <p class="eyebrow rv">من فريق المحرك نفسه</p>
-  <figure class="quote rv">
+  <p class="eyebrow">من فريق المحرك نفسه</p>
+  <figure class="quote">
     <blockquote dir="ltr" style="text-align:left">“Thanks @el3ssal for building weavon-GUI and writing ENGINE_AUDIT.md.
-    <span class="dim">Weavon v0.3.0 is live … and addresses several items from the audit,
-    including Arabic and RTL PDF shaping …”</span></blockquote>
+    Weavon v0.3.0 is live … and addresses several items from the audit,
+    including Arabic and RTL PDF shaping …”</blockquote>
     <figcaption><span><strong>dvgyl</strong> — فريق Weavon</span>
-      <a href="https://github.com/el3ssal/weavon-GUI/issues/3">اقرأ الإيشو #3 <span class="ext-arrow" aria-hidden="true">↗</span></a></figcaption>
+      <a href="https://github.com/el3ssal/weavon-GUI/issues/3">اقرأ الإيشو #3</a></figcaption>
   </figure>
 </div></section>
 
 <section class="light" id="download"><div class="wrap">
-  <div class="sec-head rv"><h2>احصل <span class="dim">عليه</span></h2>
-    <p class="sec-meta">ويندوز <span dir="ltr">10 / 11</span><br>مجاني ومفتوح المصدر</p></div>
-  <div class="dl-card rv">
+  <div class="sec-head"><h2>احصل عليه</h2>
+    <p class="sec-meta">ويندوز 10 و11، مجاني ومفتوح المصدر</p></div>
+  <div class="dl-card">
     <div>
-      <h3>تنزيل واحد.<span class="dim"> طريقتان للتشغيل.</span></h3>
+      <h3>تنزيل واحد. طريقتان للتشغيل.</h3>
       <p>أول إصدار عام قيد التحضير الآن. وحتى يصدر، كل بناء ويندوز ناجح في CI يحمل
       المثبّت والنسخة المحمولة كملفات مرفقة — والكود الكامل على GitHub.</p>
-      <div class="dl-actions"><a class="btn btn-solid" href="https://github.com/el3ssal/weavon-GUI/releases">الإصدارات على GitHub <span class="ext-arrow" aria-hidden="true">↗</span></a><a class="dl-link" href="https://github.com/el3ssal/weavon-GUI/actions">ملفات بناء CI</a></div>
+      <div class="dl-actions"><a class="btn btn-solid" href="https://github.com/el3ssal/weavon-GUI/releases">الإصدارات على GitHub</a><a class="dl-link" href="install-ar.html">اقرأ دليل التثبيت</a><a class="dl-link" href="https://github.com/el3ssal/weavon-GUI/actions">ملفات بناء CI</a></div>
     </div>
     <div class="dl-pane">
       <div class="seg" data-seg="dl" role="tablist" aria-label="نوع التنزيل">
@@ -172,10 +216,10 @@
         <button role="tab" aria-selected="false" data-pane="portable">المحمولة</button>
       </div>
       <div class="dl-pane-body" data-pane="installer">
-        <p class="dl-spec">مثبّت NSIS · قائمة سياق Explorer<br>إرسال إلى · ارتباطات ملفات<br>البيانات في AppData · إلغاء من ويندوز</p>
+        <p class="dl-spec">مثبّت NSIS مع قائمة سياق Explorer و«إرسال إلى» وارتباطات الملفات. البيانات في AppData، والإلغاء من ويندوز.</p>
       </div>
       <div class="dl-pane-body" data-pane="portable" style="display:none">
-        <p class="dl-spec">فك الضغط وشغّل · تصلح لفلاشة<br>البيانات في مجلد بجانب الملف التنفيذي<br>احذف المجلد لإزالتها</p>
+        <p class="dl-spec">فك الضغط وشغّل، وتصلح لفلاشة. البيانات في مجلد بجانب الملف التنفيذي؛ احذف المجلد لإزالتها.</p>
       </div>
       <span class="dl-status"><i></i>أول إصدار قيد التحضير</span>
     </div>
@@ -183,9 +227,9 @@
 </div></section>
 
 <section class="dark" id="faq"><div class="wrap">
-  <div class="sec-head rv"><h2>أسئلة، <span class="dim">بإجابات صريحة</span></h2>
-    <p class="sec-meta">بلا تسويق<br>حقائق فقط</p></div>
-  <div class="faq rv">
+  <div class="sec-head"><h2>أسئلة، بإجابات صريحة</h2>
+    <p class="sec-meta">بلا تسويق، حقائق فقط</p></div>
+  <div class="faq">
     <div class="faq-item"><button class="faq-q" aria-expanded="false">هل هذا تطبيق Weavon الرسمي؟<span class="plus">+</span></button>
       <div class="faq-a"><p>لا. weavon-GUI مشروع مستقل من أحمد أشرف العسال يغلّف محرك Weavon. ليس من صنع فريق Weavon ولا تابعًا له — وإن كان الفريق قد شكر المشروع علنًا مشكورًا.</p></div></div>
     <div class="faq-item"><button class="faq-q" aria-expanded="false">على أي منصات يعمل؟<span class="plus">+</span></button>
@@ -201,49 +245,52 @@
   </div>
 </div></section>
 
+</main>
 <footer><div class="wrap">
   <div class="foot-grid">
-    <div><h5>weavon-GUI</h5>
+    <div><h2 class="foot-h">weavon-GUI</h2>
       <p class="foot-note">مساحة عمل للمستندات على ويندوز من أحمد أشرف العسال، حول محرك
       <a href="https://weavon.org/" style="border-bottom:1px solid currentColor">Weavon</a>.
       مشروع مستقل — غير تابع لفريق Weavon.</p></div>
-    <div><h5>المنتج</h5><ul>
+    <div><h2 class="foot-h">المنتج</h2><ul>
       <li data-item><a href="#workspace">مساحة العمل</a></li><li data-item><a href="#gallery">المعرض</a></li>
-      <li data-item><a href="#download">التنزيل</a></li><li data-item><a href="#faq">الأسئلة</a></li></ul></div>
-    <div><h5>المشروع</h5><ul>
+      <li data-item><a href="#download">التنزيل</a></li><li data-item><a href="install-ar.html">دليل التثبيت</a></li><li data-item><a href="#faq">الأسئلة</a></li>
+      <li data-item><a href="install-ar.html">دليل التثبيت <span class="hint">خطوات</span></a></li></ul></div>
+    <div><h2 class="foot-h">المشروع</h2><ul>
       <li data-item><a href="https://github.com/el3ssal/weavon-GUI">GitHub</a></li>
       <li data-item><a href="https://github.com/el3ssal/weavon-GUI/releases">الإصدارات</a></li>
       <li data-item><a href="https://github.com/el3ssal/weavon-GUI/issues">الإيشوز</a></li>
       <li data-item><a href="https://weavon.org/">محرك Weavon</a></li></ul></div>
-    <div><h5>اللغة</h5><ul>
+    <div><h2 class="foot-h">اللغة</h2><ul>
       <li data-item><a href="ar.html">العربية</a></li><li data-item><a href="index.html" lang="en">English</a></li></ul></div>
   </div>
 </div><p class="giant" aria-hidden="true">weavon-GUI</p></footer>
 
 
-<div class="overlay" id="palette" role="dialog" aria-label="لوحة الأوامر">
+<div class="overlay" id="palette" role="dialog" aria-modal="true" aria-label="لوحة الأوامر">
   <div class="palette">
-    <input id="palette-input" type="text" placeholder="اكتب أمرًا أو ابحث…" autocomplete="off">
+    <input id="palette-input" name="palette-search" type="text" aria-label="ابحث في الأوامر" spellcheck="false" placeholder="اكتب أمرًا أو ابحث…" autocomplete="off">
     <ul id="palette-list">
-      <li data-item><a href="#numbers">الأرقام <span class="hint">01</span></a></li>
+      <li data-item><a href="#numbers">الأرقام</a></li>
     <li data-item><button data-action="theme">تبديل الثيم <span class="hint">فاتح / غامق</span></button></li>
-      <li data-item><a href="#workspace">مساحة العمل <span class="hint">02</span></a></li>
-      <li data-item><a href="#gallery">المعرض <span class="hint">03</span></a></li>
+      <li data-item><a href="#workspace">مساحة العمل</a></li>
+      <li data-item><a href="#gallery">المعرض</a></li>
       <li data-item><a href="#endorsement">الإشادة <span class="hint">issue #3</span></a></li>
-      <li data-item><a href="#download">التنزيل <span class="hint">04</span></a></li>
-      <li data-item><a href="#faq">الأسئلة <span class="hint">05</span></a></li>
+      <li data-item><a href="#download">التنزيل</a></li>
+      <li data-item><a href="#faq">الأسئلة</a></li>
+      <li data-item><a href="install-ar.html">دليل التثبيت <span class="hint">خطوات</span></a></li>
       <li data-item><a href="index.html">English <span class="hint">LTR</span></a></li>
       <li class="empty" id="palette-empty" style="display:none">لا أمر مطابق</li>
     </ul>
     <div class="palette-foot"><span>↑↓ تنقّل</span><span>Enter فتح</span><span>esc إغلاق</span></div>
   </div>
 </div>
-<div class="overlay lightbox" id="lightbox" role="dialog" aria-label="لقطة شاشة">
+<div class="overlay lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="لقطة شاشة">
   <button class="lb-close" aria-label="إغلاق">✕</button>
   <button class="lb-btn lb-prev" aria-label="السابق">‹</button>
-  <figure class="lb-fig"><img id="lightbox-img" alt=""><figcaption class="lb-cap" id="lb-cap"></figcaption></figure>
+  <figure class="lb-fig"><img id="lightbox-img" alt="" width="1600" height="924"><figcaption class="lb-cap" id="lb-cap"></figcaption></figure>
   <button class="lb-btn lb-next" aria-label="التالي">›</button>
 </div>
-<script src="app.js?v=9"></script>
+<script src="app.js?v=10"></script>
 </body>
 </html>
