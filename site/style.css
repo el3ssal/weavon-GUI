@@ -1,7 +1,7 @@
-/* weavon-GUI v4 — monochrome + slate only. Motion only on state change.
+/* weavon-GUI v5 — monochrome + slate only. Motion only on state change.
    v4 root cause: v3 assets were served from browser cache (unversioned
    style.css/app.js), so claimed fixes never reached reviewers. All
-   asset URLs are now versioned (?v=4) and header/theme/palette/lightbox
+   asset URLs are now versioned (?v=5) and header/theme/palette/lightbox
    were rebuilt and logic-tested. */
 :root{--ink:#0a0c0f;--paper:#f5f5f3;--slate:#64748b;--ease:cubic-bezier(.22,1,.36,1);--spring:cubic-bezier(.34,1.35,.4,1);
 --sans:"Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;
@@ -276,3 +276,40 @@ html[lang="ar"] body{line-height:1.7}
  .stat-grid{grid-template-columns:repeat(2,1fr)}
  .stat .num{font-size:40px}
 }
+
+/* v5 review fixes */
+/* overlays above header(100)/dock(55) */
+.overlay{z-index:200}
+.lb-close{width:48px;height:48px;font-size:19px;background:rgba(71,85,105,.92);border:1px solid rgba(255,255,255,.65);top:20px;inset-inline-end:20px;right:auto}
+.lb-cap{letter-spacing:.08em}
+html[lang="ar"] .lb-cap{direction:rtl;unicode-bidi:plaintext}
+/* download hierarchy: Releases solid primary (override .light .btn-solid dark-on-dark), CI text link */
+.dl-card .btn-solid{background:var(--fg);color:var(--bg)}
+.dl-link{align-self:center;font-size:14.5px;opacity:.78;border-bottom:1px solid currentColor;padding-bottom:2px}
+.dl-link:hover{opacity:1}
+/* dock: one label only (inline); tooltip only where inline hidden */
+.dock a::after{display:none}
+@media(max-width:760px){.dock a::after{display:block}}
+/* dock clearance + trimmed dead bands + anchor offset */
+section{padding:clamp(44px,5vw,70px) 0 112px;scroll-margin-top:84px}
+.hero{padding:112px 0 40px}
+footer{padding-top:48px}
+html{scroll-padding-top:84px}
+#progress{height:4px;background:#94a3b8}
+/* fan: no clipped/colliding text, tabs clear of sheets */
+.fan{height:338px;margin-bottom:14px}
+.doc{height:306px;padding:21px 20px}
+.doc p{font-size:12px;line-height:1.62}
+.doc ul{line-height:1.82;font-size:12px}
+.doc .rule{margin:12px 0}
+.doc .stamp{bottom:13px}
+/* sticky/gallery: contain, no text crop */
+.ws-frame img,.gal img{object-fit:contain;background:#101318}
+/* palette list taller so theme row visible */
+.palette ul{max-height:52vh}
+/* Arabic: force joining on every element incl. pseudo, mono labels use sans for Arabic */
+html[lang="ar"] *,html[lang="ar"] *::before,html[lang="ar"] *::after{letter-spacing:0!important;text-transform:none!important}
+html[lang="ar"] nav.main,html[lang="ar"] .eyebrow,html[lang="ar"] .sec-meta,html[lang="ar"] .stat .lbl,
+html[lang="ar"] .ws-cap,html[lang="ar"] .tool-index,html[lang="ar"] .gal figcaption,html[lang="ar"] .lb-cap,
+html[lang="ar"] .doc .fmt,html[lang="ar"] .doc .stamp,html[lang="ar"] .hero-note,html[lang="ar"] .dl-spec,
+html[lang="ar"] .dl-status,html[lang="ar"] .foot-grid h5,html[lang="ar"] .palette-foot{font-family:var(--sans)}
