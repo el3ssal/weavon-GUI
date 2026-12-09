@@ -4,17 +4,19 @@ const ar=document.documentElement.lang==='ar';
 
 /* theme: persisted choice, else prefers-color-scheme (set pre-paint in head) */
 function setTheme(t){document.documentElement.dataset.theme=t;try{localStorage.setItem('wg-theme',t)}catch(e){}
-  $$('.theme-btn').forEach(b=>{b.textContent=t==='dark'?'☀':'☾';
+  $$('.theme-btn').forEach(b=>{b.setAttribute('aria-pressed',t==='light'?'true':'false');
     b.setAttribute('aria-label',ar?(t==='dark'?'الثيم الفاتح':'الثيم الغامق'):(t==='dark'?'Light theme':'Dark theme'))})}
 function toggleTheme(){setTheme(document.documentElement.dataset.theme==='dark'?'light':'dark')}
 setTheme(document.documentElement.dataset.theme||'dark');
-$$('.theme-btn').forEach(b=>b.addEventListener('click',toggleTheme));
+document.addEventListener('click',e=>{if(e.target.closest('.theme-btn'))toggleTheme()});
 
 /* scroll progress */
 const prog=$('#progress');
-addEventListener('scroll',()=>{const h=document.documentElement;
+function progUpdate(){const h=document.documentElement;
   const p=h.scrollTop/Math.max(1,h.scrollHeight-h.clientHeight);
-  if(prog)prog.style.width=(p*100)+'%'},{passive:true});
+  if(prog)prog.style.width=(p*100)+'%'}
+addEventListener('scroll',progUpdate,{passive:true});
+addEventListener('resize',progUpdate);progUpdate();
 
 /* reveals — once */
 const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}),{threshold:.12});
@@ -43,7 +45,8 @@ const docs=$$('.doc'),cap=$('#fan-cap');
 function fanPick(active){
   docs.forEach((d,i)=>{
     const off=i-active;
-    d.style.transform=`rotate(${off*6.5}deg) translateX(${off*42}px) translateY(${Math.abs(off)*12}px) scale(${i===active?1:.93})`;
+    d.style.transform=`rotate(${off*5}deg) translateX(${off*34}px) translateY(${Math.abs(off)*9}px) scale(${i===active?1:.94})`;
+    d.style.filter=i===active?'none':'brightness(.72)';
     d.style.zIndex=i===active?10:10-Math.abs(off);
     d.style.opacity=Math.abs(off)>2?0:1;
     d.style.pointerEvents=Math.abs(off)>2?'none':'auto';
@@ -130,21 +133,30 @@ if(lb){
   $('.lb-next').addEventListener('click',e=>{e.stopPropagation();lbShow(lbI+1)});
 }
 
-/* command palette: single highlight, mouse/keyboard synced, empty state */
+/* command palette: one selection index; mouse and keyboard share it.
+   Hover has NO CSS background — only .sel highlights, so a double
+   highlight is impossible. */
 const pal=$('#palette'),palIn=$('#palette-input');
-const palItems=()=>$$('#palette-list li[data-item]').filter(li=>li.style.display!=='none');
-function palSel(el){$$('#palette-list .sel').forEach(x=>x.classList.remove('sel'));
-  if(el){el.classList.add('sel');el.scrollIntoView({block:'nearest'})}}
+let palIdx=0;
+const palLis=()=>$$('#palette-list li[data-item]');
+const palVisible=()=>palLis().filter(li=>li.style.display!=='none');
+const palEls=()=>palVisible().map(li=>li.querySelector('a,button'));
+function palRender(){
+  const els=palEls();
+  palIdx=Math.max(0,Math.min(palIdx,els.length-1));
+  $$('#palette-list .sel').forEach(x=>x.classList.remove('sel'));
+  if(els[palIdx]){els[palIdx].classList.add('sel');els[palIdx].scrollIntoView({block:'nearest'})}
+}
 function palFilter(q){
-  let any=false;
-  $$('#palette-list li[data-item]').forEach(li=>{
-    const show=li.textContent.toLowerCase().includes(q.trim().toLowerCase());
+  const needle=q.trim().toLowerCase();let any=false;
+  palLis().forEach(li=>{
+    const show=!needle||li.textContent.toLowerCase().includes(needle);
     li.style.display=show?'':'none';if(show)any=true;
   });
-  const empty=$('#palette-empty');if(empty)empty.style.display=any?'none':'';
-  const first=palItems()[0];palSel(first?first.querySelector('a,button'):null);
+  const empty=$('#palette-empty');if(empty)empty.style.display=any?'none':'block';
+  palIdx=0;palRender();
 }
-function palOpen(o){pal.classList.toggle('open',o);
+function palOpen(o){if(!pal)return;pal.classList.toggle('open',o);
   if(o){palIn.value='';palFilter('');setTimeout(()=>palIn.focus(),30)}}
 function palActivate(el){
   if(!el)return;palOpen(false);
@@ -163,18 +175,24 @@ if(pal){
       return;
     }
     if(!pal.classList.contains('open'))return;
-    const items=palItems().map(li=>li.querySelector('a,button'));
-    const cur=items.findIndex(x=>x.classList.contains('sel'));
-    if(e.key==='ArrowDown'){e.preventDefault();palSel(items[Math.min(items.length-1,cur+1)])}
-    if(e.key==='ArrowUp'){e.preventDefault();palSel(items[Math.max(0,cur-1)])}
-    if(e.key==='Enter'){e.preventDefault();palActivate(items[cur])}
+    const els=palEls();if(!els.length)return;
+    if(e.key==='ArrowDown'){e.preventDefault();palIdx=(palIdx+1)%els.length;palRender()}
+    else if(e.key==='ArrowUp'){e.preventDefault();palIdx=(palIdx-1+els.length)%els.length;palRender()}
+    else if(e.key==='Enter'){e.preventDefault();palActivate(els[palIdx])}
   });
   palIn.addEventListener('input',()=>palFilter(palIn.value));
   pal.addEventListener('click',e=>{if(e.target===pal)palOpen(false)});
-  $$('#palette-list li[data-item]').forEach(li=>{
+  palLis().forEach(li=>{
     const el=li.querySelector('a,button');
-    el.addEventListener('mouseenter',()=>palSel(el));
+    el.addEventListener('mouseenter',()=>{palIdx=palEls().indexOf(el);palRender()});
     el.addEventListener('click',e=>{e.preventDefault();palActivate(el)});
   });
   $$('[data-palette]').forEach(b=>b.addEventListener('click',()=>palOpen(true)));
 }
+
+/* mobile nav */
+document.addEventListener('click',e=>{
+  const btn=e.target.closest('.nav-btn'),nav=$('nav.main');
+  if(btn&&nav){const open=nav.classList.toggle('open');btn.setAttribute('aria-expanded',open)}
+  else if(nav&&e.target.closest('nav.main a'))nav.classList.remove('open');
+});

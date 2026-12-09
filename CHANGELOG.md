@@ -10,6 +10,32 @@ All notable changes to weavon-GUI are documented here. The format is based on
 
 ## [Unreleased]
 
+### Fixed — Website v4 (2026-12-09)
+
+- Real-browser review found v3 fixes not reaching reviewers: unversioned
+  `style.css`/`app.js` were served from browser cache. All site assets are
+  now versioned (`?v=4`). Header is fully opaque with a visible scroll
+  progress bar; theme toggle uses SVG icons and inverts the whole page
+  (persisted); command palette rebuilt around one selection index
+  (mouse/keyboard synced, arrows/Enter work, styled theme row, empty
+  state); lightbox fits the viewport with caption and working
+  prev/next; hero fan sheets are dark, filled, and no longer overlap the
+  tabs (stray caret removed); Arabic letter-spacing forced to 0 with
+  looser headline leading; dock hover labels + footer clearance;
+  monochrome + slate only; gallery enlarged to two columns with
+  start-aligned captions; personal `C:\Users\ahmed` paths pixelated in
+  screenshots; contrast raised; tool index separators added.
+- Responsive: verified breakpoints for ~360px phones, ~768px tablets,
+  ~1024px small laptops and desktop, EN + Arabic RTL — hamburger nav,
+  stacking hero/workspace/gallery, touch dock, >=44px tap targets,
+  phone-width palette and lightbox, no horizontal overflow.
+- Tested: `node --check site/app.js`; a Node DOM-stub harness simulating
+  theme toggle/persistence, palette open/arrows/hover/filter/Enter/empty
+  state, and lightbox caption/next/prev/keyboard (18 assertions);
+  CSS grep-audit for header opacity, Arabic letter-spacing and
+  breakpoints. No headless browser in this environment — visual
+  re-review in a real browser remains the acceptance gate.
+
 ### Changed — Website polish v3 (2026-12-09)
 
 - Visual-review fixes: solid blurred header with scroll progress and a
