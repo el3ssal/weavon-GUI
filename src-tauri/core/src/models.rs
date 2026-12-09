@@ -87,6 +87,201 @@ pub struct ConvertRequest {
     /// job requests (retry) deserializable.
     #[serde(default)]
     pub fail_if_warnings: bool,
+    /// Embedded-PDF layout preset (`--pdf-preset`, PDF only):
+    /// article | report | book | letter | resume | slides (v0.3.0).
+    #[serde(default)]
+    pub pdf_preset: Option<String>,
+    /// PDF standard (`--pdf-standard`, PDF only):
+    /// a-2b | a-2u | ua-1 (v0.3.0; `none` is the engine default and is
+    /// never sent).
+    #[serde(default)]
+    pub pdf_standard: Option<String>,
+    /// TOC depth 1..=6 (`--toc-depth`); only meaningful with `toc`.
+    #[serde(default)]
+    pub toc_depth: Option<u32>,
+    /// Number headings (`--number-sections`).
+    #[serde(default)]
+    pub number_sections: bool,
+    /// Embed local resources as data URIs (`--embed-resources`,
+    /// HTML output only; `--self-contained` is deprecated upstream).
+    #[serde(default)]
+    pub embed_resources: bool,
+    /// Text wrapping (`--wrap`): auto | none | preserve.
+    #[serde(default)]
+    pub wrap: Option<String>,
+    /// Line endings (`--eol`): lf | crlf | native.
+    #[serde(default)]
+    pub eol: Option<String>,
+    /// Image DPI (`--dpi`), integer > 0.
+    #[serde(default)]
+    pub dpi: Option<u32>,
+    /// Render TeX math to inline SVG (`--math-svg`, HTML output only).
+    #[serde(default)]
+    pub math_svg: bool,
+    /// Reference document for docx/pptx/odt output
+    /// (`--reference-doc=<absolute path>`); extension must match
+    /// `to_format`.
+    #[serde(default)]
+    pub reference_doc: Option<String>,
+    /// Document metadata (`--metadata=key=value`, repeatable).
+    #[serde(default)]
+    pub metadata: Vec<MetadataEntry>,
+    /// Ask the engine for a loss report (`--loss-report=json` on
+    /// stderr). Never affects the conversion exit code (v0.3.0);
+    /// defaults ON so every conversion reports what it dropped.
+    #[serde(default = "default_loss_report")]
+    pub loss_report: bool,
+}
+
+fn default_loss_report() -> bool {
+    true
+}
+
+impl Default for ConvertRequest {
+    fn default() -> Self {
+        Self {
+            input_path: String::new(),
+            from_format: String::new(),
+            to_format: String::new(),
+            output_path: None,
+            output_dir: None,
+            overwrite: false,
+            pdf_engine: None,
+            standalone: false,
+            toc: false,
+            pdf_watermark: None,
+            pdf_page_numbers: None,
+            fail_if_warnings: false,
+            pdf_preset: None,
+            pdf_standard: None,
+            toc_depth: None,
+            number_sections: false,
+            embed_resources: false,
+            wrap: None,
+            eol: None,
+            dpi: None,
+            math_svg: false,
+            reference_doc: None,
+            metadata: Vec::new(),
+            loss_report: true,
+        }
+    }
+}
+
+/// One `--metadata=key=value` pair. Keys are validated in
+/// `security::validate_convert_options` (identifier-shaped, unique).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct MetadataEntry {
+    pub key: String,
+    pub value: String,
+}
+
+/// Request body for `audit_document` (engine `audit` subcommand:
+/// what would converting to `to_format` drop/degrade/flatten?).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AuditRequest {
+    pub input_path: String,
+    #[serde(default)]
+    pub from_format: Option<String>,
+    pub to_format: String,
+    /// dropped | degraded | any | never. Defaults to `never`: the
+    /// audit informs, it never blocks a conversion.
+    #[serde(default)]
+    pub fail_on: Option<String>,
+}
+
+/// One loss event from the engine audit / loss report (v0.3.0 JSON
+/// schema, captured live; unknown fields are ignored).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct LossEvent {
+    #[serde(default)]
+    pub code: String,
+    /// dropped | degraded | flattened.
+    #[serde(default)]
+    pub severity: String,
+    #[serde(default)]
+    pub category: String,
+    #[serde(default)]
+    pub origin: Option<String>,
+    #[serde(default)]
+    pub message: String,
+    #[serde(default)]
+    pub subject: Option<String>,
+    #[serde(default)]
+    pub node_kind: Option<String>,
+    #[serde(default)]
+    pub location: Option<LossLocation>,
+    #[serde(default = "default_one")]
+    pub count: u32,
+}
+
+fn default_one() -> u32 {
+    1
+}
+
+/// Source location of a loss event, when the engine knows it.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct LossLocation {
+    #[serde(default)]
+    pub file: Option<String>,
+    #[serde(default)]
+    pub start_line: Option<u32>,
+    #[serde(default)]
+    pub start_col: Option<u32>,
+    #[serde(default)]
+    pub end_line: Option<u32>,
+    #[serde(default)]
+    pub end_col: Option<u32>,
+}
+
+/// Aggregated loss counts + fidelity score (0..=100).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct LossSummary {
+    #[serde(default)]
+    pub events: u32,
+    #[serde(default)]
+    pub dropped: u32,
+    #[serde(default)]
+    pub degraded: u32,
+    #[serde(default)]
+    pub flattened: u32,
+    #[serde(default)]
+    pub categories: std::collections::BTreeMap<String, u32>,
+    #[serde(default)]
+    pub fidelity_score: u32,
+    /// lossless | flattened | degraded | dropped.
+    #[serde(default)]
+    pub status: String,
+}
+
+/// Structured loss report (engine `audit --format json` stdout, or
+/// `--loss-report=json` on convert stderr; same schema).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct LossReport {
+    #[serde(default)]
+    pub version: u32,
+    #[serde(default)]
+    pub source_format: String,
+    #[serde(default)]
+    pub target_format: String,
+    #[serde(default)]
+    pub summary: LossSummary,
+    #[serde(default)]
+    pub events: Vec<LossEvent>,
+}
+
+/// Result of `audit_document`. `report` is `None` when the engine
+/// output did not parse as the documented schema; `raw` always keeps
+/// the engine's own stdout so nothing is hidden.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AuditResult {
+    pub report: Option<LossReport>,
+    pub raw: String,
+    pub exit_code: Option<i32>,
+    #[serde(default)]
+    pub truncated_stdout: bool,
+    #[serde(default)]
+    pub truncated_stderr: bool,
 }
 
 /// Page-number style/start for PDF output. The engine's Bates stamp is

@@ -134,6 +134,7 @@ fn convert_markdown_to_html() {
             pdf_watermark: None,
             pdf_page_numbers: None,
             fail_if_warnings: false,
+            ..Default::default()
         })
         .unwrap();
     assert_eq!(job.status, "queued");
@@ -179,6 +180,7 @@ fn convert_markdown_to_pdf_embedded() {
             pdf_watermark: None,
             pdf_page_numbers: None,
             fail_if_warnings: false,
+            ..Default::default()
         })
         .unwrap();
     let done = wait_for_terminal(&db, &job.id, 120);
@@ -222,6 +224,7 @@ fn convert_markdown_to_pdf_with_watermark() {
             pdf_watermark: Some("DRAFT".to_string()),
             pdf_page_numbers: None,
             fail_if_warnings: false,
+            ..Default::default()
         })
         .unwrap();
     let done = wait_for_terminal(&db, &job.id, 120);
@@ -264,6 +267,7 @@ fn convert_watermark_rejected_for_non_pdf_and_empty_text() {
                 pdf_watermark: Some(watermark.to_string()),
                 pdf_page_numbers: None,
                 fail_if_warnings: false,
+                ..Default::default()
             })
             .unwrap();
         assert_eq!(job.status, "failed", "{to_format}/{watermark:?}");
@@ -307,6 +311,7 @@ fn convert_page_numbers_with_watermark_multi_page_pdf() {
                 start: 5,
             }),
             fail_if_warnings: false,
+            ..Default::default()
         })
         .unwrap();
     let done = wait_for_terminal(&db, &job.id, 120);
@@ -382,6 +387,7 @@ fn convert_page_numbers_rejected_for_non_pdf_and_bad_start() {
                     start,
                 }),
                 fail_if_warnings: false,
+                ..Default::default()
             })
             .unwrap();
         assert_eq!(job.status, "failed", "{to_format}/{style}/{start}");
@@ -415,6 +421,7 @@ fn convert_arabic_filename_with_spaces() {
             pdf_watermark: None,
             pdf_page_numbers: None,
             fail_if_warnings: false,
+            ..Default::default()
         })
         .unwrap();
     let done = wait_for_terminal(&db, &job.id, 60);
@@ -458,6 +465,7 @@ fn convert_overwrite_refused_without_flag() {
             pdf_watermark: None,
             pdf_page_numbers: None,
             fail_if_warnings: false,
+            ..Default::default()
         })
         .unwrap();
     assert_eq!(job.status, "failed");
@@ -623,6 +631,7 @@ fn cancel_unknown_and_finished_jobs() {
             pdf_watermark: None,
             pdf_page_numbers: None,
             fail_if_warnings: false,
+            ..Default::default()
         })
         .unwrap();
     let done = wait_for_terminal(&db, &job.id, 60);
@@ -654,6 +663,7 @@ fn retry_job_resubmits() {
             pdf_watermark: None,
             pdf_page_numbers: None,
             fail_if_warnings: false,
+            ..Default::default()
         })
         .unwrap();
     let done = wait_for_terminal(&db, &job.id, 60);
@@ -791,6 +801,7 @@ fn convert_pdf_resolves_relative_image_from_document_folder() {
             pdf_watermark: None,
             pdf_page_numbers: None,
             fail_if_warnings: false,
+            ..Default::default()
         })
         .unwrap();
     let done = wait_for_terminal(&db, &job.id, 30);
@@ -835,6 +846,7 @@ fn pdf_convert_request(input: &Path, output: &Path, fail_if_warnings: bool) -> C
         pdf_watermark: None,
         pdf_page_numbers: None,
         fail_if_warnings,
+        ..Default::default()
     }
 }
 
@@ -979,4 +991,154 @@ fn arabic_font_install_from_folder_then_pdf_is_clean() {
         done.log
     );
     assert!(out.is_file());
+}
+
+// -- Phase C: advanced convert options + audit/loss-report ----------
+
+fn lossy_md(dir: &Path) -> PathBuf {
+    let path = dir.join("lossy.md");
+    std::fs::write(
+        &path,
+        "# Title\n\nSome **bold** and a footnote.[^1]\n\n[^1]: Note text.\n\n\
+         $E=mc^2$\n\n[link](https://example.com) ![img](pic.png)\n",
+    )
+    .unwrap();
+    path
+}
+
+#[test]
+fn audit_reports_real_loss_and_lossless() {
+    let Some(engine) = engine_or_skip() else {
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let input = lossy_md(tmp.path());
+    let result = weavon_gui_core::audit::audit_document(
+        &engine,
+        &weavon_gui_core::models::AuditRequest {
+            input_path: input.display().to_string(),
+            from_format: Some("markdown".to_string()),
+            to_format: "plain".to_string(),
+            fail_on: None,
+        },
+    )
+    .unwrap();
+    // Default fail-on=never: dropped events still exit 0.
+    assert_eq!(result.exit_code, Some(0));
+    let report = result.report.expect("structured report");
+    assert!(report.summary.dropped >= 2, "{report:?}");
+    assert!(report.summary.fidelity_score < 100);
+    assert_eq!(report.target_format, "plain");
+
+    let plain = tmp.path().join("plain.md");
+    std::fs::write(&plain, "# Hello\n\nJust a paragraph.\n").unwrap();
+    let result = weavon_gui_core::audit::audit_document(
+        &engine,
+        &weavon_gui_core::models::AuditRequest {
+            input_path: plain.display().to_string(),
+            from_format: None,
+            to_format: "html".to_string(),
+            fail_on: Some("dropped".to_string()),
+        },
+    )
+    .unwrap();
+    let report = result.report.expect("lossless report");
+    assert_eq!(report.summary.events, 0);
+    assert_eq!(report.summary.status, "lossless");
+}
+
+#[test]
+fn convert_pdf_preset_standard_and_loss_report() {
+    let Some(engine) = engine_or_skip() else {
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let input = lossy_md(tmp.path());
+    let db = Arc::new(Database::open_in_memory().unwrap());
+    let manager = JobManager::new(engine, Arc::clone(&db));
+    let out = tmp.path().join("preset.pdf");
+    let job = manager
+        .submit_convert(ConvertRequest {
+            input_path: input.display().to_string(),
+            from_format: "markdown".to_string(),
+            to_format: "pdf".to_string(),
+            output_path: Some(out.display().to_string()),
+            overwrite: true,
+            pdf_preset: Some("report".to_string()),
+            pdf_standard: Some("a-2b".to_string()),
+            metadata: vec![weavon_gui_core::models::MetadataEntry {
+                key: "title".to_string(),
+                value: "Lossy".to_string(),
+            }],
+            ..Default::default()
+        })
+        .unwrap();
+    let done = wait_for_terminal(&db, &job.id, 60);
+    assert_eq!(
+        done.status, "succeeded",
+        "log: {} error: {:?}",
+        done.log, done.error
+    );
+    assert!(out.is_file());
+    // Loss report is structured in result_json, not raw in the log.
+    let result: serde_json::Value =
+        serde_json::from_str(done.result_json.as_deref().unwrap()).unwrap();
+    let report = &result["loss_report"];
+    assert_eq!(report["target_format"], "pdf", "{result}");
+    assert!(report["summary"]["events"].is_number());
+    assert!(
+        !done.log.contains("fidelity_score"),
+        "raw loss JSON leaked into log: {}",
+        done.log
+    );
+}
+
+#[test]
+fn convert_loss_report_never_blocks_and_invalid_options_fail_early() {
+    let Some(engine) = engine_or_skip() else {
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let input = lossy_md(tmp.path());
+    let db = Arc::new(Database::open_in_memory().unwrap());
+    let manager = JobManager::new(engine, Arc::clone(&db));
+    // Lossy plain conversion succeeds despite dropped events.
+    let out = tmp.path().join("lossy.txt");
+    let job = manager
+        .submit_convert(ConvertRequest {
+            input_path: input.display().to_string(),
+            from_format: "markdown".to_string(),
+            to_format: "plain".to_string(),
+            output_path: Some(out.display().to_string()),
+            overwrite: true,
+            ..Default::default()
+        })
+        .unwrap();
+    let done = wait_for_terminal(&db, &job.id, 60);
+    assert_eq!(done.status, "succeeded", "log: {}", done.log);
+    let result: serde_json::Value =
+        serde_json::from_str(done.result_json.as_deref().unwrap()).unwrap();
+    assert!(
+        result["loss_report"]["summary"]["dropped"]
+            .as_u64()
+            .unwrap_or(0)
+            >= 2,
+        "{result}"
+    );
+    // Invalid option combination fails at submit, before the engine.
+    let job = manager
+        .submit_convert(ConvertRequest {
+            input_path: input.display().to_string(),
+            from_format: "markdown".to_string(),
+            to_format: "html".to_string(),
+            pdf_preset: Some("article".to_string()),
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(job.status, "failed");
+    assert!(
+        job.error.as_deref().unwrap_or("").contains("PDF"),
+        "{:?}",
+        job.error
+    );
 }

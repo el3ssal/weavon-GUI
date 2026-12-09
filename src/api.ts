@@ -562,6 +562,11 @@ export interface PluginInfo {
   entry_point: string;
 }
 
+export interface MetadataEntry {
+  key: string;
+  value: string;
+}
+
 export interface ConvertRequest {
   input_path: string;
   from_format: string;
@@ -577,6 +582,79 @@ export interface ConvertRequest {
   /** PDF only: fail the conversion on any engine warning
    * (e.g. missing Arabic glyphs) instead of writing a broken PDF. */
   fail_if_warnings: boolean;
+  /** PDF only: article | report | book | letter | resume | slides. */
+  pdf_preset: string | null;
+  /** PDF only: a-2b | a-2u | ua-1. */
+  pdf_standard: string | null;
+  /** 1–6, only with toc. */
+  toc_depth: number | null;
+  number_sections: boolean;
+  /** HTML only: embed local resources as data URIs. */
+  embed_resources: boolean;
+  /** auto | none | preserve. */
+  wrap: string | null;
+  /** lf | crlf | native. */
+  eol: string | null;
+  dpi: number | null;
+  /** HTML only: render TeX math to inline SVG. */
+  math_svg: boolean;
+  /** docx/pptx/odt only; extension must match to_format. */
+  reference_doc: string | null;
+  metadata: MetadataEntry[];
+  /** Engine loss report on stderr; never blocks the conversion. */
+  loss_report: boolean;
+}
+
+/** One loss event (engine audit / --loss-report=json schema). */
+export interface LossEvent {
+  code: string;
+  severity: string;
+  category: string;
+  origin: string | null;
+  message: string;
+  subject: string | null;
+  node_kind: string | null;
+  location: {
+    file: string | null;
+    start_line: number | null;
+    start_col: number | null;
+    end_line: number | null;
+    end_col: number | null;
+  } | null;
+  count: number;
+}
+
+export interface LossSummary {
+  events: number;
+  dropped: number;
+  degraded: number;
+  flattened: number;
+  categories: Record<string, number>;
+  fidelity_score: number;
+  status: string;
+}
+
+export interface LossReport {
+  version: number;
+  source_format: string;
+  target_format: string;
+  summary: LossSummary;
+  events: LossEvent[];
+}
+
+export interface AuditRequest {
+  input_path: string;
+  from_format: string | null;
+  to_format: string;
+  fail_on: string | null;
+}
+
+export interface AuditResult {
+  report: LossReport | null;
+  raw: string;
+  exit_code: number | null;
+  truncated_stdout: boolean;
+  truncated_stderr: boolean;
 }
 
 export interface ChunkRequest {
@@ -609,6 +687,8 @@ export const api = {
     invoke<ArabicFontInstall>("arabic_font_install_from_folder", { from_dir }),
 
   submitConvert: (req: ConvertRequest) => invoke<Job>("submit_convert", { req }),
+  /** Loss audit before converting; informational, never blocks. */
+  auditDocument: (req: AuditRequest) => invoke<AuditResult>("audit_document", { req }),
   submitChunk: (req: ChunkRequest) => invoke<Job>("submit_chunk", { req }),
   runDiff: (req: DiffRequest) => invoke<DiffResult>("run_diff", { req }),
   lintDocument: (path: string) => invoke<LintResult>("lint_document", { path }),

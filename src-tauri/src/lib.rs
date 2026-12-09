@@ -22,7 +22,8 @@ use weavon_gui_core::fonts::{ArabicFontInstall, ArabicFontStatus};
 use weavon_gui_core::jobs::{self, JobManager};
 use weavon_gui_core::mobile::plugins::{Permission, PluginManifest, PolicyDecision, PolicyStore};
 use weavon_gui_core::models::{
-    AiDiagnostics, AiEditDecision, AiEditPreview, AiKeyStatus, AiProvider, BackupSummary,
+    AiDiagnostics, AiEditDecision, AiEditPreview, AiKeyStatus, AiProvider, AuditRequest,
+    AuditResult, BackupSummary,
     BuildRequest, Capabilities, ChunkRequest, CitationInsertResult, CitationKey, Collection,
     ConvertRequest, DiffRequest, DiffResult, DoctorResult, DocumentContent, DocumentLinksResult,
     EngineStatus, EngineTemplate, ExtractAssetsResult, FormatPreviewResult, Frontmatter,
@@ -193,6 +194,23 @@ fn run_diff(state: tauri::State<'_, AppState>, req: DiffRequest) -> Result<DiffR
 #[tauri::command]
 fn lint_document(state: tauri::State<'_, AppState>, path: String) -> Result<LintResult, String> {
     jobs::ops::lint_document(state.manager.engine(), PathBuf::from(&path).as_path())
+}
+
+/// Conversion loss audit (`weavon audit`): what converting to the
+/// target format would drop/degrade/flatten. Async + spawn_blocking:
+/// it converts in memory, which can take a while on large files.
+/// Informational only — it never blocks a conversion.
+#[tauri::command]
+async fn audit_document(
+    state: tauri::State<'_, AppState>,
+    req: AuditRequest,
+) -> Result<AuditResult, String> {
+    let engine = state.manager.engine().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        weavon_gui_core::audit::audit_document(&engine, &req)
+    })
+    .await
+    .map_err(|e| format!("audit task failed: {e}"))?
 }
 
 #[tauri::command]
@@ -1677,6 +1695,7 @@ pub fn run() {
             submit_chunk,
             run_diff,
             lint_document,
+            audit_document,
             inspect_document,
             document_links,
             extract_assets,

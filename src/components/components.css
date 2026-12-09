@@ -643,3 +643,46 @@
     background-position: -200% 0;
   }
 }
+
+/* ---------- Disclosure / readiness (convert options, C) ---------- */
+.disclosure {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+
+.disclosure-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: none;
+  border: none;
+  padding: 4px 2px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+
+.disclosure-toggle:hover {
+  color: var(--text-secondary);
+}
+
+.disclosure-toggle:focus-visible {
+  outline: 2px solid var(--accent, var(--border));
+  outline-offset: 2px;
+}
+
+.readiness-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+  margin-top: 14px;
+}

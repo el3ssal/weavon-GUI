@@ -5,6 +5,7 @@ import {
   fileExtension,
   isTerminalJob,
   pollJob,
+  type AuditResult,
   type Job,
   type PackageRepoJobResult,
   type Preset,
@@ -14,7 +15,7 @@ import { useApp } from "../app-context";
 import { pickFile, pickFiles, pickFolder, pickSaveFile } from "../dialog";
 import { useI18n } from "../i18n";
 import { Button } from "../components/Button";
-import { Checkbox, Input } from "../components/Input";
+import { Input } from "../components/Input";
 import { Modal } from "../components/Modal";
 import { Select } from "../components/Select";
 import { EmptyState } from "../components/EmptyState";
@@ -22,6 +23,18 @@ import { FileRow } from "../components/FileRow";
 import { StatusPill } from "../components/StatusPill";
 import { Spinner } from "../components/Spinner";
 import { IconClose, IconExternal, IconFolder } from "../components/icons";
+import {
+  ConvertOptionsPanel,
+  DEFAULT_CONVERT_OPTIONS,
+  PAGE_NUMBER_STYLES,
+  PDF_PRESETS,
+  PDF_STANDARDS,
+  convertOptionsProblems,
+  nonDefaultOptionCount,
+  type ConvertOptionsState,
+  type PageNumberStyle,
+} from "../components/ConvertOptionsPanel";
+import { LossReportView, lossReportFromJob } from "../components/LossReportView";
 
 interface FileEntry {
   path: string;
@@ -36,28 +49,29 @@ interface PresetOptions {
   pdf_watermark?: string | null;
   pdf_page_numbers?: { style: string; start: number } | null;
   fail_if_warnings?: boolean;
+  pdf_preset?: string | null;
+  pdf_standard?: string | null;
+  toc_depth?: number | null;
+  number_sections?: boolean;
+  embed_resources?: boolean;
+  wrap?: string | null;
+  eol?: string | null;
+  dpi?: number | null;
+  math_svg?: boolean;
+  reference_doc?: string | null;
+  metadata?: { key: string; value: string }[];
+  loss_report?: boolean;
 }
 
-const PAGE_NUMBER_STYLES = ["plain", "page", "arabic", "padded"] as const;
-type PageNumberStyle = (typeof PAGE_NUMBER_STYLES)[number];
-
-/** Preview text for a page-number style/start (mirrors the engine spec). */
-function pageNumberPreview(style: PageNumberStyle, start: number): string {
-  switch (style) {
-    case "page":
-      return `Page ${start}`;
-    case "arabic":
-      return `صفحة ${start}`;
-    case "padded":
-      return String(start).padStart(3, "0");
-    default:
-      return String(start);
-  }
+interface AuditEntry {
+  running: boolean;
+  result?: AuditResult;
+  error?: string;
+  /** Formats the check ran for; a mismatch marks it stale. */
+  fromFormat: string;
+  toFormat: string;
+  expanded: boolean;
 }
-
-/** Arabic-script ranges: watermark text in these needs the engine's
- * Arabic font, otherwise the PDF shows ? (see the warning in the UI). */
-const ARABIC_SCRIPT = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
 
 export function Convert() {
   const {
@@ -79,15 +93,11 @@ export function Convert() {
   const [fromFormat, setFromFormat] = useState("");
   const [toFormat, setToFormat] = useState("");
   const [outputDir, setOutputDir] = useState<string | null>(settings.default_output_dir);
-  const [standalone, setStandalone] = useState(false);
-  const [toc, setToc] = useState(false);
-  const [pdfEngine, setPdfEngine] = useState("");
-  const [watermarkOn, setWatermarkOn] = useState(false);
-  const [watermarkText, setWatermarkText] = useState("");
-  const [pageNumbersOn, setPageNumbersOn] = useState(false);
-  const [pageNumberStyle, setPageNumberStyle] = useState<PageNumberStyle>("plain");
-  const [pageNumberStart, setPageNumberStart] = useState("1");
-  const [failIfWarnings, setFailIfWarnings] = useState(false);
+  const [options, setOptions] = useState<ConvertOptionsState>(DEFAULT_CONVERT_OPTIONS);
+  const patchOptions = useCallback((patch: Partial<ConvertOptionsState>) => {
+    setOptions((prev) => ({ ...prev, ...patch }));
+  }, []);
+  const [audits, setAudits] = useState<Record<string, AuditEntry>>({});
   const [presets, setPresets] = useState<Preset[]>([]);
   const [presetName, setPresetName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -183,27 +193,57 @@ export function Convert() {
     setToFormat(preset.to_format);
     try {
       const opts = JSON.parse(preset.options_json) as PresetOptions;
-      if (typeof opts.standalone === "boolean") setStandalone(opts.standalone);
-      if (typeof opts.toc === "boolean") setToc(opts.toc);
-      if (typeof opts.pdf_engine === "string") setPdfEngine(opts.pdf_engine);
-      if (typeof opts.pdf_watermark === "string" && opts.pdf_watermark) {
-        setWatermarkOn(true);
-        setWatermarkText(opts.pdf_watermark);
-      } else {
-        setWatermarkOn(false);
-      }
+      const patch: Partial<ConvertOptionsState> = {};
+      if (typeof opts.standalone === "boolean") patch.standalone = opts.standalone;
+      if (typeof opts.toc === "boolean") patch.toc = opts.toc;
+      if (typeof opts.pdf_engine === "string") patch.pdfEngine = opts.pdf_engine;
+      patch.watermarkOn = typeof opts.pdf_watermark === "string" && !!opts.pdf_watermark;
+      if (patch.watermarkOn) patch.watermarkText = opts.pdf_watermark as string;
       if (
         opts.pdf_page_numbers &&
         (PAGE_NUMBER_STYLES as readonly string[]).includes(opts.pdf_page_numbers.style) &&
         Number.isInteger(opts.pdf_page_numbers.start)
       ) {
-        setPageNumbersOn(true);
-        setPageNumberStyle(opts.pdf_page_numbers.style as PageNumberStyle);
-        setPageNumberStart(String(opts.pdf_page_numbers.start));
+        patch.pageNumbersOn = true;
+        patch.pageNumberStyle = opts.pdf_page_numbers.style as PageNumberStyle;
+        patch.pageNumberStart = String(opts.pdf_page_numbers.start);
       } else {
-        setPageNumbersOn(false);
+        patch.pageNumbersOn = false;
       }
-      setFailIfWarnings(opts.fail_if_warnings === true);
+      patch.failIfWarnings = opts.fail_if_warnings === true;
+      if (typeof opts.pdf_preset === "string" &&
+          (PDF_PRESETS as readonly string[]).includes(opts.pdf_preset)) {
+        patch.pdfPreset = opts.pdf_preset;
+      } else {
+        patch.pdfPreset = "";
+      }
+      if (typeof opts.pdf_standard === "string" &&
+          (PDF_STANDARDS as readonly string[]).includes(opts.pdf_standard)) {
+        patch.pdfStandard = opts.pdf_standard;
+      } else {
+        patch.pdfStandard = "";
+      }
+      patch.tocDepth =
+        typeof opts.toc_depth === "number" && opts.toc_depth >= 1 && opts.toc_depth <= 6
+          ? String(opts.toc_depth)
+          : "";
+      patch.numberSections = opts.number_sections === true;
+      patch.embedResources = opts.embed_resources === true;
+      patch.wrap = ["auto", "none", "preserve"].includes(opts.wrap ?? "") ? (opts.wrap as string) : "";
+      patch.eol = ["lf", "crlf", "native"].includes(opts.eol ?? "") ? (opts.eol as string) : "";
+      patch.dpi =
+        typeof opts.dpi === "number" && Number.isInteger(opts.dpi) && opts.dpi > 0
+          ? String(opts.dpi)
+          : "";
+      patch.mathSvg = opts.math_svg === true;
+      patch.referenceDoc = typeof opts.reference_doc === "string" ? opts.reference_doc : null;
+      patch.metadata = Array.isArray(opts.metadata)
+        ? opts.metadata.filter(
+            (m) => m && typeof m.key === "string" && typeof m.value === "string",
+          )
+        : [];
+      patch.lossReport = opts.loss_report !== false;
+      patchOptions(patch);
     } catch {
       // A preset with unparseable options still applies its formats.
     }
@@ -212,25 +252,40 @@ export function Convert() {
   const saveCurrentPreset = async () => {
     if (!presetName.trim() || !fromFormat || !toFormat) return;
     try {
-      const options: PresetOptions = {
-        standalone,
-        toc,
-        pdf_engine: pdfEngine || null,
-        pdf_watermark: watermarkOn && watermarkText.trim() ? watermarkText.trim() : null,
-        pdf_page_numbers:
-          pageNumbersOn &&
-          Number.isInteger(Number(pageNumberStart)) &&
-          Number(pageNumberStart) >= 1 &&
-          Number(pageNumberStart) <= 999999
-            ? { style: pageNumberStyle, start: Number(pageNumberStart) }
+      const presetOptions: PresetOptions = {
+        standalone: options.standalone,
+        toc: options.toc,
+        pdf_engine: options.pdfEngine || null,
+        pdf_watermark:
+          options.watermarkOn && options.watermarkText.trim()
+            ? options.watermarkText.trim()
             : null,
-        fail_if_warnings: failIfWarnings && toFormat === "pdf",
+        pdf_page_numbers:
+          options.pageNumbersOn &&
+          Number.isInteger(Number(options.pageNumberStart)) &&
+          Number(options.pageNumberStart) >= 1 &&
+          Number(options.pageNumberStart) <= 999999
+            ? { style: options.pageNumberStyle, start: Number(options.pageNumberStart) }
+            : null,
+        fail_if_warnings: options.failIfWarnings && toFormat === "pdf",
+        pdf_preset: options.pdfPreset || null,
+        pdf_standard: options.pdfStandard || null,
+        toc_depth: options.toc && options.tocDepth ? Number(options.tocDepth) : null,
+        number_sections: options.numberSections,
+        embed_resources: options.embedResources,
+        wrap: options.wrap || null,
+        eol: options.eol || null,
+        dpi: options.dpi.trim() ? Number(options.dpi) : null,
+        math_svg: options.mathSvg,
+        reference_doc: options.referenceDoc,
+        metadata: options.metadata,
+        loss_report: options.lossReport,
       };
       await api.savePreset({
         name: presetName.trim(),
         from_format: fromFormat,
         to_format: toFormat,
-        options_json: JSON.stringify(options),
+        options_json: JSON.stringify(presetOptions),
       });
       setPresetName("");
       await loadPresets();
@@ -250,15 +305,8 @@ export function Convert() {
     }
   };
 
-  const watermarkActive = watermarkOn && toFormat === "pdf";
-  const watermarkMissingText = watermarkActive && watermarkText.trim() === "";
-  const pageNumbersActive = pageNumbersOn && toFormat === "pdf";
-  const pageNumberStartValue = Number(pageNumberStart);
-  const pageNumberStartValid =
-    Number.isInteger(pageNumberStartValue) &&
-    pageNumberStartValue >= 1 &&
-    pageNumberStartValue <= 999999;
-  const pageNumbersInvalid = pageNumbersActive && !pageNumberStartValid;
+  const problems = convertOptionsProblems(options, toFormat);
+  const hasProblems = Object.values(problems).some(Boolean);
 
   const canConvert =
     files.length > 0 &&
@@ -266,18 +314,53 @@ export function Convert() {
     toFormat !== "" &&
     !busy &&
     !!capabilities &&
-    !watermarkMissingText &&
-    !pageNumbersInvalid;
+    !hasProblems;
 
   const convertReason = !capabilities
     ? t("convertNoCaps")
     : files.length === 0 || fromFormat === "" || toFormat === ""
       ? t("convertStartHint")
-      : watermarkMissingText
+      : problems.watermarkMissingText
         ? t("convertWatermarkEmpty")
-        : pageNumbersInvalid
+        : problems.pageNumbersInvalid
           ? t("convertPageNumbersInvalidStart")
-          : undefined;
+          : problems.dpiInvalid
+            ? t("convertDpiInvalid")
+            : problems.metadataInvalid
+              ? t("convertMetadataInvalid")
+              : problems.metadataDuplicate
+                ? t("convertMetadataDuplicate")
+                : problems.referenceMismatch
+                  ? t("convertReferenceMismatch")
+                  : undefined;
+
+  /** Compatibility check for one file. Manual only — never runs by
+   * itself and never blocks conversion; a format change marks the
+   * result stale instead of deleting it. */
+  const runAudit = async (path: string) => {
+    if (!toFormat) return;
+    setAudits((prev) => ({
+      ...prev,
+      [path]: { running: true, fromFormat, toFormat, expanded: true },
+    }));
+    try {
+      const result = await api.auditDocument({
+        input_path: path,
+        from_format: fromFormat || null,
+        to_format: toFormat,
+        fail_on: "never",
+      });
+      setAudits((prev) => ({
+        ...prev,
+        [path]: { running: false, result, fromFormat, toFormat, expanded: true },
+      }));
+    } catch (err) {
+      setAudits((prev) => ({
+        ...prev,
+        [path]: { running: false, error: errMessage(err), fromFormat, toFormat, expanded: true },
+      }));
+    }
+  };
 
   const doConvert = useCallback(async () => {
     setConfirmOpen(false);
@@ -289,6 +372,8 @@ export function Convert() {
       const submitted = await Promise.all(
         files.map(async (f) => {
           try {
+            const isPdf = toFormat === "pdf";
+            const isHtml = toFormat === "html" || toFormat === "html5";
             const job = await api.submitConvert({
               input_path: f.path,
               from_format: fromFormat,
@@ -299,14 +384,38 @@ export function Convert() {
               // in the modal before this runs; when disabled, overwrite
               // directly without asking.
               overwrite: true,
-              pdf_engine: pdfEngine || null,
-              standalone,
-              toc,
-              pdf_watermark: watermarkActive ? watermarkText.trim() : null,
-              pdf_page_numbers: pageNumbersActive
-                ? { style: pageNumberStyle, start: pageNumberStartValue }
-                : null,
-              fail_if_warnings: failIfWarnings && toFormat === "pdf",
+              pdf_engine: options.pdfEngine || null,
+              standalone: options.standalone,
+              toc: options.toc,
+              pdf_watermark:
+                options.watermarkOn && isPdf ? options.watermarkText.trim() : null,
+              pdf_page_numbers:
+                options.pageNumbersOn && isPdf
+                  ? {
+                      style: options.pageNumberStyle,
+                      start: Number(options.pageNumberStart),
+                    }
+                  : null,
+              fail_if_warnings: options.failIfWarnings && isPdf,
+              pdf_preset: isPdf && options.pdfPreset ? options.pdfPreset : null,
+              pdf_standard: isPdf && options.pdfStandard ? options.pdfStandard : null,
+              toc_depth: options.toc && options.tocDepth ? Number(options.tocDepth) : null,
+              number_sections: options.numberSections,
+              embed_resources: options.embedResources && isHtml,
+              wrap: options.wrap || null,
+              eol: options.eol || null,
+              dpi: options.dpi.trim() ? Number(options.dpi) : null,
+              math_svg: options.mathSvg && isHtml,
+              reference_doc:
+                options.referenceDoc &&
+                ["docx", "pptx", "odt"].includes(toFormat)
+                  ? options.referenceDoc
+                  : null,
+              metadata: options.metadata.map((m) => ({
+                key: m.key.trim(),
+                value: m.value,
+              })),
+              loss_report: options.lossReport,
             });
             jobs.push(job);
             setFiles((prev) => prev.map((e) => (e.path === f.path ? { ...e, job } : e)));
@@ -343,7 +452,7 @@ export function Convert() {
     } finally {
       if (runId.current === myRun) setBusy(false);
     }
-  }, [files, fromFormat, toFormat, outputDir, pdfEngine, standalone, toc, watermarkActive, watermarkText, pageNumbersActive, pageNumberStyle, pageNumberStartValue, failIfWarnings]);
+  }, [files, fromFormat, toFormat, outputDir, options]);
 
   const startConvert = () => {
     if (!canConvert) return;
@@ -473,7 +582,26 @@ export function Convert() {
                 key={f.path}
                 path={f.path}
                 meta={f.job ? `${f.job.kind} · ${f.job.from_format} → ${f.job.to_format ?? "?"}` : fileExtension(f.path)}
-                status={f.job ? <StatusPill status={f.job.status} /> : f.error ? <span className="error-text">{f.error}</span> : null}
+                status={
+                  f.job ? (
+                    <>
+                      <StatusPill status={f.job.status} />
+                      {(() => {
+                        const loss = lossReportFromJob(f.job.result_json);
+                        return loss && loss.summary.dropped > 0 ? (
+                          <span
+                            className="pill pill-warning"
+                            style={{ fontVariantNumeric: "tabular-nums" }}
+                          >
+                            {loss.summary.dropped} {t("convertDropped")}
+                          </span>
+                        ) : null;
+                      })()}
+                    </>
+                  ) : f.error ? (
+                    <span className="error-text">{f.error}</span>
+                  ) : null
+                }
                 actions={
                   <>
                     {f.job?.output_path && f.job.status === "succeeded" ? (
@@ -486,6 +614,15 @@ export function Convert() {
                         </Button>
                       </>
                     ) : null}
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={!toFormat || audits[f.path]?.running}
+                      reason={!toFormat ? t("convertToPlaceholder") : undefined}
+                      onClick={() => void runAudit(f.path)}
+                    >
+                      {audits[f.path]?.running ? t("convertAuditRunning") : t("convertAudit")}
+                    </Button>
                     {f.job ? (
                       <Button size="sm" variant="ghost" onClick={() => setExpandedJob(expandedJob === f.job!.id ? null : f.job!.id)}>
                         {t("convertJobLog")}
@@ -502,11 +639,63 @@ export function Convert() {
                 }
               />
             ))}
+            {files.map((f) => {
+              const audit = audits[f.path];
+              if (!audit || audit.running || !audit.expanded) return null;
+              const stale = audit.fromFormat !== fromFormat || audit.toFormat !== toFormat;
+              return (
+                <div
+                  key={`audit-${f.path}`}
+                  className="card"
+                  style={{ marginTop: -4 }}
+                  aria-live="polite"
+                >
+                  <div className="row-wrap">
+                    <h3 className="card-title" style={{ margin: 0 }}>
+                      {t("convertAudit")} · <span dir="ltr">{audit.toFormat}</span>
+                    </h3>
+                    {stale ? <span className="pill pill-warning">{t("convertAuditStale")}</span> : null}
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() =>
+                        setAudits((prev) => ({
+                          ...prev,
+                          [f.path]: { ...audit, expanded: false },
+                        }))
+                      }
+                    >
+                      {t("commonClose")}
+                    </Button>
+                  </div>
+                  {audit.error ? <p className="error-text">{audit.error}</p> : null}
+                  {audit.result?.report ? (
+                    <div style={{ marginTop: 8 }}>
+                      <LossReportView report={audit.result.report} />
+                    </div>
+                  ) : audit.result ? (
+                    <div style={{ marginTop: 8 }}>
+                      <div className="field-label">{t("convertAuditRaw")}</div>
+                      <pre className="mono-block">{audit.result.raw || "—"}</pre>
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
             {files.map((f) =>
               f.job && expandedJob === f.job.id ? (
                 <div key={`log-${f.job.id}`} className="card" style={{ marginTop: -4 }}>
                   <h3 className="card-title">{t("convertJobLog")}</h3>
                   {f.job.error ? <p className="error-text">{f.job.error}</p> : null}
+                  {(() => {
+                    const loss = lossReportFromJob(f.job.result_json);
+                    return loss ? (
+                      <div style={{ marginBottom: 10 }} aria-live="polite">
+                        <h4 className="card-title">{t("convertLossWarnings")}</h4>
+                        <LossReportView report={loss} />
+                      </div>
+                    ) : null;
+                  })()}
                   <pre className="mono-block">{f.job.log || "—"}</pre>
                   {f.job.output_path ? (
                     <p style={{ marginTop: 8, fontSize: 13 }}>
@@ -546,9 +735,9 @@ export function Convert() {
           />
           <Select
             label={t("convertPdfEngine")}
-            value={pdfEngine}
+            value={options.pdfEngine}
             disabled={!capabilities || busy || pdfEngines.length === 0}
-            onChange={(e) => setPdfEngine(e.currentTarget.value)}
+            onChange={(e) => patchOptions({ pdfEngine: e.currentTarget.value })}
             options={pdfEngines.map((f) => ({ value: f, label: f }))}
             placeholder={pdfEngines.length === 0 ? t("commonOptional") : undefined}
           />
@@ -571,108 +760,11 @@ export function Convert() {
             </div>
             <span className="field-hint">{t("convertOutputDirHint")}</span>
           </div>
-          <Checkbox label={t("convertStandalone")} hint={t("convertStandaloneHint")} checked={standalone} onChange={setStandalone} />
-          <Checkbox label={t("convertToc")} hint={t("convertTocHint")} checked={toc} onChange={setToc} />
-          <Checkbox
-            label={t("convertWatermark")}
-            hint={toFormat === "pdf" ? t("convertWatermarkHint") : t("convertWatermarkPdfOnly")}
-            checked={watermarkOn}
-            onChange={setWatermarkOn}
-            disabled={busy || toFormat !== "pdf"}
-          />
-          {watermarkOn && toFormat === "pdf" ? (
-            <div className="watermark-row">
-              <div style={{ flex: 1, minWidth: 220 }}>
-                <Input
-                  label={t("convertWatermarkText")}
-                  value={watermarkText}
-                  maxLength={60}
-                  disabled={busy}
-                  onChange={(e) => setWatermarkText(e.currentTarget.value)}
-                  placeholder={t("convertWatermarkPlaceholder")}
-                />
-                {ARABIC_SCRIPT.test(watermarkText) ? (
-                  <p className="field-hint" role="note" style={{ marginTop: 6 }}>
-                    {t("convertWatermarkArabicWarning")}
-                  </p>
-                ) : null}
-              </div>
-              <div>
-                <span className="field-label">{t("convertWatermarkPreview")}</span>
-                <div className="watermark-preview" aria-hidden="true">
-                  <span className="watermark-preview-text">
-                    {watermarkText.trim() || t("convertWatermarkPlaceholder")}
-                  </span>
-                </div>
-              </div>
-            </div>
-          ) : null}
-          <Checkbox
-            label={t("convertPageNumbers")}
-            hint={toFormat === "pdf" ? t("convertPageNumbersHint") : t("convertPageNumbersPdfOnly")}
-            checked={pageNumbersOn}
-            onChange={setPageNumbersOn}
-            disabled={busy || toFormat !== "pdf"}
-          />
-          {pageNumbersOn && toFormat === "pdf" ? (
-            <div className="watermark-row">
-              <div style={{ flex: 1, minWidth: 220 }} className="stack">
-                <Select
-                  label={t("convertPageNumbersStyle")}
-                  value={pageNumberStyle}
-                  disabled={busy}
-                  onChange={(e) => setPageNumberStyle(e.currentTarget.value as PageNumberStyle)}
-                  options={[
-                    { value: "plain", label: t("convertPageNumbersStylePlain") },
-                    { value: "page", label: t("convertPageNumbersStylePage") },
-                    { value: "arabic", label: t("convertPageNumbersStyleArabic") },
-                    { value: "padded", label: t("convertPageNumbersStylePadded") },
-                  ]}
-                />
-                <Input
-                  label={t("convertPageNumbersStart")}
-                  type="number"
-                  min={1}
-                  max={999999}
-                  step={1}
-                  value={pageNumberStart}
-                  disabled={busy}
-                  onChange={(e) => setPageNumberStart(e.currentTarget.value)}
-                />
-                {pageNumbersInvalid ? (
-                  <p className="error-text" role="alert">
-                    {t("convertPageNumbersInvalidStart")}
-                  </p>
-                ) : null}
-                {pageNumberStyle === "arabic" ? (
-                  <p className="field-hint" role="note">
-                    {t("convertPageNumbersArabicWarning")}
-                  </p>
-                ) : null}
-              </div>
-              <div>
-                <span className="field-label">{t("convertWatermarkPreview")}</span>
-                <div className="page-number-preview" aria-hidden="true" dir="ltr">
-                  <span className="page-number-preview-text">
-                    {pageNumberPreview(
-                      pageNumberStyle,
-                      pageNumberStartValid ? pageNumberStartValue : 1,
-                    )}
-                  </span>
-                </div>
-              </div>
-            </div>
-          ) : null}
-          <Checkbox
-            label={t("convertFailIfWarnings")}
-            hint={
-              toFormat === "pdf"
-                ? t("convertFailIfWarningsHint")
-                : t("convertFailIfWarningsPdfOnly")
-            }
-            checked={failIfWarnings}
-            onChange={setFailIfWarnings}
-            disabled={busy || toFormat !== "pdf"}
+          <ConvertOptionsPanel
+            options={options}
+            onChange={patchOptions}
+            toFormat={toFormat}
+            busy={busy}
           />
           {toFormat === "pdf" && arabicFont && !arabicFont.installed ? (
             <div className="row-wrap" role="note">
@@ -691,11 +783,45 @@ export function Convert() {
             </div>
           ) : null}
         </div>
+        <div className="readiness-bar" aria-live="polite">
+          <span>
+            {t("convertReadyTarget")}:{" "}
+            <span dir="ltr">{toFormat || "—"}</span>
+          </span>
+          <span>
+            {nonDefaultOptionCount(options)} {t("convertReadyOptions")}
+          </span>
+          {toFormat === "pdf" ? (
+            <span>
+              {arabicFont
+                ? arabicFont.installed
+                  ? t("convertReadyFontInstalled")
+                  : t("convertReadyFontMissing")
+                : t("convertReadyFontUnknown")}
+            </span>
+          ) : null}
+          <span>
+            {(() => {
+              const checked = files.filter((f) => {
+                const a = audits[f.path];
+                return a && !a.running && a.fromFormat === fromFormat && a.toFormat === toFormat;
+              }).length;
+              return checked > 0
+                ? `${checked}/${files.length} ${t("convertReadyAuditChecked")}`
+                : t("convertReadyAuditNone");
+            })()}
+          </span>
+        </div>
         <div className="row-wrap" style={{ marginTop: 16 }}>
           <Button variant="primary" onClick={startConvert} disabled={!canConvert} reason={convertReason}>
             {busy ? <Spinner /> : null}
             {busy ? t("convertConverting") : t("convertStart")}
           </Button>
+          {!canConvert && convertReason ? (
+            <span style={{ fontSize: 13 }} role="note">
+              {convertReason}
+            </span>
+          ) : null}
         </div>
       </section>
 

@@ -51,18 +51,27 @@ setup, not committed) has SHA-256
   `--list-output-formats`: **83** formats (unchanged).
 - All allowlisted flags from the v0.2.0 pin are still present in the
   v0.3.0 `--help-all` / subcommand help surface. The allowlist is now
-  **71 long flags + 7 short flags + 7 forbidden**: 66 long flags as of
+  **73 long flags + 7 short flags + 7 forbidden**: 66 long flags as of
   the v0.3.0 bump, plus `--dry-run` and `--scrub-metadata` added
   2026-12-10 (A1) after live verification — `metadata.rs` had been
   running them outside the allowlist — plus `--fonts`,
   `--data-dir` and `--fail-if-warnings` added 2026-12-10 (B, guided
-  Arabic font setup) after live verification (see below).
+  Arabic font setup), plus `--loss-report` and `--format` added
+  2026-12-10 (C, advanced convert options + audit/loss-report),
+  all after live verification (see below).
   Value-bearing flags are restricted: `--compat=native` only,
   `--pdf-engine=embedded` only, `--diagnostics=json|sarif` only (the
   `=value` form is required), `--profile` only
   `pii|secrets|metadata|all`, `--fonts` only `list|arabic`,
-  `--data-dir=<absolute path>` only, and `--fail-if-warnings` bare or
-  `=true` only.
+  `--data-dir=<absolute path>` only, `--fail-if-warnings` bare or
+  `=true` only, and (C) `--pdf-preset=article|report|book|letter|
+  resume|slides`, `--pdf-standard=a-2b|a-2u|ua-1`, `--toc-depth=1..6`,
+  `--wrap=auto|none|preserve`, `--eol=lf|crlf|native`,
+  `--dpi=<1..10000>`, `--loss-report=json` only, `--format=json` only
+  (audit), `--fail-on` restricted per command, `--metadata=key=value`
+  with identifier keys, `--reference-doc=<absolute .docx|.pptx|.odt>`,
+  and `--embed-resources`/`--number-sections`/`--math-svg`/
+  `--self-contained` bare or `=true` only.
 - Subcommands now grouped under category headers in `--help`
   (Convert / Check and compare / AI and retrieval / Project and setup /
   Servers). New since v0.2.0: `merge` (mail merge), `audit`
@@ -95,8 +104,27 @@ setup, not committed) has SHA-256
 - New flags verified present in `--help-all` but **NOT** allowlisted or
   exposed in the UI yet (follow-up):
   `--pdf-prepend=FILE`, `--pdf-append=FILE`,
-  `--loss-report[=human|json|sarif]`, `--loss-report-file=PATH`, and
-  `redact --verify` (help-verified only). `--pdf-watermark=TEXT` was
+  `--loss-report-file=PATH`, and `redact --verify` (help-verified
+  only). `--loss-report=json` and the `audit` subcommand were
+  allowlisted and exposed 2026-12-10 (C) after live verification:
+  audit writes one JSON object to stdout (`summary` + `events`,
+  fidelity score), `--fail-on` defaults to `dropped` (exit 1) and
+  this app passes `never` so it never blocks a conversion; audit
+  accepts `--compat=native` only from the hardening set
+  (`--no-config`/`--offline`/`--diagnostics` exit 6) and its argv
+  category rejects every other flag. Convert `--loss-report=json`
+  writes the same schema as one stderr line before the diagnostics
+  JSON array and never changes the exit code. Advanced convert
+  options verified the same day: `--pdf-preset`/`--pdf-standard`
+  (PDF only in this app; the engine ignores them elsewhere),
+  `--toc-depth` 1–6, `--number-sections`, `--embed-resources`
+  (HTML; inlines local images as data URIs — `--self-contained` is
+  deprecated upstream and warns), `--math-svg` (HTML),
+  `--wrap`/`--eol`/`--dpi` (integer > 0), `--reference-doc`
+  (styles docx/pptx/odt output, silently ignored elsewhere, so the
+  app requires the extension to match), and `--metadata=key=value`
+  (malformed pairs and duplicate keys are silently dropped by the
+  engine, so the app rejects them). `--pdf-watermark=TEXT` was
   allowlisted and exposed in the Convert UI on 2026-12-08 after
   re-verification: PDF output + embedded engine only (other formats
   exit 6), fixed centered diagonal style (45°, light gray, `/ca 0.16`,
@@ -147,9 +175,12 @@ Font setup / PDF guard: `--fonts list|arabic` (only values allowed;
 backend-built), `--data-dir=<absolute path>` (backend-built from the
 resolved data dir, convert/build only), `--fail-if-warnings`
 (bare/`=true` only).
+Loss reporting: `--loss-report=json` (convert only), audit
+`--format=json` + `--fail-on=dropped|degraded|any|never` (audit argv
+category: `--to` required, every other flag rejected).
 Informational: `--list-input-formats`, `--list-output-formats`,
 `--version`, `--help`. Short: `-f -t -o -s -w -j -h`.
-Total: 71 long + 7 short; source of truth is `ALLOWED_LONG_FLAGS` /
+Total: 73 long + 7 short; source of truth is `ALLOWED_LONG_FLAGS` /
 `ALLOWED_SHORT_FLAGS` / `FORBIDDEN_FLAGS` in
 `src-tauri/core/src/security.rs`.
 **Forbidden:** `--filter`, `--lua-filter` (no auto-run of untrusted code),
@@ -169,7 +200,7 @@ measured by running the fetched, SHA-verified binary per command:
 | convert (default + subcommand) | yes | yes | yes | yes (stderr) |
 | build | yes | yes | yes | yes (stderr) |
 | lint | yes | yes | **no** (exit 6) | yes (stdout) |
-| chunk / diff / inspect / fmt / init / redact / doctor | yes | no (exit 6) | no | no |
+| chunk / diff / inspect / fmt / init / redact / doctor / setup / audit | yes | no (exit 6) | no | no |
 | --version / --list-* / --help | accepted, not appended | | | |
 
 `--offline` is appended only while Settings "Allow the engine to use the
@@ -195,11 +226,11 @@ then re-verify; a partial bump breaks CI or the version gate:
 4. This file, `README.md` (engine pin + hashes), and
    `THIRD_PARTY_NOTICES.md` (version, hashes, Pandoc-compat note).
 5. Re-verify against the new binary, live: `--version` shape, format
-   list counts, every allowlisted flag still exists (71 long + 7 short),
+   list counts, every allowlisted flag still exists (73 long + 7 short),
    the hardening matrix above per command, diagnostics JSON shape and
    stream, exit codes the parsers rely on (lint 0/1, usage errors),
    and the parsers (inspect `--json`, lint diagnostics, diff `--stats`,
-   doctor `pdf engines:`, redact counts).
+   doctor `pdf engines:`, redact counts, audit/loss-report JSON schema).
 6. Run the full core test suite with the fetched binary and a real
    conversion; only then let Windows CI judge the packaging.
 

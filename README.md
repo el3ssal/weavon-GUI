@@ -228,7 +228,7 @@ the host triple → `weavon` on `PATH`.
 - Engine invoked via argv arrays only — never shell strings, never
   `shell=true`, never string-interpolated commands.
 - One spawn gate (`Engine::command`): every invocation is validated
-  against the v0.3.0 flag allowlist (71 long + 7 short flags; 7 forbidden,
+  against the v0.3.0 flag allowlist (73 long + 7 short flags; 7 forbidden,
   including `--allow-network` and `--trust-config`), hardened per command
   category (`--compat=native` everywhere it is accepted; `--no-config`,
   `--offline` and `--diagnostics=json` on convert/build; lint gets

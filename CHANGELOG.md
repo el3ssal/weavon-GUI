@@ -10,6 +10,48 @@ All notable changes to weavon-GUI are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added — Advanced convert options + compatibility audit / loss report (2026-12-10)
+
+- Convert gains the engine's advanced options, grouped and
+  format-aware: PDF layout preset (`--pdf-preset`) and standard
+  (`--pdf-standard`) beside the watermark/page-number/fail-on-warning
+  controls, contents depth (`--toc-depth`, with TOC) and section
+  numbering, and a collapsed "Advanced" disclosure with an active
+  count — embed resources and math-as-SVG (HTML), text wrapping,
+  line endings, image DPI, a reference document for DOCX/PPTX/ODT
+  (extension must match the target), and a key=value metadata
+  editor. Options the engine would silently ignore for the chosen
+  format are disabled with a reason, and invalid combinations block
+  conversion with a visible message (the backend re-validates every
+  value). Presets save and restore all of the new options.
+- "Check compatibility" per file runs the engine `audit` before
+  converting and shows what would be dropped, degraded or flattened
+  (grouped by severity, with counts, fidelity score and source
+  locations; raw engine output as fallback). It is manual only,
+  marks itself out of date when the format changes, and never blocks
+  conversion. A quiet readiness bar above the Convert button shows
+  the target, non-default option count, Arabic-font state (PDF) and
+  audit coverage.
+- Every conversion now asks the engine for `--loss-report=json`
+  (toggleable in Advanced): the structured report is split out of
+  stderr into the job's own warnings section instead of polluting
+  the log, and never affects success or failure. Workflow convert
+  steps carry the same options from their params and report loss
+  per step.
+- Allowlist grows to 73 long flags (`--loss-report=json`,
+  `--format=json`, both value-restricted); the new `audit` argv
+  category accepts only `--to`/`--from`/`--format`/`--fail-on`/
+  `--compat=native` (audit rejects the other hardening flags with
+  exit 6 — verified live), and existing option flags are now
+  value-restricted (`--pdf-preset`, `--pdf-standard`, `--toc-depth`,
+  `--wrap`, `--eol`, `--dpi`, `--metadata`, `--reference-doc`,
+  boolean `=true`-only forms), all with rejection tests.
+- Verified live against the pinned v0.3.0 binary (option values and
+  format applicability, audit JSON with and without loss, exit
+  codes, loss-report/diagnostics stderr ordering, embed-resources
+  vs deprecated `--self-contained`) and by unit + integration tests
+  on captured real engine output.
+
 ### Added — Guided Arabic font setup (2026-12-10)
 
 - Settings → "Arabic font for PDF": live status probe
