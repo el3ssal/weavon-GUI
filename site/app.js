@@ -46,7 +46,7 @@ function fanPick(active){
   docs.forEach((d,i)=>{
     const off=i-active;
     d.style.transform=`rotate(${off*3}deg) translateX(${off*19}px) translateY(${Math.abs(off)*6}px) scale(${i===active?1:.95})`;
-    d.style.filter=i===active?'none':'brightness(.72)';
+    d.style.filter=i===active?'none':'brightness(.9)';
     d.style.zIndex=i===active?10:10-Math.abs(off);
     d.style.opacity=Math.abs(off)>2?0:1;
     d.classList.toggle('front',i===active);
