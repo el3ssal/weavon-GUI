@@ -49,6 +49,7 @@ function fanPick(active){
     d.style.filter=i===active?'none':'brightness(.72)';
     d.style.zIndex=i===active?10:10-Math.abs(off);
     d.style.opacity=Math.abs(off)>2?0:1;
+    d.classList.toggle('front',i===active);
     d.style.pointerEvents=Math.abs(off)>2?'none':'auto';
   });
   if(cap&&docs[active]){cap.style.opacity=0;
@@ -90,7 +91,7 @@ function wsPick(row){
   wsImg.style.opacity=0;pre.src=row.dataset.img;
 }
 rows.forEach(r=>r.addEventListener('click',()=>wsPick(r)));
-const wio=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting)wsPick(e.target)}),{rootMargin:'-50% 0px -50% 0px'});
+const wio=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting)wsPick(e.target)}),{rootMargin:'-22% 0px -68% 0px'});
 rows.forEach(r=>wio.observe(r));
 
 /* faq accordion */
@@ -109,7 +110,8 @@ if(dock&&hero){
   new IntersectionObserver(es=>es.forEach(e=>dock.classList.toggle('show',!e.isIntersecting)),{threshold:.2}).observe(hero);
   const links=$$('.dock a');
   const sio=new IntersectionObserver(es=>es.forEach(e=>{
-    if(e.isIntersecting)links.forEach(l=>l.classList.toggle('active',l.getAttribute('href')==='#'+e.target.id));
+    if(e.isIntersecting){links.forEach(l=>l.classList.toggle('active',l.getAttribute('href')==='#'+e.target.id));
+      $$('nav.main a').forEach(l=>l.classList.toggle('active',l.getAttribute('href')==='#'+e.target.id))}
   }),{rootMargin:'-40% 0px -55% 0px'});
   links.forEach(l=>{const t=$(l.getAttribute('href'));t&&sio.observe(t)});
 }
@@ -198,31 +200,29 @@ document.addEventListener('click',e=>{
   else if(nav&&e.target.closest('nav.main a'))nav.classList.remove('open');
 });
 
-/* dock occlusion: after scrolling settles, if the dock rect overlaps any
-   interactive element (CTA, FAQ row, gallery figure, workspace text),
-   slide it away; it returns on scroll or when the pointer nears the
-   bottom edge. Anchor landings therefore never leave a CTA under it. */
+/* dock occlusion: checked on EVERY scroll frame (rAF-throttled), so the
+   dock hides the instant it would overlap interactive content — never
+   covering a CTA/FAQ/gallery/footer even momentarily on anchor arrival.
+   It returns only when a check finds no overlap. */
 if(dock){
   const rectsOverlap=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
-  let dockTimer=0;
+  let dockRaf=0;
   const dockCheck=()=>{
+    dockRaf=0;
     if(!dock.classList.contains('show')){dock.classList.remove('occluded');return}
     const was=dock.classList.contains('occluded');
-    dock.classList.remove('occluded');
+    if(was)dock.classList.remove('occluded');
     const dr=dock.getBoundingClientRect();
     const hit=$$('section a,section button,.faq-q,.gal figure,.ws-row,footer a')
       .some(el=>{const r=el.getBoundingClientRect();
         return r.height>0&&r.bottom>0&&r.top<innerHeight&&rectsOverlap(dr,r)});
     dock.classList.toggle('occluded',hit);
-    return hit;
   };
-  addEventListener('scroll',()=>{dock.classList.remove('occluded');
-    clearTimeout(dockTimer);dockTimer=setTimeout(dockCheck,650)},{passive:true});
-  addEventListener('resize',()=>{clearTimeout(dockTimer);dockTimer=setTimeout(dockCheck,200)});
-  addEventListener('mousemove',e=>{
-    if(e.clientY>innerHeight-90&&dock.classList.contains('occluded')){
-      dock.classList.remove('occluded');
-      clearTimeout(dockTimer);dockTimer=setTimeout(dockCheck,1400);
-    }},{passive:true});
-  setTimeout(dockCheck,900);
+  const dockQueue=()=>{if(!dockRaf)dockRaf=requestAnimationFrame(dockCheck)};
+  addEventListener('scroll',dockQueue,{passive:true});
+  addEventListener('resize',dockQueue);
+  document.addEventListener('click',e=>{
+    if(e.target.closest('a[href^="#"]')){[0,120,400,800].forEach(t=>setTimeout(dockQueue,t))}
+  });
+  dockQueue();
 }
