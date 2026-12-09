@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0a0c0f">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f5f5f3">
+<title>Install weavon-GUI — a Windows document workspace</title>
+<meta name="description" content="Install weavon-GUI on Windows 10 or 11: installer or portable, how to verify it works, requirements, and how to remove it.">
+<link rel="icon" href="favicon.svg?v=10" type="image/svg+xml">
+<script>try{var t=localStorage.getItem('wg-theme');document.documentElement.dataset.theme=t||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark')}catch(e){document.documentElement.dataset.theme='dark'}</script>
+<link rel="stylesheet" href="style.css?v=10">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header><div class="header-in">
+  <a class="brand" href="index.html"><img src="assets/logo.svg?v=10" alt="" width="25" height="25">weavon-GUI</a>
+  <nav class="main">
+    <a href="index.html#numbers">Numbers</a><a href="index.html#workspace">Workspace</a><a href="index.html#gallery">Gallery</a>
+    <a href="index.html#download">Download</a><a href="install.html" aria-current="page">Install</a><a href="index.html#faq">FAQ</a>
+  </nav>
+  <button class="nav-btn" aria-label="Menu" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><div class="header-actions">
+    <button class="theme-btn" aria-label="Theme" aria-pressed="false"><svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13.5A8.5 8.5 0 1 1 10.5 4a7 7 0 0 0 9.5 9.5z"/></svg></button>
+    <button class="kbd" data-palette aria-label="Open command palette">Ctrl K</button>
+    <a href="install-ar.html" lang="ar">العربية</a>
+    <a href="https://github.com/el3ssal/weavon-GUI">GitHub</a>
+  </div>
+</div><div id="progress"></div></header>
+
+<main id="main">
+<section class="hero install-hero">
+  <span class="reg" style="top:96px;left:34px">+</span><span class="reg" style="top:96px;right:34px">+</span>
+  <div class="wrap">
+    <p class="eyebrow">Windows&nbsp;10 and 11, free and open source</p>
+    <h1 class="wordmark">installing,<span class="h1-line">step by step.</span></h1>
+    <p class="sub">Two ways to run weavon-GUI: an installer that integrates with Explorer,
+    or a portable folder you can carry on a USB stick. Both are the same app,
+    and both work entirely on your machine.</p>
+    <p class="install-status"><span class="dl-status"><i></i>first release in preparation</span></p>
+    <p class="sub install-note">Honest status: the first public release is still being
+    prepared, so there is no polished download button yet. Until it lands, every green
+    Windows CI build on GitHub carries the installer and the portable zip as artifacts,
+    and the full source is public. The steps below are written for those builds and
+    will not change when the release lands.</p>
+    <div class="hero-cta">
+      <a class="btn btn-solid" href="https://github.com/el3ssal/weavon-GUI/releases">Releases on GitHub</a>
+      <a class="btn btn-ghost" href="https://github.com/el3ssal/weavon-GUI/actions">CI build artifacts</a>
+    </div>
+  </div>
+</section>
+
+<section class="light"><div class="wrap">
+  <div class="sec-head"><h2>with the installer</h2>
+    <p class="sec-meta">Recommended for most people</p></div>
+  <ol class="steps">
+    <li><h3>Download the installer</h3>
+      <p>From the GitHub release, or from a green Windows CI build’s artifacts,
+      take the NSIS installer file. Download it only from the project’s own
+      GitHub — nowhere else.</p></li>
+    <li><h3>Run it</h3>
+      <p>Double-click the installer and follow the short wizard. It adds the
+      Explorer context menu, “Send To” entry and file associations, so documents
+      can open straight into the workspace.</p></li>
+    <li><h3>If Windows SmartScreen asks</h3>
+      <p>Early builds may not be code-signed yet, so SmartScreen can warn about
+      an unrecognized app. Check that the file came from the project’s GitHub,
+      then choose “More info” and “Run anyway” only if you trust that source.</p></li>
+    <li><h3>Open weavon-GUI</h3>
+      <p>Launch it from the Start menu. Press Ctrl+K inside the app to jump
+      anywhere, or Ctrl+Alt+W from anywhere in Windows to summon it.</p></li>
+  </ol>
+</div></section>
+
+<section class="dark"><div class="wrap">
+  <div class="sec-head"><h2>portable, no install</h2>
+    <p class="sec-meta">USB-friendly, leaves nothing behind</p></div>
+  <ol class="steps">
+    <li><h3>Download the portable zip</h3>
+      <p>From the same release or CI artifacts, take the portable archive instead
+      of the installer.</p></li>
+    <li><h3>Unzip it anywhere</h3>
+      <p>A folder on your desktop, a documents folder, or a USB stick — the app
+      does not care. Keep the files together.</p></li>
+    <li><h3>Run the exe</h3>
+      <p>Double-click the executable. In portable mode the app keeps its data in
+      a folder beside the exe, so your settings and history travel with it.</p></li>
+  </ol>
+</div></section>
+
+<section class="light"><div class="wrap">
+  <div class="sec-head"><h2>check it works</h2>
+    <p class="sec-meta">Two minutes, no test files needed</p></div>
+  <ol class="steps">
+    <li><h3>Convert something small</h3>
+      <p>Open Convert, add any Markdown or PDF file you already have, pick an
+      output format, and run it. The job should end as succeeded, with the
+      output file one click away.</p></li>
+    <li><h3>Look at History</h3>
+      <p>Your conversion is recorded in History with its status and outputs.
+      That record is local — it never leaves the machine.</p></li>
+    <li><h3>Try the palette</h3>
+      <p>Press Ctrl+K and type the name of a page. If the palette opens and
+      jumps, the shell, shortcuts and engine are all talking to each other.</p></li>
+  </ol>
+  <div class="perf">
+    <h3>what you need</h3>
+    <ul class="req-list">
+      <li>Windows&nbsp;10 or 11. There is no macOS, Linux or Android build to download today.</li>
+      <li>The Microsoft Edge WebView2 runtime, which ships with Windows&nbsp;11 and most
+      Windows&nbsp;10 installs. If the window stays blank, install it free from Microsoft.</li>
+      <li>Nothing else for conversion, reading, comparing, chunking or publishing —
+      the Weavon engine is bundled and runs locally.</li>
+      <li>Optional, only for OCR: a local Tesseract install. The OCR page guides the
+      one-time setup, Arabic data included, then detects it automatically.</li>
+      <li>Optional, only for Arabic PDF output: the engine’s Arabic font, installed once
+      with <span class="mono">weavon setup --fonts arabic</span>.</li>
+    </ul>
+  </div>
+</div></section>
+
+<section class="dark"><div class="wrap">
+  <div class="sec-head"><h2>removing it</h2>
+    <p class="sec-meta">As clean as installing</p></div>
+  <div class="install-cols">
+    <div><h3>Installer version</h3>
+      <p>Uninstall through Windows Settings, under Apps, like any other program.
+      That removes the app and its Explorer integration. Your documents are
+      untouched — they were never inside the app.</p></div>
+    <div><h3>Portable version</h3>
+      <p>Close the app and delete its folder. Its data lived beside the exe,
+      so deleting the folder removes the app and its data together.</p></div>
+  </div>
+  <p class="perf-note install-back">Back to the <a href="index.html#download">download section</a>,
+  or read the <a href="index.html#faq">questions answered straight</a>.</p>
+</div></section>
+</main>
+
+<footer><div class="wrap">
+  <div class="foot-grid">
+    <div><h2 class="foot-h">weavon-GUI</h2>
+      <p class="foot-note">A Windows document workspace by Ahmed Ashraf Elassal, wrapping the
+      <a href="https://weavon.org/" style="border-bottom:1px solid currentColor">Weavon</a> engine.
+      Independent project — not affiliated with Weavon.</p></div>
+    <div><h2 class="foot-h">Product</h2><ul>
+      <li data-item><a href="index.html#workspace">Workspace</a></li><li data-item><a href="index.html#gallery">Gallery</a></li>
+      <li data-item><a href="index.html#download">Download</a></li><li data-item><a href="install.html">Install guide</a></li><li data-item><a href="index.html#faq">FAQ</a></li></ul></div>
+    <div><h2 class="foot-h">Project</h2><ul>
+      <li data-item><a href="https://github.com/el3ssal/weavon-GUI">GitHub</a></li>
+      <li data-item><a href="https://github.com/el3ssal/weavon-GUI/releases">Releases</a></li>
+      <li data-item><a href="https://github.com/el3ssal/weavon-GUI/issues">Issues</a></li>
+      <li data-item><a href="https://weavon.org/">Weavon engine</a></li></ul></div>
+    <div><h2 class="foot-h">Language</h2><ul>
+      <li data-item><a href="install.html">English</a></li><li data-item><a href="install-ar.html" lang="ar">العربية</a></li></ul></div>
+  </div>
+</div><p class="giant" aria-hidden="true">weavon-GUI</p></footer>
+
+<div class="overlay" id="palette" role="dialog" aria-modal="true" aria-label="Command palette">
+  <div class="palette">
+    <input id="palette-input" name="palette-search" type="text" aria-label="Search commands" spellcheck="false" placeholder="Type a command or search…" autocomplete="off">
+    <ul id="palette-list">
+      <li data-item><a href="index.html#numbers">Numbers</a></li>
+      <li data-item><button data-action="theme">Toggle theme <span class="hint">light / dark</span></button></li>
+      <li data-item><a href="index.html#workspace">Workspace</a></li>
+      <li data-item><a href="index.html#gallery">Gallery</a></li>
+      <li data-item><a href="index.html#download">Download</a></li>
+      <li data-item><a href="install.html">Install guide <span class="hint">steps</span></a></li>
+      <li data-item><a href="index.html#faq">FAQ</a></li>
+      <li data-item><a href="install-ar.html">العربية <span class="hint">RTL</span></a></li>
+      <li class="empty" id="palette-empty" style="display:none">No matching command</li>
+    </ul>
+    <div class="palette-foot"><span>↑↓ navigate</span><span>Enter open</span><span>esc close</span></div>
+  </div>
+</div>
+<script src="app.js?v=10"></script>
+</body>
+</html>
