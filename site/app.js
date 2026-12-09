@@ -1,7 +1,7 @@
 
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const lang=document.documentElement.lang.startsWith('ar')?'ar':'en';
-function shots(){const t=document.documentElement.dataset.theme;$$('img[data-shot]').forEach(i=>{const s=`assets/shots/${i.dataset.shot}-${lang}-${t}.svg?v=13`;if(!i.src.endsWith(s))i.src=s})}
+function shots(){const t=document.documentElement.dataset.theme;$$('img[data-shot]').forEach(i=>{const s=`assets/shots/${i.dataset.shot}-${lang}-${t}.svg?v=14`;if(!i.src.endsWith(s))i.src=s})}
 shots();
 $('.theme-btn').addEventListener('click',()=>{const n=document.documentElement.dataset.theme==='dark'?'light':'dark';
  const apply=()=>{document.documentElement.dataset.theme=n;try{localStorage.setItem('wg-theme',n)}catch(e){}shots()};
@@ -42,3 +42,11 @@ $$('.step code').forEach(c=>{const b=document.createElement('button');b.classNam
  b.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(c.textContent);
   b.textContent=lang==='ar'?'اتنسخ ✓':'Copied ✓';setTimeout(()=>b.textContent=lang==='ar'?'نسخ':'Copy',1600)}catch(e){}});
  c.after(b)});
+
+// v14: preload workspace shots before they are reached; reveal instantly on anchor jumps
+const preloadShot=img=>{if(img&&!img.complete){const i=new Image();i.src=img.currentSrc||img.src}};
+const nearIO=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){preloadShot(e.target.querySelector('img[data-shot]'));nearIO.unobserve(e.target)}}),{rootMargin:'1400px 0px'});
+$$('.ws-sec').forEach(s=>nearIO.observe(s));
+const jumpReveal=hash=>{const sec=document.querySelector(hash);if(!sec)return;preloadShot(sec.querySelector('img[data-shot]'));sec.querySelectorAll('.rv').forEach(el=>el.classList.add('no-anim','in'))};
+$$('.side a').forEach(a=>{const go=()=>jumpReveal(a.hash);a.addEventListener('pointerenter',go);a.addEventListener('focus',go);a.addEventListener('click',go)});
+if(location.hash)jumpReveal(location.hash);
