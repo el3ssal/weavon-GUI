@@ -36,3 +36,9 @@ if(ta){const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','
   if(b.split('\n').every(l=>l.startsWith('- ')))return'<ul>'+b.split('\n').map(l=>'<li>'+inl(l.slice(2))+'</li>').join('')+'</ul>';
   return'<p>'+inl(b).replace(/\n/g,'<br>')+'</p>'}).join('')};
  ta.addEventListener('input',render);render()}
+
+$$('.step code').forEach(c=>{const b=document.createElement('button');b.className='copy-btn';b.type='button';
+ b.textContent=lang==='ar'?'نسخ':'Copy';b.setAttribute('aria-label',(lang==='ar'?'نسخ: ':'Copy: ')+c.textContent);
+ b.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(c.textContent);
+  b.textContent=lang==='ar'?'اتنسخ ✓':'Copied ✓';setTimeout(()=>b.textContent=lang==='ar'?'نسخ':'Copy',1600)}catch(e){}});
+ c.after(b)});

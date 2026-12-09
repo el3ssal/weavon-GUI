@@ -30,10 +30,19 @@
 <section class="inv"><div class="wrap"><h2 class="rv">selected wall times</h2>
 <p class="lede rv">From the engine team’s table (macOS ARM64, median of 15 runs).</p>
 <table class="rv"><thead><tr><th>Conversion</th><th>Weavon 0.3.0</th><th>Pandoc 3.14</th><th>Speedup</th></tr></thead><tbody><tr><td>Markdown to HTML</td><td>33.64 ms</td><td>3,739.9 ms</td><td><strong>111.2×</strong></td></tr><tr><td>Markdown to HTML, no highlighting</td><td>30.32 ms</td><td>3,488.5 ms</td><td><strong>115.0×</strong></td></tr><tr><td>CommonMark to JSON</td><td>32.50 ms</td><td>1,537.1 ms</td><td><strong>47.3×</strong></td></tr><tr><td>DOCX (106 KB) to JSON</td><td>25.36 ms</td><td>1,823.8 ms</td><td><strong>71.9×</strong></td></tr><tr><td>HTML to JSON</td><td>17.38 ms</td><td>1,300.7 ms</td><td><strong>74.8×</strong></td></tr><tr><td>JSON to HTML</td><td>15.97 ms</td><td>437.0 ms</td><td><strong>27.4×</strong></td></tr></tbody></table>
+</div></section><section><div class="wrap"><h2 class="rv">when not to use this</h2>
+<p class="lede rv">The honest version, so you pick the right tool.</p>
+<table class="rv"><tr><th>Situation</th><th>Better tool</th></tr>
+<tr><td>Scripting, CI, batch pipelines, servers</td><td>The Weavon CLI itself — this app is a window, not an automation layer</td></tr>
+<tr><td>You need exact Pandoc behaviour or its filter ecosystem</td><td>Pandoc — Weavon targets parity, but parity is the engine team’s measured claim, not a guarantee for your document</td></tr>
+<tr><td>Linux or macOS</td><td>The Weavon CLI — weavon-GUI is Windows-only for now</td></tr>
+<tr><td>You need OCR with nothing installed</td><td>Neither — OCR here uses your local Tesseract; Arabic needs its ara data</td></tr></table>
+<p class="lede rv" style="margin-top:44px">Known limits: builds are not code-signed yet (SmartScreen may warn), the WebView2 runtime is required, and Arabic Markdown-to-PDF needs the engine Arabic font installed first. Documents and API keys stay on your machine; AI is optional and uses your own key.</p>
 </div></section></main><footer><div class="wrap"><div class="fgrid">
  <div><h4>weavon-GUI</h4><p>A Windows document workspace by Ahmed Ashraf Elassal, wrapping the Weavon engine. Independent project — not affiliated with Weavon.</p></div>
  <div><h4>Product</h4><a href="index.html">Overview</a><a href="workspace.html">Workspace</a><a href="playground.html">Playground</a><a href="engine.html">Engine</a><a href="install.html">Install</a></div>
  <div><h4>Project</h4><a href="https://github.com/el3ssal/weavon-GUI">GitHub</a><a href="https://github.com/el3ssal/weavon-GUI/releases">Releases</a><a href="https://github.com/el3ssal/weavon-GUI/issues">Issues</a><a href="https://weavon.org/">Weavon engine</a></div>
+ <div class="ed"><h4>Edition</h4><p>First public release in preparation</p><p>Engine: Weavon 0.3.0</p><p>Windows 10/11, 64-bit</p><p>MIT OR Apache-2.0</p></div>
  <div><h4>Language</h4><a href="index.html">English</a><a href="ar.html">العربية</a></div>
  </div><div class="giant" aria-hidden="true">weavon-GUI</div></div></footer>
 <div class="palette" role="dialog" aria-modal="true" aria-label="Command palette"><div class="pal-box">

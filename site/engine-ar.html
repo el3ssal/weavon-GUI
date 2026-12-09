@@ -30,10 +30,19 @@
 <section class="inv"><div class="wrap"><h2 class="rv">أزمنة مختارة</h2>
 <p class="lede rv">من جدول فريق المحرك (macOS ARM64، وسيط 15 تشغيلة).</p>
 <table class="rv"><thead><tr><th>التحويل</th><th>Weavon 0.3.0</th><th>Pandoc 3.14</th><th>التسريع</th></tr></thead><tbody><tr><td>Markdown to HTML</td><td>33.64 ms</td><td>3,739.9 ms</td><td><strong>111.2×</strong></td></tr><tr><td>Markdown to HTML, no highlighting</td><td>30.32 ms</td><td>3,488.5 ms</td><td><strong>115.0×</strong></td></tr><tr><td>CommonMark to JSON</td><td>32.50 ms</td><td>1,537.1 ms</td><td><strong>47.3×</strong></td></tr><tr><td>DOCX (106 KB) to JSON</td><td>25.36 ms</td><td>1,823.8 ms</td><td><strong>71.9×</strong></td></tr><tr><td>HTML to JSON</td><td>17.38 ms</td><td>1,300.7 ms</td><td><strong>74.8×</strong></td></tr><tr><td>JSON to HTML</td><td>15.97 ms</td><td>437.0 ms</td><td><strong>27.4×</strong></td></tr></tbody></table>
+</div></section><section><div class="wrap"><h2 class="rv">امتى ما تستخدمش الواجهة دي</h2>
+<p class="lede rv">النسخة الصريحة، عشان تختار الأداة الصح.</p>
+<table class="rv"><tr><th>الحالة</th><th>الأداة الأنسب</th></tr>
+<tr><td>سكريبتات وCI وخطوط معالجة وسيرفرات</td><td>أداة Weavon CLI نفسها — البرنامج ده نافذة، مش طبقة أتمتة</td></tr>
+<tr><td>محتاج سلوك Pandoc بالظبط أو منظومة فلاتره</td><td>Pandoc — المحرك بيستهدف التوافق، لكن التوافق قياس فريق المحرك، مش ضمان لمستندك</td></tr>
+<tr><td>لينكس أو macOS</td><td>أداة Weavon CLI — الواجهة دي لويندوز بس حاليًا</td></tr>
+<tr><td>محتاج OCR من غير ما تثبّت حاجة</td><td>ولا واحدة — الـ OCR هنا بيستخدم Tesseract المحلي عندك، والعربي محتاج بيانات ara</td></tr></table>
+<p class="lede rv" style="margin-top:44px">حدود معروفة: البناءات غير موقّعة لسه (SmartScreen ممكن يحذّر)، وWebView2 مطلوب، وPDF العربي من Markdown محتاج خط المحرك العربي يتثبّت الأول. مستنداتك ومفاتيحك بتفضل على جهازك؛ الـ AI اختياري وبمفتاحك انت.</p>
 </div></section></main><footer><div class="wrap"><div class="fgrid">
  <div><h4>weavon-GUI</h4><p>مساحة عمل مستندات على ويندوز من أحمد أشرف العسال، تلفّ محرك Weavon. مشروع مستقل — غير تابع لـ Weavon.</p></div>
  <div><h4>المنتج</h4><a href="ar.html">نظرة عامة</a><a href="workspace-ar.html">مساحة العمل</a><a href="playground-ar.html">التجربة</a><a href="engine-ar.html">المحرك</a><a href="install-ar.html">التثبيت</a></div>
  <div><h4>المشروع</h4><a href="https://github.com/el3ssal/weavon-GUI">GitHub</a><a href="https://github.com/el3ssal/weavon-GUI/releases">Releases</a><a href="https://github.com/el3ssal/weavon-GUI/issues">Issues</a><a href="https://weavon.org/">Weavon engine</a></div>
+ <div class="ed"><h4>الإصدار</h4><p>أول إصدار عام قيد التحضير</p><p>المحرك: Weavon 0.3.0</p><p>Windows 10/11، ‏64-bit</p><p>MIT OR Apache-2.0</p></div>
  <div><h4>اللغة</h4><a href="index.html">English</a><a href="ar.html">العربية</a></div>
  </div><div class="giant" aria-hidden="true">weavon-GUI</div></div></footer>
 <div class="palette" role="dialog" aria-modal="true" aria-label="Command palette"><div class="pal-box">
