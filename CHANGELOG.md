@@ -10,6 +10,17 @@ All notable changes to weavon-GUI are documented here. The format is based on
 
 ## [Unreleased]
 
+### Changed — Website polish v3 (2026-12-09)
+
+- Visual-review fixes: solid blurred header with scroll progress and a
+  working persisted theme toggle; hero fan rebuilt as dark typeset sheets
+  with real content (no skeleton bars, no tab overlap, disclaimer moved
+  out of the hero); slate-only accent on monochrome; screenshot curation
+  to populated dark states with tighter crops (no empty states); palette
+  single-highlight sync, empty state, theme command; dock hover labels
+  with stable widths and content clearance; Arabic letter-spacing removed
+  and leading loosened; contrast raised; lightbox caption + prev/next.
+
 ### Changed — Website redesign v2 (2026-12-09)
 
 - Full redesign of `site/` to a monochrome premium system (owner rejected
