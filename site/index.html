@@ -3,18 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0a0c0f">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f5f5f3">
 <title>weavon-GUI — a Windows document workspace</title>
 <meta name="description" content="Convert, read, compare, chunk and publish documents on Windows. A polished desktop GUI wrapping the Weavon engine — independent project, Arabic and English.">
-<link rel="icon" href="favicon.svg?v=9" type="image/svg+xml">
+<link rel="icon" href="favicon.svg?v=10" type="image/svg+xml">
 <script>try{var t=localStorage.getItem('wg-theme');document.documentElement.dataset.theme=t||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark')}catch(e){document.documentElement.dataset.theme='dark'}</script>
-<link rel="stylesheet" href="style.css?v=9">
+<link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
 <header><div class="header-in">
-  <a class="brand" href="#top"><img src="assets/logo.svg?v=9" alt="">weavon-GUI</a>
+  <a class="brand" href="#top"><img src="assets/logo.svg?v=10" alt="" width="25" height="25">weavon-GUI</a>
   <nav class="main">
     <a href="#numbers">Numbers</a><a href="#workspace">Workspace</a><a href="#gallery">Gallery</a>
-    <a href="#download">Download</a><a href="#faq">FAQ</a>
+    <a href="#download">Download</a><a href="install.html">Install</a><a href="#faq">FAQ</a>
   </nav>
   <button class="nav-btn" aria-label="Menu" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><div class="header-actions">
     <button class="theme-btn" aria-label="Theme" aria-pressed="false"><svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13.5A8.5 8.5 0 1 1 10.5 4a7 7 0 0 0 9.5 9.5z"/></svg></button>
@@ -24,16 +27,17 @@
   </div>
 </div><div id="progress"></div></header>
 
+<main id="main">
 <section class="hero" id="top">
   <span class="reg" style="top:96px;left:34px">+</span><span class="reg" style="top:96px;right:34px">+</span>
   <span class="reg" style="bottom:40px;left:34px">+</span><span class="reg" style="bottom:40px;right:34px">+</span>
   <div class="wrap hero-grid">
     <div>
-      <p class="eyebrow rv in">Windows · Tauri + Rust + React · MIT OR Apache-2.0</p>
-      <h1 class="wordmark rv in">documents,<span class="dim">beautifully handled.</span></h1>
+      <p class="eyebrow rv in">For Windows 10 and 11, in Arabic and English</p>
+      <h1 class="wordmark rv in">documents,<span class="h1-line">beautifully handled.</span></h1>
       <p class="sub rv in">weavon-GUI is a desktop workspace for converting, reading, comparing,
-      chunking and publishing documents. <span class="dim">Sixteen tools around the Weavon
-      engine, in Arabic and English, entirely on your machine.</span></p>
+      chunking and publishing documents. Sixteen tools around the Weavon
+      engine, in Arabic and English, entirely on your machine.</p>
       <div class="hero-cta rv in">
         <a class="btn btn-solid" href="#download">Download</a>
         <a class="btn btn-ghost" href="https://github.com/el3ssal/weavon-GUI">View source</a>
@@ -42,7 +46,7 @@
     <div class="fan-zone rv in">
       <div class="fan" aria-hidden="true">
         <article class="doc" data-cap="Markdown in, anything out — edit with live preview, then convert or publish.">
-          <p class="fmt">Markdown · .md</p><h4>Field notes</h4>
+          <p class="fmt">Markdown (.md)</p><h4>Field notes</h4>
           <p class="code"># Report 1
 ## Number conversions
 - (652)₈ → binary
@@ -50,24 +54,24 @@
           <ul><li>headings &amp; lists</li><li>live preview</li><li>outline, focus mode</li></ul>
           <div class="rule"></div><p>Every job on record.</p><p class="stamp">source</p></article>
         <article class="doc" data-cap="PDF with watermark and page numbers stamped by the engine — or read back into Markdown.">
-          <p class="fmt">PDF · .pdf</p><h4>Digital Logic Design</h4>
+          <p class="fmt">PDF (.pdf)</p><h4>Digital Logic Design</h4>
           <p>Report 1 — Fall 2026–2027. Exercise 1: general arithmetic and number conversions, worked in full.</p>
           <ul><li>watermark, page numbers</li><li>read back to Markdown</li><li>Arabic shaping</li></ul>
           <div class="rule"></div><p>Every job on record.</p><p class="stamp">page 1</p></article>
         <article class="doc" data-cap="Convert between formats in batches — every file its own job, with history and presets.">
-          <p class="fmt">Convert · batch</p><h4>One file in.<br>Every format out.</h4>
-          <p>PDF → Markdown, HTML, DOCX, EPUB and the rest of the engine's list. Standalone documents, tables of contents, presets.</p>
+          <p class="fmt">Convert, in batches</p><h4>One file in.<br>Every format out.</h4>
+          <p>PDF → Markdown, HTML, DOCX, EPUB and the rest of the engine’s list. Standalone documents, tables of contents, presets.</p>
           <ul><li>batch jobs, presets</li><li>per-file status</li><li>full history</li></ul>
           <div class="rule"></div><p>Every job on record.</p><p class="stamp">succeeded ✓</p></article>
         <article class="doc" data-cap="Word documents round-trip cleanly — convert DOCX to Markdown and back without the mess.">
-          <p class="fmt">Word · .docx</p><h4>Assignment — IS platform</h4>
+          <p class="fmt">Word (.docx)</p><h4>Assignment — IS platform</h4>
           <p>A wedding-hall management system: requirements, diagrams and the database design, kept in sync.</p>
           <ul><li>requirements &amp; diagrams</li><li>database design</li><li>kept in sync</li></ul>
           <div class="rule"></div><p>Every job on record.</p><p class="stamp">round-trip</p></article>
         <article class="doc" data-cap="Publish to EPUB, HTML, print preview and llms.txt from the same source document.">
-          <p class="fmt">EPUB · .epub</p><h4>Chapter one</h4>
+          <p class="fmt">EPUB (.epub)</p><h4>Chapter one</h4>
           <p>Published from the same Markdown you edited — web page, PDF, Word, EPUB, print, llms.txt.</p>
-          <ul><li>EPUB · HTML · print</li><li>llms.txt included</li><li>one source file</li></ul>
+          <ul><li>EPUB, HTML, print</li><li>llms.txt included</li><li>one source file</li></ul>
           <div class="rule"></div><p>Every job on record.</p><p class="stamp">published</p></article>
       </div>
       <div class="seg" data-seg="fan" role="tablist" aria-label="Formats">
@@ -83,88 +87,128 @@
 </section>
 
 <section class="light" id="numbers"><div class="wrap">
-  <div class="sec-head rv"><h2>by the <span class="dim">numbers</span></h2>
-    <p class="sec-meta">counted from the repository<br><a href="https://github.com/el3ssal/weavon-GUI">verify on GitHub <span class="ext-arrow" aria-hidden="true">↗</span></a></p></div>
+  <div class="sec-head"><h2>by the numbers</h2>
+    <p class="sec-meta">Counted from the repository. <a href="https://github.com/el3ssal/weavon-GUI">Verify on GitHub</a></p></div>
   <div class="stat-grid">
-    <div class="stat rv"><p class="num" data-count="16">0</p><p class="lbl">tools in one window<br>convert → publish</p></div>
-    <div class="stat rv rv-d1"><p class="num" data-count="240">0</p><p class="lbl">Rust core tests<br>passing in Windows CI</p></div>
-    <div class="stat rv rv-d2"><p class="num" data-count="784">0</p><p class="lbl">interface strings<br>translated, per language</p></div>
-    <div class="stat rv rv-d3"><p class="num" data-count="2">0</p><p class="lbl">interface languages<br>English · العربية RTL</p></div>
+    <div class="stat"><p class="num" data-count="16">0</p><p class="lbl">tools in one window<br>convert → publish</p></div>
+    <div class="stat"><p class="num" data-count="240">0</p><p class="lbl">Rust core tests<br>passing in Windows CI</p></div>
+    <div class="stat"><p class="num" data-count="784">0</p><p class="lbl">interface strings<br>translated, per language</p></div>
+    <div class="stat"><p class="num" data-count="2">0</p><p class="lbl">interface languages<br>English and العربية RTL</p></div>
   </div>
-  <div class="bars rv">
+  <div class="bars">
     <div class="bar-row"><span>Work done locally</span><div class="bar-track"><div class="bar-fill" data-w="100"></div></div><span class="bar-val">on-device</span></div>
     <div class="bar-row"><span>Documents sent to a service</span><div class="bar-track"><div class="bar-fill hatched" data-w="4"></div></div><span class="bar-val">never*</span></div>
     <div class="bar-row"><span>Telemetry</span><div class="bar-track"><div class="bar-fill hatched" data-w="4"></div></div><span class="bar-val">none</span></div>
   </div>
   <p class="hero-note" style="color:inherit;opacity:.5">* only text you explicitly send to an AI endpoint you configured yourself, when you run an edit.</p>
+  <div class="perf">
+    <h3>the engine underneath</h3>
+    <p class="perf-note">Conversion speed belongs to the Weavon engine, not this interface.
+    In the engine team’s own published benchmark on a Windows x86_64 runner, Weavon 0.3.0
+    ran at a geometric mean of 37× the speed of Pandoc 3.14 across 11 workloads
+    (range 20× to 73×), with equal output on all 11.
+    <a href="https://weavon.org/benchmarks.html">Read the benchmark and method</a>.</p>
+    <div class="bars perf-bars">
+      <div class="bar-row"><span>Weavon engine</span><div class="bar-track"><div class="bar-fill" data-w="100"></div></div><span class="bar-val">37×</span></div>
+      <div class="bar-row"><span>Pandoc 3.14 (baseline)</span><div class="bar-track"><div class="bar-fill hatched" data-w="3"></div></div><span class="bar-val">1×</span></div>
+    </div>
+    <p class="perf-note">Bars are to linear scale. These are the engine’s numbers on its
+    test runner, quoted with attribution — the app adds a window around them, nothing more.</p>
+  </div>
+  <div class="formats">
+    <h3>formats on the shelf</h3>
+    <p class="formats-list" dir="ltr">Markdown&nbsp;&nbsp;PDF&nbsp;&nbsp;DOCX&nbsp;&nbsp;EPUB&nbsp;&nbsp;HTML&nbsp;&nbsp;PPTX&nbsp;&nbsp;ODT&nbsp;&nbsp;LaTeX&nbsp;&nbsp;Typst&nbsp;&nbsp;JSON&nbsp;&nbsp;plain&nbsp;text</p>
+    <p class="perf-note">The app asks the installed engine for its full input and output
+    format lists at runtime, so the menus always match the engine you have — dozens of
+    formats in each direction, not a list hard-coded into the interface.
+    The engine’s own compatibility reporting lives at <a href="https://weavon.org/">weavon.org</a>.</p>
+  </div>
 </div></section>
 
 <section class="dark" id="workspace"><div class="wrap">
-  <div class="sec-head rv"><h2>the <span class="dim">workspace</span></h2>
-    <p class="sec-meta">real screenshots<br>Windows, 8 Dec 2026</p></div>
+  <div class="sec-head"><h2>the workspace</h2>
+    <p class="sec-meta">Real screenshots, Windows, 8 December 2026</p></div>
   <div class="ws-grid">
     <div class="ws-rows">
-      <article class="ws-row active" data-img="assets/shots/convert-done.svg?v=9" data-cap="Convert — PDF to Markdown, succeeded" data-idx="01 / 06" data-alt="Convert page after a successful PDF to Markdown conversion">
-        <p class="idx">01</p><h3>Convert</h3>
+      <article class="ws-row active" data-img="assets/shots/convert-done.svg?v=10" data-cap="Convert — PDF to Markdown, succeeded" data-alt="Convert page after a successful PDF to Markdown conversion"><h3>Convert</h3>
         <p>Single files or batches, presets, per-file job status and history. PDF watermark and page numbers stamped by the engine, exactly as it supports them — no fake controls.</p></article>
-      <article class="ws-row" data-img="assets/shots/reader-doc.svg?v=9" data-cap="Reader — rendered document preview" data-idx="02 / 06" data-alt="Reader with a document open and find highlighting matches">
-        <p class="idx">02</p><h3>Read</h3>
+      <article class="ws-row" data-img="assets/shots/reader-doc.svg?v=10" data-cap="Reader — rendered document preview" data-alt="Reader with a document open and find highlighting matches"><h3>Read</h3>
         <p>A rendered preview with outline and focus mode. Ctrl+F finds and highlights in preview and source, with match navigation and case toggle.</p></article>
-      <article class="ws-row" data-img="assets/shots/palette-dark.svg?v=9" data-cap="Command palette — Ctrl+K anywhere" data-idx="03 / 06" data-alt="Command palette open over the Home page">
-        <p class="idx">03</p><h3>Jump anywhere</h3>
+      <article class="ws-row" data-img="assets/shots/palette-dark.svg?v=10" data-cap="Command palette — Ctrl+K anywhere" data-alt="Command palette open over the Home page"><h3>Jump anywhere</h3>
         <p>Ctrl+K opens a command palette over every page; Ctrl+Alt+W summons the app from anywhere in Windows. Compare and Inspect are one keystroke away, like everything else.</p></article>
-      <article class="ws-row" data-img="assets/shots/history.svg?v=9" data-cap="History — every job, succeeded" data-idx="04 / 06" data-alt="History page listing successful conversion, chunk and OCR jobs">
-        <p class="idx">04</p><h3>Every job, on record</h3>
+      <article class="ws-row" data-img="assets/shots/history.svg?v=10" data-cap="History — every job, succeeded" data-alt="History page listing successful conversion, chunk and OCR jobs"><h3>Every job, on record</h3>
         <p>Conversions, chunks and OCR runs land in History with their outputs one click away. Inspect checks structure, links and assets locally — external links are listed, never fetched.</p></article>
-      <article class="ws-row" data-img="assets/shots/ocr.svg?v=9" data-cap="OCR — local Tesseract, guided setup" data-idx="05 / 06" data-alt="OCR page detecting a local Tesseract installation">
-        <p class="idx">05</p><h3>OCR, honestly</h3>
+      <article class="ws-row" data-img="assets/shots/ocr.svg?v=10" data-cap="OCR — local Tesseract, guided setup" data-alt="OCR page detecting a local Tesseract installation"><h3>OCR, honestly</h3>
         <p>The engine has no built-in OCR, so the app guides a one-time local Tesseract install — Arabic and English — and detects it automatically. Nothing is uploaded.</p></article>
-      <article class="ws-row" data-img="assets/shots/publish.svg?v=9" data-cap="Publish — HTML, PDF, DOCX, EPUB" data-idx="06 / 06" data-alt="Publish page with HTML, PDF, DOCX and EPUB targets available">
-        <p class="idx">06</p><h3>Publish</h3>
+      <article class="ws-row" data-img="assets/shots/publish.svg?v=10" data-cap="Publish — HTML, PDF, DOCX, EPUB" data-alt="Publish page with HTML, PDF, DOCX and EPUB targets available"><h3>Publish</h3>
         <p>Web page, embedded PDF, Word and EPUB targets, plus print preview — rendered by the same engine, with AI edit review inside when you want it: your key, your endpoint, every edit a diff you accept or reject.</p></article>
     </div>
-    <div class="ws-visual rv">
-      <div class="ws-frame"><img id="ws-img" src="assets/shots/convert-done.svg?v=9" alt="Convert page after a successful PDF to Markdown conversion"></div>
-      <p class="ws-cap"><span id="ws-cap-l">Convert — PDF to Markdown, succeeded</span><span id="ws-cap-r" dir="ltr">01 / 06</span></p>
+    <div class="ws-visual">
+      <div class="ws-frame"><img id="ws-img" src="assets/shots/convert-done.svg?v=10" alt="Convert page after a successful PDF to Markdown conversion" width="1600" height="924"></div>
+      <p class="ws-cap"><span id="ws-cap-l">Convert — PDF to Markdown, succeeded</span></p>
     </div>
   </div>
-  <p class="tool-index rv"><span>also inside:</span><span aria-hidden="true">·</span><span>compare</span><span aria-hidden="true">·</span><span>inspect</span><span aria-hidden="true">·</span><span>chunk for RAG</span><span aria-hidden="true">·</span><span>editor</span><span aria-hidden="true">·</span><span>library</span><span aria-hidden="true">·</span><span>search</span><span aria-hidden="true">·</span><span>templates</span><span aria-hidden="true">·</span><span>workflows</span><span aria-hidden="true">·</span><span>publish · llms.txt</span><span aria-hidden="true">·</span><span>drag &amp; drop</span><span aria-hidden="true">·</span><span>system tray</span><span aria-hidden="true">·</span><span>portable mode</span></p>
+  <p class="tool-index">Also inside: compare, inspect, chunk for RAG, editor, library, search, templates, workflows, publish to llms.txt, drag and drop, system tray, portable mode.</p>
+  <div class="demo">
+    <h3>try the idea, right here</h3>
+    <p class="demo-note">A small browser demo of the idea — type Markdown, see it set as a
+    document. This runs in your browser only; the app itself uses the Weavon engine
+    locally on your machine, with the full format list.</p>
+    <div class="demo-grid">
+      <div>
+        <label class="demo-label" for="demo-in">Markdown</label>
+        <textarea id="demo-in" name="demo-markdown" rows="9" spellcheck="false"># Field notes
+
+A **document** is just text with *intent*.
+
+- write once
+- convert to PDF, DOCX, EPUB
+- keep every job on record
+
+&gt; The engine does the heavy lifting locally.</textarea>
+      </div>
+      <div>
+        <p class="demo-label" id="demo-out-label">Preview</p>
+        <div class="demo-out" id="demo-out" role="region" aria-labelledby="demo-out-label"></div>
+      </div>
+    </div>
+  </div>
 </div></section>
 
 <section class="light" id="gallery"><div class="wrap">
-  <div class="sec-head rv"><h2>seen <span class="dim">up close</span></h2>
-    <p class="sec-meta">click to enlarge<br>no mockups, ever</p></div>
+  <div class="sec-head"><h2>seen up close</h2>
+    <p class="sec-meta">Click any shot to enlarge it. No mockups, ever.</p></div>
   <div class="gal">
-    <figure class="rv"><div class="shot"><img loading="lazy" src="assets/shots/home-dark.svg?v=9" alt="Home page in dark theme"></div><figcaption><span>Home</span><span>dark</span></figcaption></figure>
-    <figure class="rv rv-d1"><div class="shot"><img loading="lazy" src="assets/shots/arabic-rtl.svg?v=9" alt="Full Arabic right-to-left interface"></div><figcaption><span>الواجهة العربية</span><span>RTL</span></figcaption></figure>
-    <figure class="rv rv-d2"><div class="shot"><img loading="lazy" src="assets/shots/arabic-dark.svg?v=9" alt="Settings page in Arabic, dark theme"></div><figcaption><span>Settings</span><span>العربية</span></figcaption></figure>
-    <figure class="rv"><div class="shot"><img loading="lazy" src="assets/shots/palette-dark.svg?v=9" alt="Command palette open over Home"></div><figcaption><span>Command palette</span><span>Ctrl+K</span></figcaption></figure>
-    <figure class="rv rv-d1"><div class="shot"><img loading="lazy" src="assets/shots/convert-done.svg?v=9" alt="Convert page after a successful conversion"></div><figcaption><span>Convert</span><span>succeeded</span></figcaption></figure>
-    <figure class="rv rv-d2"><div class="shot"><img loading="lazy" src="assets/shots/history.svg?v=9" alt="History of successful jobs"></div><figcaption><span>History</span><span>every job</span></figcaption></figure>
+    <figure ><div class="shot"><img loading="lazy" src="assets/shots/home-dark.svg?v=10" alt="Home page in dark theme" width="1600" height="924"></div><figcaption><span>Home</span><span>dark</span></figcaption></figure>
+    <figure ><div class="shot"><img loading="lazy" src="assets/shots/arabic-rtl.svg?v=10" alt="Full Arabic right-to-left interface" width="1600" height="924"></div><figcaption><span>الواجهة العربية</span><span>RTL</span></figcaption></figure>
+    <figure ><div class="shot"><img loading="lazy" src="assets/shots/arabic-dark.svg?v=10" alt="Settings page in Arabic, dark theme" width="1600" height="924"></div><figcaption><span>Settings</span><span>العربية</span></figcaption></figure>
+    <figure ><div class="shot"><img loading="lazy" src="assets/shots/palette-dark.svg?v=10" alt="Command palette open over Home" width="1600" height="924"></div><figcaption><span>Command palette</span><span>Ctrl+K</span></figcaption></figure>
+    <figure ><div class="shot"><img loading="lazy" src="assets/shots/convert-done.svg?v=10" alt="Convert page after a successful conversion" width="1600" height="924"></div><figcaption><span>Convert</span><span>succeeded</span></figcaption></figure>
+    <figure ><div class="shot"><img loading="lazy" src="assets/shots/history.svg?v=10" alt="History of successful jobs" width="1600" height="924"></div><figcaption><span>History</span><span>every job</span></figcaption></figure>
   </div>
 </div></section>
 
 <section class="dark" id="endorsement"><div class="wrap">
-  <p class="eyebrow rv">from the engine's own team</p>
-  <figure class="quote rv">
+  <p class="eyebrow">from the engine's own team</p>
+  <figure class="quote">
     <blockquote>“Thanks @el3ssal for building weavon-GUI and writing ENGINE_AUDIT.md.
-    <span class="dim">Weavon v0.3.0 is live … and addresses several items from the audit,
-    including Arabic and RTL PDF shaping …”</span></blockquote>
+    Weavon v0.3.0 is live … and addresses several items from the audit,
+    including Arabic and RTL PDF shaping …”</blockquote>
     <figcaption><span><strong>dvgyl</strong> — Weavon team</span>
-      <a href="https://github.com/el3ssal/weavon-GUI/issues/3">read issue #3 <span class="ext-arrow" aria-hidden="true">↗</span></a></figcaption>
+      <a href="https://github.com/el3ssal/weavon-GUI/issues/3">read issue #3</a></figcaption>
   </figure>
 </div></section>
 
 <section class="light" id="download"><div class="wrap">
-  <div class="sec-head rv"><h2>get <span class="dim">it</span></h2>
-    <p class="sec-meta">Windows 10 / 11<br>free &amp; open source</p></div>
-  <div class="dl-card rv">
+  <div class="sec-head"><h2>get it</h2>
+    <p class="sec-meta">Windows&nbsp;10 and 11, free and open source</p></div>
+  <div class="dl-card">
     <div>
-      <h3>One download.<span class="dim"> Two ways to run it.</span></h3>
+      <h3>One download. Two ways to run it.</h3>
       <p>The first public release is being prepared now. Until it lands, every green
       Windows CI build carries the installer and the portable zip as artifacts —
       and the full source is on GitHub.</p>
-      <div class="dl-actions"><a class="btn btn-solid" href="https://github.com/el3ssal/weavon-GUI/releases">Releases on GitHub <span class="ext-arrow" aria-hidden="true">↗</span></a><a class="dl-link" href="https://github.com/el3ssal/weavon-GUI/actions">CI build artifacts</a></div>
+      <div class="dl-actions"><a class="btn btn-solid" href="https://github.com/el3ssal/weavon-GUI/releases">Releases on GitHub</a><a class="dl-link" href="install.html">Read the install guide</a><a class="dl-link" href="https://github.com/el3ssal/weavon-GUI/actions">CI build artifacts</a></div>
     </div>
     <div class="dl-pane">
       <div class="seg" data-seg="dl" role="tablist" aria-label="Download type">
@@ -172,10 +216,10 @@
         <button role="tab" aria-selected="false" data-pane="portable">Portable</button>
       </div>
       <div class="dl-pane-body" data-pane="installer">
-        <p class="dl-spec">NSIS installer · Explorer context menu<br>Send To · file associations<br>data in AppData · uninstall via Windows</p>
+        <p class="dl-spec">NSIS installer with Explorer context menu, Send To and file associations. Data lives in AppData; uninstall through Windows.</p>
       </div>
       <div class="dl-pane-body" data-pane="portable" style="display:none">
-        <p class="dl-spec">unzip and run · USB-friendly<br>data in a folder beside the exe<br>delete the folder to remove it</p>
+        <p class="dl-spec">Unzip and run, USB-friendly. Data lives in a folder beside the exe; delete the folder to remove it.</p>
       </div>
       <span class="dl-status"><i></i>first release in preparation</span>
     </div>
@@ -183,67 +227,70 @@
 </div></section>
 
 <section class="dark" id="faq"><div class="wrap">
-  <div class="sec-head rv"><h2>questions, <span class="dim">answered straight</span></h2>
-    <p class="sec-meta">no marketing<br>only facts</p></div>
-  <div class="faq rv">
+  <div class="sec-head"><h2>questions, answered straight</h2>
+    <p class="sec-meta">No marketing, only facts</p></div>
+  <div class="faq">
     <div class="faq-item"><button class="faq-q" aria-expanded="false">Is this the official Weavon app?<span class="plus">+</span></button>
       <div class="faq-a"><p>No. weavon-GUI is an independent project by Ahmed Ashraf Elassal that wraps the Weavon engine. It is not made by, or affiliated with, the Weavon team — who were kind enough to thank the project publicly anyway.</p></div></div>
     <div class="faq-item"><button class="faq-q" aria-expanded="false">Which platforms does it run on?<span class="plus">+</span></button>
-      <div class="faq-a"><p>Windows first — that is where it is built, tested in CI, and used daily. The core is portable Rust, but there is no macOS, Linux or Android build to download today, and this page won't pretend otherwise.</p></div></div>
+      <div class="faq-a"><p>Windows first — that is where it is built, tested in CI, and used daily. The core is portable Rust, but there is no macOS, Linux or Android build to download today, and this page won’t pretend otherwise.</p></div></div>
     <div class="faq-item"><button class="faq-q" aria-expanded="false">Does OCR work out of the box?<span class="plus">+</span></button>
       <div class="faq-a"><p>OCR uses a locally installed Tesseract, because the engine has no built-in OCR and bundling a third-party binary — or uploading your documents to a service — were both rejected. The OCR page walks you through the one-time install, Arabic data included, then detects it automatically.</p></div></div>
     <div class="faq-item"><button class="faq-q" aria-expanded="false">What about Arabic PDFs?<span class="plus">+</span></button>
-      <div class="faq-a"><p>Arabic shaping in PDF output needs the engine's Arabic font installed once (<span class="mono">weavon setup --fonts arabic</span>). The interface itself is fully Arabic with right-to-left layout, and the app warns you where a font is missing instead of silently producing question marks.</p></div></div>
+      <div class="faq-a"><p>Arabic shaping in PDF output needs the engine’s Arabic font installed once (<span class="mono">weavon setup --fonts arabic</span>). The interface itself is fully Arabic with right-to-left layout, and the app warns you where a font is missing instead of silently producing question marks.</p></div></div>
     <div class="faq-item"><button class="faq-q" aria-expanded="false">Where do my documents and API keys go?<span class="plus">+</span></button>
-      <div class="faq-a"><p>Nowhere. Conversion, search, OCR and inspection are local; there is no telemetry. AI edits go only to the endpoint you configured, only when you run one, with your key kept in the operating system's credential store — never in the app's database or logs.</p></div></div>
+      <div class="faq-a"><p>Nowhere. Conversion, search, OCR and inspection are local; there is no telemetry. AI edits go only to the endpoint you configured, only when you run one, with your key kept in the operating system’s credential store — never in the app's database or logs.</p></div></div>
     <div class="faq-item"><button class="faq-q" aria-expanded="false">What does it cost?<span class="plus">+</span></button>
       <div class="faq-a"><p>Nothing. The source is public under MIT OR Apache-2.0. If you use a paid AI provider, that bill is between you and them; a local Ollama or the built-in offline stub costs zero.</p></div></div>
   </div>
 </div></section>
 
+</main>
 <footer><div class="wrap">
   <div class="foot-grid">
-    <div><h5>weavon-GUI</h5>
+    <div><h2 class="foot-h">weavon-GUI</h2>
       <p class="foot-note">A Windows document workspace by Ahmed Ashraf Elassal, wrapping the
       <a href="https://weavon.org/" style="border-bottom:1px solid currentColor">Weavon</a> engine.
       Independent project — not affiliated with Weavon.</p></div>
-    <div><h5>Product</h5><ul>
+    <div><h2 class="foot-h">Product</h2><ul>
       <li data-item><a href="#workspace">Workspace</a></li><li data-item><a href="#gallery">Gallery</a></li>
-      <li data-item><a href="#download">Download</a></li><li data-item><a href="#faq">FAQ</a></li></ul></div>
-    <div><h5>Project</h5><ul>
+      <li data-item><a href="#download">Download</a></li><li data-item><a href="install.html">Install guide</a></li><li data-item><a href="#faq">FAQ</a></li>
+      <li data-item><a href="install.html">Install guide <span class="hint">steps</span></a></li></ul></div>
+    <div><h2 class="foot-h">Project</h2><ul>
       <li data-item><a href="https://github.com/el3ssal/weavon-GUI">GitHub</a></li>
       <li data-item><a href="https://github.com/el3ssal/weavon-GUI/releases">Releases</a></li>
       <li data-item><a href="https://github.com/el3ssal/weavon-GUI/issues">Issues</a></li>
       <li data-item><a href="https://weavon.org/">Weavon engine</a></li></ul></div>
-    <div><h5>Language</h5><ul>
+    <div><h2 class="foot-h">Language</h2><ul>
       <li data-item><a href="index.html">English</a></li><li data-item><a href="ar.html" lang="ar">العربية</a></li></ul></div>
   </div>
 </div><p class="giant" aria-hidden="true">weavon-GUI</p></footer>
 
 
-<div class="overlay" id="palette" role="dialog" aria-label="Command palette">
+<div class="overlay" id="palette" role="dialog" aria-modal="true" aria-label="Command palette">
   <div class="palette">
-    <input id="palette-input" type="text" placeholder="Type a command or search…" autocomplete="off">
+    <input id="palette-input" name="palette-search" type="text" aria-label="Search commands" spellcheck="false" placeholder="Type a command or search…" autocomplete="off">
     <ul id="palette-list">
-      <li data-item><a href="#numbers">Numbers <span class="hint">01</span></a></li>
+      <li data-item><a href="#numbers">Numbers</a></li>
     <li data-item><button data-action="theme">Toggle theme <span class="hint">light / dark</span></button></li>
-      <li data-item><a href="#workspace">Workspace <span class="hint">02</span></a></li>
-      <li data-item><a href="#gallery">Gallery <span class="hint">03</span></a></li>
+      <li data-item><a href="#workspace">Workspace</a></li>
+      <li data-item><a href="#gallery">Gallery</a></li>
       <li data-item><a href="#endorsement">Endorsement <span class="hint">issue #3</span></a></li>
-      <li data-item><a href="#download">Download <span class="hint">04</span></a></li>
-      <li data-item><a href="#faq">FAQ <span class="hint">05</span></a></li>
+      <li data-item><a href="#download">Download</a></li>
+      <li data-item><a href="#faq">FAQ</a></li>
+      <li data-item><a href="install.html">Install guide <span class="hint">steps</span></a></li>
       <li data-item><a href="ar.html">العربية <span class="hint">RTL</span></a></li>
       <li class="empty" id="palette-empty" style="display:none">No matching command</li>
     </ul>
     <div class="palette-foot"><span>↑↓ navigate</span><span>Enter open</span><span>esc close</span></div>
   </div>
 </div>
-<div class="overlay lightbox" id="lightbox" role="dialog" aria-label="Screenshot">
+<div class="overlay lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Screenshot">
   <button class="lb-close" aria-label="Close">✕</button>
   <button class="lb-btn lb-prev" aria-label="Previous">‹</button>
-  <figure class="lb-fig"><img id="lightbox-img" alt=""><figcaption class="lb-cap" id="lb-cap"></figcaption></figure>
+  <figure class="lb-fig"><img id="lightbox-img" alt="" width="1600" height="924"><figcaption class="lb-cap" id="lb-cap"></figcaption></figure>
   <button class="lb-btn lb-next" aria-label="Next">›</button>
 </div>
-<script src="app.js?v=9"></script>
+<script src="app.js?v=10"></script>
 </body>
 </html>

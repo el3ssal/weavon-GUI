@@ -1,12 +1,14 @@
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const ar=document.documentElement.lang==='ar';
+/* state-change motion only: view transitions where supported, plain otherwise */
+const vt=fn=>{if(!reduced&&document.startViewTransition)return document.startViewTransition(fn);fn();return null};
 
 /* theme: persisted choice, else prefers-color-scheme (set pre-paint in head) */
 function setTheme(t){document.documentElement.dataset.theme=t;try{localStorage.setItem('wg-theme',t)}catch(e){}
   $$('.theme-btn').forEach(b=>{b.setAttribute('aria-pressed',t==='light'?'true':'false');
     b.setAttribute('aria-label',ar?(t==='dark'?'الثيم الفاتح':'الثيم الغامق'):(t==='dark'?'Light theme':'Dark theme'))})}
-function toggleTheme(){setTheme(document.documentElement.dataset.theme==='dark'?'light':'dark')}
+function toggleTheme(){vt(()=>setTheme(document.documentElement.dataset.theme==='dark'?'light':'dark'))}
 setTheme(document.documentElement.dataset.theme||'dark');
 document.addEventListener('click',e=>{if(e.target.closest('.theme-btn'))toggleTheme()});
 
@@ -36,13 +38,14 @@ function segInit(seg,onPick){
   if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>move(cur()));
 }
 $$('.seg').forEach(seg=>segInit(seg,b=>{
-  if(seg.dataset.seg==='fan')fanPick(+b.dataset.i);
+  if(seg.dataset.seg==='fan')fanPick(+b.dataset.i,true);
   if(seg.dataset.seg==='dl')dlPick(b.dataset.pane);
 }));
 
 /* hero fan */
 const docs=$$('.doc'),cap=$('#fan-cap');
-function fanPick(active){
+function fanPick(active,animate){
+  if(animate){vt(()=>fanPick(active));return}
   docs.forEach((d,i)=>{
     const off=i-active;
     d.style.transform=`rotate(${off*3}deg) translateX(${off*19}px) translateY(${Math.abs(off)*6}px) scale(${i===active?1:.95})`;
@@ -125,12 +128,24 @@ function lbShow(i){
   lbI=(i+figs.length)%figs.length;
   const img=figs[lbI].querySelector('img'),capEl=figs[lbI].querySelector('figcaption');
   lbImg.src=img.src;lbImg.alt=img.alt;
-  if(lbCap){lbCap.textContent=(capEl?[...capEl.querySelectorAll('span')].map(x=>x.textContent.trim()).filter(Boolean).join(' · '):'')+' — ';
+  if(lbCap){const label=capEl?[...capEl.querySelectorAll('span')].map(x=>x.textContent.trim()).filter(Boolean).join(', '):'';
+    lbCap.textContent=label?label+' — ':'';
     const ctr=document.createElement('span');ctr.dir='ltr';ctr.textContent=(lbI+1)+' / '+figs.length;lbCap.appendChild(ctr)}
   lb.classList.add('open');
 }
-function lbClose(){lb&&lb.classList.remove('open')}
-figs.forEach((f,i)=>f.addEventListener('click',()=>lbShow(i)));
+function lbClose(){if(lb&&lb.classList.contains('open')){lb.classList.remove('open');if(lastFocus&&lastFocus.focus)lastFocus.focus()}}
+let lastFocus=null;
+figs.forEach((f,i)=>f.addEventListener('click',()=>{
+  lastFocus=document.activeElement;
+  const img=f.querySelector('img');
+  if(img&&lbImg&&!reduced&&document.startViewTransition){
+    img.style.viewTransitionName='shot';lbImg.style.viewTransitionName='shot';
+    const t=vt(()=>lbShow(i));
+    const clear=()=>{img.style.viewTransitionName='';lbImg.style.viewTransitionName=''};
+    if(t&&t.finished)t.finished.then(clear,clear);else clear();
+  }else lbShow(i);
+  const c=$('.lb-close');c&&c.focus();
+}));
 if(lb){
   lb.addEventListener('click',e=>{if(e.target===lb)lbClose()});
   $('.lb-close').addEventListener('click',lbClose);
@@ -161,8 +176,11 @@ function palFilter(q){
   const empty=$('#palette-empty');if(empty)empty.style.display=any?'none':'block';
   palIdx=0;palRender();
 }
-function palOpen(o){if(!pal)return;pal.classList.toggle('open',o);
-  if(o){palIn.value='';palFilter('');setTimeout(()=>palIn.focus(),30)}}
+function palOpen(o){if(!pal)return;
+  if(o&&!pal.classList.contains('open'))lastFocus=document.activeElement;
+  pal.classList.toggle('open',o);
+  if(o){palIn.value='';palFilter('');setTimeout(()=>palIn.focus(),30)}
+  else if(lastFocus&&lastFocus.focus)lastFocus.focus()}
 function palActivate(el){
   if(!el)return;palOpen(false);
   if(el.dataset.action==='theme'){toggleTheme();return}
@@ -201,3 +219,36 @@ document.addEventListener('click',e=>{
   if(btn&&nav){const open=nav.classList.toggle('open');btn.setAttribute('aria-expanded',open)}
   else if(nav&&e.target.closest('nav.main a'))nav.classList.remove('open');
 });
+
+/* browser demo: tiny safe Markdown subset. Escape first, then format;
+   links only to http(s). This demonstrates the idea in-browser — the
+   app itself converts with the Weavon engine locally. */
+function renderMd(src){
+  const esc=t=>t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  const inline=t=>esc(t)
+    .replace(/`([^`]+)`/g,'<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>')
+    .replace(/\*([^*]+)\*/g,'<em>$1</em>')
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g,'<a href="$2" rel="noopener noreferrer">$1</a>');
+  const out=[];let list=false;
+  const closeList=()=>{if(list){out.push('</ul>');list=false}};
+  for(const raw of String(src).split(/\r?\n/)){
+    const line=raw.trim();
+    if(!line){closeList();continue}
+    const h=line.match(/^(#{1,3})\s+(.*)$/);
+    if(h){closeList();out.push(`<h${h[1].length}>${inline(h[2])}</h${h[1].length}>`);continue}
+    if(line.startsWith('- ')||line.startsWith('* ')){
+      if(!list){out.push('<ul>');list=true}
+      out.push(`<li>${inline(line.slice(2))}</li>`);continue}
+    closeList();
+    if(line.startsWith('> ')){out.push(`<blockquote>${inline(line.slice(2))}</blockquote>`);continue}
+    out.push(`<p>${inline(line)}</p>`);
+  }
+  closeList();
+  return out.join('\n');
+}
+const demoIn=$('#demo-in'),demoOut=$('#demo-out');
+if(demoIn&&demoOut){
+  const render=()=>{demoOut.innerHTML=renderMd(demoIn.value)};
+  demoIn.addEventListener('input',render);render();
+}
