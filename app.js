@@ -50,6 +50,7 @@ function fanPick(active){
     d.style.zIndex=i===active?10:10-Math.abs(off);
     d.style.opacity=Math.abs(off)>2?0:1;
     d.classList.toggle('front',i===active);
+    d.dataset.side=off<0?'l':off>0?'r':'c';
     d.style.pointerEvents=Math.abs(off)>2?'none':'auto';
   });
   if(cap&&docs[active]){cap.style.opacity=0;
@@ -104,16 +105,17 @@ $$('.faq-item').forEach(item=>{
   });
 });
 
-/* dock: show after hero + scrollspy */
-const dock=$('.dock'),hero=$('#top');
-if(dock&&hero){
-  new IntersectionObserver(es=>es.forEach(e=>dock.classList.toggle('show',!e.isIntersecting)),{threshold:.2}).observe(hero);
-  const links=$$('.dock a');
+/* header scrollspy: active section highlighted in the fixed header nav.
+   (v8: the floating dock was removed entirely — four rounds of
+   hide-on-overlap logic still occluded content; a fixed header +
+   progress bar can never cover the page. Structural fix, not another
+   timing tweak.) */
+const navLinks=$$('nav.main a');
+if(navLinks.length){
   const sio=new IntersectionObserver(es=>es.forEach(e=>{
-    if(e.isIntersecting){links.forEach(l=>l.classList.toggle('active',l.getAttribute('href')==='#'+e.target.id));
-      $$('nav.main a').forEach(l=>l.classList.toggle('active',l.getAttribute('href')==='#'+e.target.id))}
+    if(e.isIntersecting)navLinks.forEach(l=>l.classList.toggle('active',l.getAttribute('href')==='#'+e.target.id));
   }),{rootMargin:'-40% 0px -55% 0px'});
-  links.forEach(l=>{const t=$(l.getAttribute('href'));t&&sio.observe(t)});
+  navLinks.forEach(l=>{const t=$(l.getAttribute('href'));t&&sio.observe(t)});
 }
 
 /* lightbox with caption + prev/next + keyboard */
@@ -165,7 +167,7 @@ function palActivate(el){
   if(!el)return;palOpen(false);
   if(el.dataset.action==='theme'){toggleTheme();return}
   const href=el.getAttribute('href');
-  if(href&&href.startsWith('#')){const t=$(href);t&&t.scrollIntoView({behavior:reduced?'auto':'smooth'})}
+  if(href&&href.startsWith('#')){const t=$(href);if(t){t.scrollIntoView({behavior:reduced?'auto':'smooth'})}}
   else if(href)location.href=href;
 }
 if(pal){
@@ -199,30 +201,3 @@ document.addEventListener('click',e=>{
   if(btn&&nav){const open=nav.classList.toggle('open');btn.setAttribute('aria-expanded',open)}
   else if(nav&&e.target.closest('nav.main a'))nav.classList.remove('open');
 });
-
-/* dock occlusion: checked on EVERY scroll frame (rAF-throttled), so the
-   dock hides the instant it would overlap interactive content — never
-   covering a CTA/FAQ/gallery/footer even momentarily on anchor arrival.
-   It returns only when a check finds no overlap. */
-if(dock){
-  const rectsOverlap=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
-  let dockRaf=0;
-  const dockCheck=()=>{
-    dockRaf=0;
-    if(!dock.classList.contains('show')){dock.classList.remove('occluded');return}
-    const was=dock.classList.contains('occluded');
-    if(was)dock.classList.remove('occluded');
-    const dr=dock.getBoundingClientRect();
-    const hit=$$('section a,section button,.faq-q,.gal figure,.ws-row,footer a')
-      .some(el=>{const r=el.getBoundingClientRect();
-        return r.height>0&&r.bottom>0&&r.top<innerHeight&&rectsOverlap(dr,r)});
-    dock.classList.toggle('occluded',hit);
-  };
-  const dockQueue=()=>{if(!dockRaf)dockRaf=requestAnimationFrame(dockCheck)};
-  addEventListener('scroll',dockQueue,{passive:true});
-  addEventListener('resize',dockQueue);
-  document.addEventListener('click',e=>{
-    if(e.target.closest('a[href^="#"]')){[0,120,400,800].forEach(t=>setTimeout(dockQueue,t))}
-  });
-  dockQueue();
-}
