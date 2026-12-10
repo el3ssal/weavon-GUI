@@ -1,7 +1,7 @@
 
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const lang=document.documentElement.lang.startsWith('ar')?'ar':'en';
-function shots(){const t=document.documentElement.dataset.theme;$$('img[data-shot]').forEach(i=>{const s=`assets/shots/${i.dataset.shot}-${lang}-${t}.svg?v=16`;if(!i.src.endsWith(s))i.src=s})}
+function shots(){const t=document.documentElement.dataset.theme;$$('img[data-shot]').forEach(i=>{const s=`assets/shots/${i.dataset.shot}-${lang}-${t}.svg?v=17`;if(!i.src.endsWith(s))i.src=s})}
 shots();
 $('.theme-btn').addEventListener('click',()=>{const n=document.documentElement.dataset.theme==='dark'?'light':'dark';
  const apply=()=>{document.documentElement.dataset.theme=n;try{localStorage.setItem('wg-theme',n)}catch(e){}shots()};
