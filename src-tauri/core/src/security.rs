@@ -122,6 +122,21 @@ pub const ALLOWED_LONG_FLAGS: &[&str] = &[
     "clean-markup",
     "no-cache",
     "ocr",
+    // Mail merge (verified v0.3.0 live, item 9): merge TEMPLATE
+    // --data=FILE --output-dir=DIR [--data-format=FMT] [--sheet=S]
+    // [--range=A1:B2] [--filename=PATTERN] [--css=LOCAL.css]
+    // [--strict] --keep-going [--dry-run] --sandbox --json.
+    // `--css` is local-file only (absolute .css path, checked
+    // below); a URL form is refused even though the engine would
+    // accept one. `--jobs` was already allowlisted but the merge
+    // category gate refuses it: the app never builds it.
+    "data",
+    "data-format",
+    "sheet",
+    "range",
+    "filename",
+    "css",
+    "strict",
 ];
 
 /// Allowed single-dash short flags.
@@ -335,6 +350,50 @@ pub fn validate_flag(flag: &str) -> Result<(), String> {
             ("clean" | "main-content" | "clean-markup" | "no-cache" | "emit-llms-txt", Some(v)) => {
                 Err(format!("only bare --{name} is allowed, got --{name}={v}"))
             }
+            // Mail merge (item 9): every value flag in =value form
+            // with a checked value; booleans bare only (the engine
+            // rejects `=true` for all of these, verified live).
+            ("data", v) => match v {
+                Some(path) if is_absolute_path_value(path) => Ok(()),
+                _ => Err("only --data=<absolute path> is allowed".to_string()),
+            },
+            ("data-format", v) => enum_flag(
+                "data-format",
+                v,
+                &["csv", "tsv", "json", "yaml", "yml", "xlsx"],
+            ),
+            ("sheet", v) => match v {
+                Some(sheet) => validate_sheet_name(sheet),
+                None => Err("--sheet requires =NAME or =INDEX".to_string()),
+            },
+            ("range", v) => match v {
+                Some(range) => validate_xlsx_range(range),
+                None => Err("--range requires =A1:D50 form".to_string()),
+            },
+            ("filename", v) => match v {
+                Some(pattern) => validate_filename_pattern(pattern),
+                None => Err("--filename requires =PATTERN".to_string()),
+            },
+            // Local stylesheet only: an absolute .css path. A URL
+            // (https://…) is not absolute-path shaped and is refused
+            // here, before any spawn — the engine would fetch it.
+            ("css", v) => match v {
+                Some(path)
+                    if is_absolute_path_value(path)
+                        && Path::new(path)
+                            .extension()
+                            .is_some_and(|e| e.eq_ignore_ascii_case("css")) =>
+                {
+                    Ok(())
+                }
+                _ => Err(
+                    "only --css=<absolute local .css path> is allowed; URLs are refused"
+                        .to_string(),
+                ),
+            },
+            ("strict" | "sandbox" | "keep-going", Some(v)) => {
+                Err(format!("only bare --{name} is allowed, got --{name}={v}"))
+            }
             // `--ocr` never passes the generic gate: the only legal
             // shape is the backend-built fixed command inside the
             // extract category, checked by `validate_ocr_command`.
@@ -409,6 +468,129 @@ pub fn validate_disable_list(list: &str) -> Result<(), String> {
     }
     if seen.is_empty() {
         return Err("--disable needs at least one rule code".to_string());
+    }
+    Ok(())
+}
+
+/// XLSX sheet selector: a worksheet name (bounded, no control
+/// characters, no `=`/leading `-` that could reparse as a flag) or a
+/// 1-based index. The engine rejects an unknown sheet itself; this
+/// keeps malformed values out of argv entirely.
+pub fn validate_sheet_name(sheet: &str) -> Result<(), String> {
+    let trimmed = sheet.trim();
+    if trimmed.is_empty()
+        || trimmed.chars().count() > 100
+        || trimmed.chars().any(|c| c.is_control())
+        || trimmed.starts_with('-')
+        || trimmed.contains('=')
+    {
+        return Err(format!(
+            "invalid sheet {sheet:?}: use a worksheet name or a 1-based index"
+        ));
+    }
+    if trimmed.bytes().all(|b| b.is_ascii_digit())
+        && trimmed.parse::<u64>().map(|n| n == 0).unwrap_or(true)
+    {
+        return Err("sheet index is 1-based; 0 is not a sheet".to_string());
+    }
+    Ok(())
+}
+
+/// XLSX cell range in A1 notation: `B2` or `A1:D50` (letters then
+/// digits, optional `:` second cell). The engine validates the same
+/// shape (exit 6 on `foo`, verified v0.3.0); rejecting here keeps
+/// the error in the app's own words.
+pub fn validate_xlsx_range(range: &str) -> Result<(), String> {
+    let cell_ok = |cell: &str| -> bool {
+        let letters = cell.bytes().take_while(|b| b.is_ascii_alphabetic()).count();
+        let digits = &cell[letters..];
+        (1..=3).contains(&letters)
+            && !digits.is_empty()
+            && digits.len() <= 7
+            && digits.bytes().all(|b| b.is_ascii_digit())
+            && digits.parse::<u64>().map(|n| n >= 1).unwrap_or(false)
+    };
+    let ok = match range.split_once(':') {
+        Some((a, b)) => cell_ok(a) && cell_ok(b) && !b.contains(':'),
+        None => cell_ok(range),
+    };
+    if ok {
+        Ok(())
+    } else {
+        Err(format!(
+            "invalid Excel range {range:?}: use A1 notation such as A1:D50 or B2"
+        ))
+    }
+}
+
+/// Mail-merge `--filename` pattern: a relative path template such as
+/// `{{name | slug}}-{{@index}}.pdf` or `letters/{{name}}.docx`.
+/// Absolute patterns, `..` segments, drive/UNC prefixes, control
+/// characters and Windows-reserved characters are refused here; the
+/// engine re-checks the *rendered* name per row (duplicate names,
+/// `..` from data values, overwriting an input — all verified live
+/// v0.3.0), so data-driven escapes fail as row errors, never writes.
+pub fn validate_filename_pattern(pattern: &str) -> Result<(), String> {
+    let refuse = |why: &str| -> String { format!("invalid filename pattern {pattern:?}: {why}") };
+    if pattern.is_empty() || pattern.chars().count() > 240 {
+        return Err(refuse("use 1–240 characters"));
+    }
+    if pattern.chars().any(|c| c.is_control()) {
+        return Err(refuse("control characters are not allowed"));
+    }
+    if pattern.starts_with('/') || pattern.starts_with('\\') || is_absolute_path_value(pattern) {
+        return Err(refuse(
+            "the pattern must be relative to the output folder, not an absolute path",
+        ));
+    }
+    // Reserved characters are checked OUTSIDE Mustache spans only:
+    // `{{name | slug}}` legitimately carries a `|` filter pipe, and
+    // the rendered name (checked again by the engine) never does.
+    let mut outside = String::with_capacity(pattern.len());
+    let mut rest = pattern;
+    loop {
+        match rest.find("{{") {
+            Some(open) => {
+                outside.push_str(&rest[..open]);
+                let after = &rest[open + 2..];
+                match after.find("}}") {
+                    Some(close) => rest = &after[close + 2..],
+                    None => return Err(refuse("unbalanced '{{' without a closing '}}'")),
+                }
+            }
+            None => {
+                if rest.contains("}}") {
+                    return Err(refuse("unbalanced '}}' without an opening '{{'"));
+                }
+                outside.push_str(rest);
+                break;
+            }
+        }
+    }
+    for segment in pattern.split(['/', '\\']) {
+        if segment.is_empty() {
+            return Err(refuse(
+                "empty path segment (leading, trailing or doubled separator)",
+            ));
+        }
+        if segment == ".." || segment == "." {
+            return Err(refuse("'.' and '..' segments are not allowed"));
+        }
+    }
+    for segment in outside.split(['/', '\\']) {
+        if segment
+            .chars()
+            .any(|c| matches!(c, '<' | '>' | ':' | '"' | '|' | '?' | '*'))
+        {
+            return Err(refuse(
+                "characters < > : \" | ? * cannot appear in file names (outside {{…}} placeholders)",
+            ));
+        }
+        if segment.ends_with('.') || segment.ends_with(' ') {
+            return Err(refuse(
+                "a name segment must not end with a dot or a space (Windows)",
+            ));
+        }
     }
     Ok(())
 }
@@ -956,6 +1138,166 @@ fn validate_extract_category(argv: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// Category gate for mail merge (item 9). Only the one argv shape
+/// this app builds (`argv::mail_merge_argv` + hardening):
+///
+/// `merge TEMPLATE --data=ABS --output-dir=ABS [--data-format=FMT]
+/// [--sheet=S] [--range=A1:B2] [--filename=PATTERN] [-f FROM]
+/// -t TO [--pdf-engine=embedded] [--pdf-preset=P]
+/// [--pdf-standard=S] [--template=ABS] [--css=ABS.css]
+/// [--standalone] [--strict] --keep-going [--dry-run] --sandbox
+/// --json --compat=native`
+///
+/// `--sandbox`, `--keep-going` and `--json` are mandatory (the
+/// sandbox blocks external processes/network/filesystem reads and
+/// external PDF engines — verified live; keep-going makes the
+/// dry-run preview list every row error; JSON is the report the UI
+/// renders). Merge rejects `--no-config`/`--offline`/
+/// `--diagnostics`/`--data-dir` with exit 6 (verified live), so
+/// hardening appends `--compat=native` only and offline rides on
+/// `WEAVON_OFFLINE=1`. Everything else — `--jobs`, `-s`, a `--css`
+/// URL, duplicate flags — is refused even when generally
+/// allowlisted for other commands.
+fn validate_mail_merge_category(argv: &[String]) -> Result<(), String> {
+    let mut inputs = 0usize;
+    let mut seen: Vec<String> = Vec::new();
+    let mut data_path: Option<String> = None;
+    let mut data_format: Option<String> = None;
+    let mut to_format: Option<String> = None;
+    let mut pdf_flags: Vec<String> = Vec::new();
+    let mut i = 1;
+    while i < argv.len() {
+        let arg = &argv[i];
+        if !arg.starts_with('-') || arg == "-" {
+            inputs += 1;
+            i += 1;
+            continue;
+        }
+        // Short flags: only `-f FROM` / `-t TO` separate-token forms
+        // (the `-t=TO` glued form is an engine parse error — it reads
+        // the format as `=TO`, verified live — so it is refused).
+        if arg == "-f" || arg == "-t" {
+            let name = if arg == "-f" { "from" } else { "to" };
+            if seen.iter().any(|s| s == name) {
+                return Err(format!("duplicate flag {arg} for merge; refusing"));
+            }
+            seen.push(name.to_string());
+            let value = argv
+                .get(i + 1)
+                .ok_or_else(|| format!("merge {arg} requires a format"))?;
+            validate_format_token(value)?;
+            if name == "to" {
+                to_format = Some(value.clone());
+            }
+            i += 2;
+            continue;
+        }
+        let Some(long) = arg.strip_prefix("--") else {
+            return Err(format!("flag {arg} is not allowed for merge; refusing"));
+        };
+        let (name, inline) = match long.split_once('=') {
+            Some((n, v)) => (n, Some(v.to_string())),
+            None => (long, None),
+        };
+        if FORBIDDEN_FLAGS.contains(&name) {
+            return validate_flag(arg);
+        }
+        if seen.iter().any(|s| s == name) {
+            return Err(format!("duplicate flag --{name} for merge; refusing"));
+        }
+        match name {
+            // Value flags, =value form only, values checked by the
+            // one definition in validate_flag (plus the merge-only
+            // narrowing below).
+            "data" | "data-format" | "sheet" | "range" | "filename" | "css" | "pdf-engine"
+            | "pdf-preset" | "pdf-standard" | "compat" => {
+                let value = inline.ok_or_else(|| {
+                    format!("merge --{name} requires the --{name}=value form; refusing")
+                })?;
+                validate_flag(&format!("--{name}={value}"))?;
+                match name {
+                    "data" => data_path = Some(value),
+                    "data-format" => data_format = Some(value),
+                    "pdf-engine" | "pdf-preset" | "pdf-standard" => {
+                        pdf_flags.push(name.to_string())
+                    }
+                    _ => {}
+                }
+            }
+            "output-dir" => {
+                let value = inline.ok_or(
+                    "merge --output-dir requires the --output-dir=<absolute path> form; refusing",
+                )?;
+                if !is_absolute_path_value(&value) {
+                    return Err("merge --output-dir must be an absolute path; refusing".to_string());
+                }
+            }
+            "template" => {
+                // Layout template: a local file, absolute path only.
+                // (The init subcommand's `--template paper` name form
+                // is a different category and never reaches here.)
+                let value = inline.ok_or(
+                    "merge --template requires the --template=<absolute path> form; refusing",
+                )?;
+                if !is_absolute_path_value(&value) {
+                    return Err(
+                        "merge --template must be an absolute local path; refusing".to_string()
+                    );
+                }
+            }
+            // Bare booleans only.
+            "standalone" | "strict" | "keep-going" | "dry-run" | "sandbox" | "json" => {
+                if inline.is_some() {
+                    return Err(format!("only bare --{name} is allowed for merge; refusing"));
+                }
+            }
+            other => {
+                return Err(format!("flag --{other} is not allowed for merge; refusing"));
+            }
+        }
+        seen.push(name.to_string());
+        i += 1;
+    }
+    if inputs != 1 {
+        return Err(format!(
+            "merge requires exactly one template file, got {inputs}"
+        ));
+    }
+    for required in ["data", "output-dir", "to", "sandbox", "keep-going", "json"] {
+        if !seen.iter().any(|s| s == required) {
+            return Err(format!("merge requires --{required}; refusing"));
+        }
+    }
+    // Sheet/range are XLSX-only (the engine exits 6 otherwise,
+    // verified live): the effective data format is the override when
+    // present, else the data file extension.
+    if seen.iter().any(|s| s == "sheet" || s == "range") {
+        let effective = data_format.clone().or_else(|| {
+            data_path.as_deref().and_then(|p| {
+                Path::new(p)
+                    .extension()
+                    .map(|e| e.to_string_lossy().to_lowercase())
+            })
+        });
+        if effective.as_deref() != Some("xlsx") {
+            return Err("merge --sheet/--range apply to XLSX data only; refusing".to_string());
+        }
+    }
+    // PDF options only with PDF output (the engine would ignore or
+    // misapply them elsewhere; the UI disables them the same way).
+    if !pdf_flags.is_empty() && to_format.as_deref() != Some("pdf") {
+        return Err(format!(
+            "merge {} applies to PDF output only; refusing",
+            pdf_flags
+                .iter()
+                .map(|f| format!("--{f}"))
+                .collect::<Vec<_>>()
+                .join("/")
+        ));
+    }
+    Ok(())
+}
+
 /// diff output formats (verified live v0.3.0): exactly the six the
 /// engine documents for `diff -t`.
 pub fn validate_diff_format(format: &str) -> Result<(), String> {
@@ -1058,6 +1400,14 @@ pub fn validate_argv(argv: &[String]) -> Result<(), String> {
     // and only with the backend-built fixed command shape.
     if argv.first().map(String::as_str) == Some("extract") {
         return validate_extract_category(argv);
+    }
+    // Mail-merge category (item 9): mandatory --sandbox/--keep-going/
+    // --json, local-only --css/--template, compat-only hardening.
+    // Without this, `merge` as first token would fall through to the
+    // default-conversion path and collect --no-config/--offline/
+    // --diagnostics flags the engine rejects with exit 6.
+    if argv.first().map(String::as_str) == Some("merge") {
+        return validate_mail_merge_category(argv);
     }
     let mut i = 0;
     while i < argv.len() {
@@ -1380,6 +1730,226 @@ mod tests {
     }
 
     #[test]
+    fn mail_merge_category_accepts_only_built_shapes() {
+        let argv = |parts: &[&str]| parts.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        // The built shape (hardening included) passes, XLSX + PDF.
+        let ok = argv(&[
+            "merge",
+            "/tmp/letter.md",
+            "--data=/tmp/people.xlsx",
+            "--output-dir=/tmp/out",
+            "--sheet=Sheet1",
+            "--range=A1:D50",
+            "--filename={{name | slug}}-{{@index}}.pdf",
+            "-f",
+            "markdown",
+            "-t",
+            "pdf",
+            "--pdf-engine=embedded",
+            "--pdf-preset=letter",
+            "--template=/tmp/layout.html",
+            "--css=/tmp/style.css",
+            "--standalone",
+            "--strict",
+            "--keep-going",
+            "--dry-run",
+            "--sandbox",
+            "--json",
+            "--compat=native",
+        ]);
+        assert!(validate_argv(&ok).is_ok(), "{ok:?}");
+        // Minimal CSV shape passes too.
+        assert!(
+            validate_argv(&argv(&[
+                "merge",
+                "/tmp/letter.md",
+                "--data=/tmp/people.csv",
+                "--output-dir=/tmp/out",
+                "-t",
+                "docx",
+                "--keep-going",
+                "--sandbox",
+                "--json",
+                "--compat=native",
+            ]))
+            .is_ok()
+        );
+
+        let base = [
+            "merge",
+            "/tmp/letter.md",
+            "--data=/tmp/people.csv",
+            "--output-dir=/tmp/out",
+            "-t",
+            "pdf",
+            "--keep-going",
+            "--sandbox",
+            "--json",
+            "--compat=native",
+        ];
+        let with = |extra: &[&str]| {
+            let mut v = argv(&base);
+            v.extend(extra.iter().map(|s| s.to_string()));
+            v
+        };
+        for bad in [
+            // Hardening flags merge rejects (exit 6 live) and other
+            // conversion-only flags.
+            with(&["--no-config"]),
+            with(&["--offline"]),
+            with(&["--diagnostics=json"]),
+            with(&["--data-dir=/tmp/data"]),
+            with(&["--allow-network"]),
+            with(&["--trust-config"]),
+            with(&["--lua-filter=/tmp/x.lua"]),
+            // Shapes the app never builds.
+            with(&["--jobs=4"]),
+            with(&["-j", "4"]),
+            with(&["-s"]),
+            with(&["--strict=true"]),
+            with(&["--sandbox=false"]),
+            with(&["--css=https://example.com/style.css"]),
+            with(&["--css=style.css"]),
+            with(&["--css=/tmp/style.txt"]),
+            with(&["--template=layout.html"]),
+            with(&["--data=/tmp/other.csv"]), // duplicate
+            with(&["--filename=../{{name}}.pdf"]),
+            with(&["--filename=/tmp/{{name}}.pdf"]),
+            with(&["--filename={{name}}.pdf", "--filename={{name}}.pdf"]),
+            // Sheet/range on CSV data; PDF flags on non-PDF output.
+            with(&["--sheet=Sheet1"]),
+            with(&["--range=A1:B2"]),
+            argv(&[
+                "merge",
+                "/tmp/letter.md",
+                "--data=/tmp/people.csv",
+                "--output-dir=/tmp/out",
+                "-t",
+                "docx",
+                "--pdf-preset=letter",
+                "--keep-going",
+                "--sandbox",
+                "--json",
+            ]),
+            argv(&[
+                "merge",
+                "/tmp/letter.md",
+                "--data=/tmp/people.csv",
+                "--output-dir=/tmp/out",
+                "-t",
+                "pdf",
+                "--pdf-engine=typst",
+                "--keep-going",
+                "--sandbox",
+                "--json",
+            ]),
+            // Missing mandatory pieces.
+            argv(&[
+                "merge",
+                "/tmp/letter.md",
+                "--output-dir=/tmp/out",
+                "-t",
+                "pdf",
+                "--keep-going",
+                "--sandbox",
+                "--json",
+            ]),
+            argv(&[
+                "merge",
+                "/tmp/letter.md",
+                "--data=/tmp/people.csv",
+                "--output-dir=/tmp/out",
+                "-t",
+                "pdf",
+                "--keep-going",
+                "--json",
+            ]),
+            argv(&[
+                "merge",
+                "/tmp/letter.md",
+                "--data=/tmp/people.csv",
+                "--output-dir=/tmp/out",
+                "-t",
+                "pdf",
+                "--sandbox",
+                "--json",
+            ]),
+            argv(&[
+                "merge",
+                "/tmp/letter.md",
+                "--data=/tmp/people.csv",
+                "--output-dir=/tmp/out",
+                "-t",
+                "pdf",
+                "--keep-going",
+                "--sandbox",
+            ]),
+            // Separate-token value forms and glued short forms.
+            argv(&[
+                "merge",
+                "/tmp/letter.md",
+                "--data",
+                "/tmp/people.csv",
+                "--output-dir=/tmp/out",
+                "-t",
+                "pdf",
+                "--keep-going",
+                "--sandbox",
+                "--json",
+            ]),
+            argv(&[
+                "merge",
+                "/tmp/letter.md",
+                "--data=/tmp/people.csv",
+                "--output-dir=/tmp/out",
+                "-t=pdf",
+                "--keep-going",
+                "--sandbox",
+                "--json",
+            ]),
+            // Two templates / relative paths.
+            argv(&[
+                "merge",
+                "/tmp/a.md",
+                "/tmp/b.md",
+                "--data=/tmp/people.csv",
+                "--output-dir=/tmp/out",
+                "-t",
+                "pdf",
+                "--keep-going",
+                "--sandbox",
+                "--json",
+            ]),
+            argv(&[
+                "merge",
+                "/tmp/letter.md",
+                "--data=people.csv",
+                "--output-dir=/tmp/out",
+                "-t",
+                "pdf",
+                "--keep-going",
+                "--sandbox",
+                "--json",
+            ]),
+        ] {
+            assert!(validate_argv(&bad).is_err(), "{bad:?} should be refused");
+        }
+        // Pattern validator: filter pipes inside {{…}} are fine,
+        // reserved characters outside are not.
+        assert!(validate_filename_pattern("{{name | slug}}.pdf").is_ok());
+        assert!(validate_filename_pattern("letters/{{name}}.pdf").is_ok());
+        assert!(validate_filename_pattern("{{name}}|x.pdf").is_err());
+        assert!(validate_filename_pattern("{{name}.pdf").is_err());
+        assert!(validate_xlsx_range("A1:D50").is_ok());
+        assert!(validate_xlsx_range("B2").is_ok());
+        assert!(validate_xlsx_range("foo").is_err());
+        assert!(validate_xlsx_range("A0:B2").is_err());
+        assert!(validate_sheet_name("Sheet1").is_ok());
+        assert!(validate_sheet_name("2").is_ok());
+        assert!(validate_sheet_name("0").is_err());
+    }
+
+    #[test]
     fn ocr_command_splitter_matches_engine_quoting() {
         assert_eq!(
             split_ocr_command("\"/a b/c\" --lang ara+eng").unwrap(),
@@ -1478,8 +2048,10 @@ mod tests {
         assert!(validate_argv(&argv).is_ok());
         // 73 + phase D: report, verify, term, pattern, ignore-case,
         // exit-code (each value-restricted + category-restricted)
-        // + item 8: clean-markup, no-cache, ocr (shape-locked).
-        assert_eq!(ALLOWED_LONG_FLAGS.len(), 82);
+        // + item 8: clean-markup, no-cache, ocr (shape-locked)
+        // + item 9: data, data-format, sheet, range, filename, css,
+        // strict (mail merge; value- + category-restricted).
+        assert_eq!(ALLOWED_LONG_FLAGS.len(), 89);
         assert_eq!(FORBIDDEN_FLAGS.len(), 6);
     }
 

@@ -846,6 +846,62 @@ export interface EmitLlmsTxtResult {
   truncated_stderr: boolean;
 }
 
+/* --- Item 9: mail merge (engine `merge`; NOT the Editor's
+ * document merge above) --- */
+
+export interface MailMergeRequest {
+  template_path: string;
+  data_path: string;
+  output_dir: string;
+  /** e.g. "{{name | slug}}-{{@index}}.pdf"; null = engine default. */
+  filename_pattern?: string | null;
+  from_format?: string | null;
+  to_format: string;
+  /** csv | tsv | json | yaml | yml | xlsx; null = from extension. */
+  data_format?: string | null;
+  /** XLSX only: worksheet name or 1-based index. */
+  sheet?: string | null;
+  /** XLSX only: A1 notation, e.g. "A1:D50". */
+  range?: string | null;
+  standalone: boolean;
+  /** Fail rows with undefined {{placeholders}} (default on). */
+  strict: boolean;
+  /** Local layout template file only (never a URL). */
+  layout_template_path?: string | null;
+  /** Local .css file only (never a URL). */
+  css_path?: string | null;
+  pdf_preset?: string | null;
+  pdf_standard?: string | null;
+}
+
+export interface MailMergeFile {
+  index: number;
+  path: string;
+  relative: string;
+  format: string;
+  bytes: number;
+}
+
+export interface MailMergeRowError {
+  index: number;
+  path: string;
+  error: string;
+}
+
+export interface MailMergeResult {
+  rendered: number;
+  failed: number;
+  total: number;
+  dry_run: boolean;
+  output_dir: string;
+  elapsed_ms: number;
+  files: MailMergeFile[];
+  errors: MailMergeRowError[];
+  exit_code: number | null;
+  truncated_stdout: boolean;
+  truncated_stderr: boolean;
+}
+
 /* ------------------------------------------------------------------ */
 /* Invoke wrappers                                                     */
 /* ------------------------------------------------------------------ */
@@ -887,6 +943,13 @@ export const api = {
   /** The engine's real build --emit-llms-txt (item 8). */
   emitLlmsTxt: (req: EmitLlmsTxtRequest) =>
     invoke<EmitLlmsTxtResult>("emit_llms_txt", { req }),
+  /** Mail-merge dry-run preview (item 9): planned files + row
+   * errors, writes nothing. */
+  previewMailMerge: (req: MailMergeRequest) =>
+    invoke<MailMergeResult>("preview_mail_merge", { req }),
+  /** The writing mail-merge run as a background job (item 9). */
+  submitMailMerge: (req: MailMergeRequest) =>
+    invoke<Job>("submit_mail_merge", { req }),
   inspectDocument: (path: string) => invoke<InspectResult>("inspect_document", { path }),
   documentLinks: (path: string) => invoke<DocumentLinksResult>("document_links", { path }),
   extractAssets: (path: string, output_dir: string) =>

@@ -26,6 +26,7 @@ export type PageId =
   | "compare"
   | "chunk"
   | "extract"
+  | "mail-merge"
   | "inspect"
   | "history"
   | "editor"

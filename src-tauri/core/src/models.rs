@@ -1007,6 +1007,136 @@ pub struct EmitLlmsTxtResult {
 }
 
 // ---------------------------------------------------------------------------
+// Mail merge (medium tier, item 9) — engine `merge` subcommand.
+// NOT the Editor's document merge (`MergeRequest` below, pure-Rust
+// joining of Markdown files): mail merge renders ONE template once
+// per data row into many output documents.
+// ---------------------------------------------------------------------------
+
+/// Request body for `preview_mail_merge` (dry-run) and
+/// `submit_mail_merge` (background job). The backend always adds
+/// `--sandbox --keep-going --json` and hardening's
+/// `--compat=native`; `--css`/`--template` accept local files only
+/// (a URL is refused — it is not an existing local file).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MailMergeRequest {
+    /// Template document with Mustache placeholders (`{{field}}`).
+    pub template_path: String,
+    /// Dataset: CSV / TSV / JSON / YAML / XLSX (one row per output).
+    pub data_path: String,
+    /// Folder the generated documents are written into.
+    pub output_dir: String,
+    /// Output filename pattern, e.g. `{{name | slug}}-{{@index}}.pdf`.
+    /// `None`/empty = engine default `row-{{@index}}.EXT`.
+    #[serde(default)]
+    pub filename_pattern: Option<String>,
+    /// Template input format; `None` = engine detects from extension.
+    #[serde(default)]
+    pub from_format: Option<String>,
+    /// Output format (`pdf`, `docx`, `html`, `markdown`, …).
+    #[serde(default = "default_mail_merge_format")]
+    pub to_format: String,
+    /// Data format override: csv | tsv | json | yaml | yml | xlsx.
+    /// `None` = detect from the data file extension.
+    #[serde(default)]
+    pub data_format: Option<String>,
+    /// XLSX worksheet name or 1-based index (XLSX data only).
+    #[serde(default)]
+    pub sheet: Option<String>,
+    /// XLSX cell range in A1 notation, e.g. `A1:D50` (XLSX only).
+    #[serde(default)]
+    pub range: Option<String>,
+    /// Engine `--standalone` (complete documents, e.g. HTML).
+    #[serde(default)]
+    pub standalone: bool,
+    /// Engine `--strict`: fail a row whose `{{placeholder}}` is
+    /// undefined instead of rendering it blank. Default ON — a
+    /// silently blank name on a letter is worse than an error;
+    /// `{{#if}}` guards stay exempt (verified v0.3.0).
+    #[serde(default = "default_true")]
+    pub strict: bool,
+    /// Optional local layout template file (engine `--template`).
+    #[serde(default)]
+    pub layout_template_path: Option<String>,
+    /// Optional local stylesheet file (engine `--css`, HTML/PDF).
+    /// Local `.css` file only — never a URL.
+    #[serde(default)]
+    pub css_path: Option<String>,
+    /// Embedded-PDF layout preset (PDF output only).
+    #[serde(default)]
+    pub pdf_preset: Option<String>,
+    /// PDF standard (PDF output only): a-2b | a-2u | ua-1.
+    #[serde(default)]
+    pub pdf_standard: Option<String>,
+}
+
+fn default_mail_merge_format() -> String {
+    "pdf".to_string()
+}
+
+impl Default for MailMergeRequest {
+    fn default() -> Self {
+        Self {
+            template_path: String::new(),
+            data_path: String::new(),
+            output_dir: String::new(),
+            filename_pattern: None,
+            from_format: None,
+            to_format: default_mail_merge_format(),
+            data_format: None,
+            sheet: None,
+            range: None,
+            standalone: false,
+            strict: true,
+            layout_template_path: None,
+            css_path: None,
+            pdf_preset: None,
+            pdf_standard: None,
+        }
+    }
+}
+
+/// One planned/written mail-merge output file (engine `--json`
+/// `files[]` entry). `index` is the 0-based data row.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MailMergeFile {
+    pub index: u64,
+    pub path: String,
+    pub relative: String,
+    pub format: String,
+    pub bytes: u64,
+}
+
+/// One failed mail-merge row (engine `--json` `errors[]` entry).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MailMergeRowError {
+    pub index: u64,
+    pub path: String,
+    pub error: String,
+}
+
+/// Result of a mail-merge dry-run preview or a finished mail-merge
+/// job (the job stores this shape in `result_json`). A preview has
+/// `dry_run: true` and wrote nothing; `files` is then the plan.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MailMergeResult {
+    pub rendered: u64,
+    pub failed: u64,
+    pub total: u64,
+    pub dry_run: bool,
+    pub output_dir: String,
+    pub elapsed_ms: u64,
+    pub files: Vec<MailMergeFile>,
+    #[serde(default)]
+    pub errors: Vec<MailMergeRowError>,
+    pub exit_code: Option<i32>,
+    #[serde(default)]
+    pub truncated_stdout: bool,
+    #[serde(default)]
+    pub truncated_stderr: bool,
+}
+
+// ---------------------------------------------------------------------------
 // Documents (Phase 2): headings, frontmatter, merge / split
 // ---------------------------------------------------------------------------
 

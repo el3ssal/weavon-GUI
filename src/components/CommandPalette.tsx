@@ -41,6 +41,7 @@ export function CommandPalette({
       { id: "compare", label: t("navCompare") },
       { id: "chunk", label: t("navChunk") },
       { id: "extract", label: t("navExtract") },
+      { id: "mail-merge", label: t("navMailMerge") },
       { id: "inspect", label: t("navInspect") },
       { id: "history", label: t("navHistory") },
       { id: "editor", label: t("navEditor") },

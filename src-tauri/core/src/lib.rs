@@ -23,6 +23,7 @@
 //! - [`backup`] — backup export/import (one JSON document).
 //! - [`ocr`] — OCR via an external engine (Tesseract; diagnostics-first).
 //! - [`extract`] — clean extraction, PDF reading, scanned-PDF OCR, llms.txt.
+//! - [`mail_merge`] — mail merge: one template per data row (engine `merge`).
 //! - [`pdf_images`] — embedded page-image extraction for scanned-PDF OCR.
 //! - [`citations`] — `.bib` parsing, `[@key]` insertion, engine citeproc render.
 //! - [`regex_tools`] — regex find/replace with preview (confirm to apply).
@@ -53,6 +54,7 @@ pub mod fonts;
 pub mod hotkey;
 pub mod inspect_extras;
 pub mod jobs;
+pub mod mail_merge;
 pub mod markdown;
 pub mod metadata;
 pub mod mobile;

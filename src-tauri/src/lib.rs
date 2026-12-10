@@ -28,14 +28,14 @@ use weavon_gui_core::models::{
     DocumentContent, DocumentLinksResult, EmitLlmsTxtRequest, EmitLlmsTxtResult, EngineStatus,
     EngineTemplate, ExtractAssetsResult, ExtractRequest, ExtractResult, FormatOptions,
     FormatPreviewResult, Frontmatter, FrontmatterField, Heading, HotkeyStatus, InspectResult,
-    InspectSectionResult, Job, LibraryItem, LintOptions, LintResult, LlmsTxtResult, MergeRequest,
-    MetadataPreview, MetadataStripResult, OcrDiagnostics, OcrRequest, PackageRepoRequest,
-    PdfDiagnostics, Preset, PreviewResult, PrintPreview, PublishExportRequest, PublishTarget,
-    RecentFile, RedactRequest, RedactResult, RegexApplyResult, RegexPreviewResult,
-    RenderCitationsResult, RenderPreviewRequest, SanitizeResult, SarifExportResult,
-    SavePresetRequest, ScaffoldResult, SearchIndexStats, SearchResult, Settings, SnapshotInfo,
-    SplitRequest, TextFileContent, TtsDiagnostics, UserTemplate, WatchEvent, WatchFolder,
-    WorkflowDef,
+    InspectSectionResult, Job, LibraryItem, LintOptions, LintResult, LlmsTxtResult,
+    MailMergeRequest, MailMergeResult, MergeRequest, MetadataPreview, MetadataStripResult,
+    OcrDiagnostics, OcrRequest, PackageRepoRequest, PdfDiagnostics, Preset, PreviewResult,
+    PrintPreview, PublishExportRequest, PublishTarget, RecentFile, RedactRequest, RedactResult,
+    RegexApplyResult, RegexPreviewResult, RenderCitationsResult, RenderPreviewRequest,
+    SanitizeResult, SarifExportResult, SavePresetRequest, ScaffoldResult, SearchIndexStats,
+    SearchResult, Settings, SnapshotInfo, SplitRequest, TextFileContent, TtsDiagnostics,
+    UserTemplate, WatchEvent, WatchFolder, WorkflowDef,
 };
 use weavon_gui_core::now_iso;
 use weavon_gui_core::portable::PortableStatus;
@@ -315,6 +315,35 @@ async fn read_pdf_document(
     })
     .await
     .map_err(|e| format!("PDF read task failed: {e}"))?
+}
+
+/// Mail-merge dry-run preview (item 9): renders every data row and
+/// reports the planned files + row errors, writing nothing. Async:
+/// a large dataset renders in full before the report returns. Not
+/// the Editor's document merge (`submit_merge`).
+#[tauri::command]
+async fn preview_mail_merge(
+    state: tauri::State<'_, AppState>,
+    req: MailMergeRequest,
+) -> Result<MailMergeResult, String> {
+    let engine = state.manager.engine().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        weavon_gui_core::mail_merge::preview_mail_merge(&engine, &req)
+    })
+    .await
+    .map_err(|e| format!("mail merge preview task failed: {e}"))?
+}
+
+/// Submit the writing mail-merge run as a background job (item 9).
+/// The UI only offers this after a dry-run preview of the same
+/// request; the job stores the engine's JSON report in
+/// `result_json`.
+#[tauri::command]
+fn submit_mail_merge(
+    state: tauri::State<'_, AppState>,
+    req: MailMergeRequest,
+) -> Result<Job, String> {
+    state_manager(&state).submit_mail_merge(req)
 }
 
 /// The engine's real `build --emit-llms-txt` (item 8) over chosen
@@ -1825,6 +1854,8 @@ pub fn run() {
             audit_document,
             extract_document,
             read_pdf_document,
+            preview_mail_merge,
+            submit_mail_merge,
             emit_llms_txt,
             inspect_document,
             document_links,

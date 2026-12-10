@@ -15,6 +15,7 @@ import { Reader } from "./pages/Reader";
 import { Compare } from "./pages/Compare";
 import { Chunk } from "./pages/Chunk";
 import { Extract } from "./pages/Extract";
+import { MailMerge } from "./pages/MailMerge";
 import { Inspect } from "./pages/Inspect";
 import { History } from "./pages/History";
 import { Editor } from "./pages/Editor";
@@ -50,6 +51,10 @@ function Shell() {
       } else if (current === "extract") {
         queueDrop(current, paths.slice(0, 1));
         if (paths.length > 1) pushToast(t("dropFirstOnly"), "info");
+      } else if (current === "mail-merge") {
+        // Template + data: the page routes each by extension.
+        queueDrop(current, paths.slice(0, 2));
+        if (paths.length > 2) pushToast(t("dropFirstOnly"), "info");
       } else if (current === "library") {
         // Library itself toasts how many were actually added.
         queueDrop(current, paths);
@@ -179,6 +184,7 @@ function Shell() {
           {page === "compare" ? <Compare /> : null}
           {page === "chunk" ? <Chunk /> : null}
           {page === "extract" ? <Extract /> : null}
+          {page === "mail-merge" ? <MailMerge /> : null}
           {page === "inspect" ? <Inspect /> : null}
           {page === "history" ? <History /> : null}
           {page === "editor" ? <Editor /> : null}

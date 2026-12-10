@@ -10,6 +10,38 @@ All notable changes to weavon-GUI are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added — Mail merge (2026-12-10)
+
+- New **Mail merge** page (18th page, en/ar): one template
+  (`{{field}}` placeholders, `{{#if}}`/`{{#each}}`, `slug` filter)
+  rendered once per data row — CSV/TSV/JSON/YAML/XLSX, with XLSX
+  worksheet + A1 range — into many documents. Filename pattern,
+  output format, strict placeholders (default on), standalone,
+  local-only layout template / `.css` stylesheet, PDF
+  preset/standard. Distinct in name and code from the Editor's
+  document merge, which joins files into one.
+- **Preview first, always**: a dry run lists the planned files and
+  row errors and writes nothing (the output folder is not even
+  created); generation unlocks only for exactly the previewed
+  setup — the engine overwrites same-named outputs without
+  asking — and runs as a cancellable background job whose report
+  (rendered/failed/total, written files, row errors) lands in
+  History; a partial failure is a failed job with the report kept.
+- New `merge` argv category: `--sandbox`/`--keep-going`/`--json`
+  mandatory, `--css`/`--template` absolute local paths only (a
+  `--css` URL is refused), sheet/range XLSX-only, PDF flags
+  PDF-only, duplicates/`--jobs` refused. Merge rejects
+  `--no-config`/`--offline`/`--diagnostics`/`--data-dir` (exit 6,
+  verified live), so hardening is `--compat=native` only with
+  offline on `WEAVON_OFFLINE=1` — and the app-data Arabic font
+  pack does not reach mail-merge PDFs, which the page states.
+  Allowlist grows to 89 long flags. Details: `docs/MAIL_MERGE.md`.
+- Verified live against the pinned v0.3.0 binary (dry-run JSON,
+  exit 0/1, strict vs `{{#if}}`, duplicate/traversal/
+  input-overwrite row errors, bare-only booleans) and by unit +
+  integration tests. Windows GUI behaviour still awaits the
+  owner's Windows run; CI compiles and tests on Windows.
+
 ### Added — Extract + PDF reader + scanned-PDF OCR + real llms.txt (2026-12-10)
 
 - New **Extract** page (17th page, en/ar): engine `extract` to
