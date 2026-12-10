@@ -17,6 +17,7 @@ import { Chunk } from "./pages/Chunk";
 import { Extract } from "./pages/Extract";
 import { MailMerge } from "./pages/MailMerge";
 import { Project } from "./pages/Project";
+import { Live } from "./pages/Live";
 import { Inspect } from "./pages/Inspect";
 import { History } from "./pages/History";
 import { Editor } from "./pages/Editor";
@@ -187,6 +188,7 @@ function Shell() {
           {page === "extract" ? <Extract /> : null}
           {page === "mail-merge" ? <MailMerge /> : null}
           {page === "project" ? <Project /> : null}
+          {page === "live" ? <Live /> : null}
           {page === "inspect" ? <Inspect /> : null}
           {page === "history" ? <History /> : null}
           {page === "editor" ? <Editor /> : null}

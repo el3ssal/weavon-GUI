@@ -973,6 +973,55 @@ export interface ProjectBuildResult {
   outputs_truncated: boolean;
 }
 
+
+/* Live watch / preview sessions (item 11). Long-lived engine
+ * processes owned by the backend, not jobs: no timeout, explicit
+ * stop, killed on app exit. */
+export type LiveKind = "watch" | "preview";
+export type LiveState = "starting" | "running" | "stopping" | "exited" | "failed";
+
+export interface LiveSession {
+  id: string;
+  kind: LiveKind;
+  state: LiveState;
+  input_path: string;
+  output_path: string | null;
+  format: string | null;
+  /** Validated http://127.0.0.1:<port>/ (preview only). */
+  url: string | null;
+  started_at: string;
+  rebuild_count: number;
+  last_event: string | null;
+  last_event_at: string | null;
+  last_error: string | null;
+  exit_code: number | null;
+  log_tail: string[];
+}
+
+export interface WatchRequest {
+  input_path: string;
+  output_path: string;
+  from_format?: string | null;
+  to_format?: string | null;
+  interval_ms?: number | null;
+  standalone?: boolean;
+}
+
+export interface PreviewRequest {
+  input_path: string;
+  from_format?: string | null;
+  format?: string | null;
+  /** Slides only: explicit acceptance that the browser loads
+   * reveal.js from unpkg (network). Backend refuses without it. */
+  acknowledge_network?: boolean;
+}
+
+export interface PreviewCursor {
+  line: number | null;
+  end_line: number | null;
+  file: string | null;
+}
+
 /* ------------------------------------------------------------------ */
 /* Invoke wrappers                                                     */
 /* ------------------------------------------------------------------ */
@@ -990,6 +1039,15 @@ export const api = {
     invoke<ArabicFontInstall>("arabic_font_install_from_folder", { from_dir }),
 
   submitConvert: (req: ConvertRequest) => invoke<Job>("submit_convert", { req }),
+  liveStartWatch: (req: WatchRequest) => invoke<LiveSession>("live_start_watch", { req }),
+  liveStartPreview: (req: PreviewRequest) =>
+    invoke<LiveSession>("live_start_preview", { req }),
+  liveStop: (id: string) => invoke<LiveSession>("live_stop", { id }),
+  liveList: () => invoke<LiveSession[]>("live_list"),
+  liveSyncLine: (id: string, line: number) => invoke<void>("live_sync_line", { id, line }),
+  liveCursor: (id: string) => invoke<PreviewCursor>("live_cursor", { id }),
+  /** Opens the session's validated loopback URL in the browser. */
+  liveOpenPreview: (id: string) => invoke<string>("live_open_preview", { id }),
   /** Loss audit before converting; informational, never blocks. */
   auditDocument: (req: AuditRequest) => invoke<AuditResult>("audit_document", { req }),
   submitChunk: (req: ChunkRequest) => invoke<Job>("submit_chunk", { req }),

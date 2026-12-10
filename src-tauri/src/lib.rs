@@ -20,6 +20,9 @@ use weavon_gui_core::db::Database;
 use weavon_gui_core::engine::Engine;
 use weavon_gui_core::fonts::{ArabicFontInstall, ArabicFontStatus};
 use weavon_gui_core::jobs::{self, JobManager};
+use weavon_gui_core::live::{
+    LiveManager, LiveSession, PreviewCursor, PreviewRequest, WatchRequest,
+};
 use weavon_gui_core::mobile::plugins::{Permission, PluginManifest, PolicyDecision, PolicyStore};
 use weavon_gui_core::models::{
     AiDiagnostics, AiEditDecision, AiEditPreview, AiKeyStatus, AiProvider, AuditRequest,
@@ -59,6 +62,10 @@ pub struct AppState {
     /// emitted, so files passed at first launch — before the frontend
     /// has loaded and subscribed — are not lost.
     pub pending_open_files: Arc<Mutex<Vec<String>>>,
+    /// Live watch/preview sessions (item 11): long-lived engine
+    /// processes owned outside the job system. Stopped on app
+    /// exit so no engine process outlives the app.
+    pub live: Arc<LiveManager>,
     /// Storage layout resolved at startup (installed AppData vs
     /// portable `data/` next to the exe vs read-only fallback).
     /// Immutable for the process lifetime; shown in Settings.
@@ -392,6 +399,87 @@ async fn emit_llms_txt(
     })
     .await
     .map_err(|e| format!("llms.txt task failed: {e}"))?
+}
+
+/// Start (or return the running) live watch session (item 11):
+/// the engine re-converts on every dependency change until the
+/// user stops it. Not a job — no timeout, no DB row.
+#[tauri::command]
+fn live_start_watch(
+    state: tauri::State<'_, AppState>,
+    req: WatchRequest,
+) -> Result<LiveSession, String> {
+    state.live.start_watch(&req)
+}
+
+/// Start (or return the running) live preview session (item 11).
+/// Blocks on a worker thread until the validated loopback URL is
+/// announced. Slides needs `acknowledge_network` (unpkg).
+#[tauri::command]
+async fn live_start_preview(
+    state: tauri::State<'_, AppState>,
+    req: PreviewRequest,
+) -> Result<LiveSession, String> {
+    let live = Arc::clone(&state.live);
+    tauri::async_runtime::spawn_blocking(move || live.start_preview(&req))
+        .await
+        .map_err(|e| format!("preview task failed: {e}"))?
+}
+
+#[tauri::command]
+async fn live_stop(state: tauri::State<'_, AppState>, id: String) -> Result<LiveSession, String> {
+    let live = Arc::clone(&state.live);
+    tauri::async_runtime::spawn_blocking(move || live.stop(&id))
+        .await
+        .map_err(|e| format!("live stop task failed: {e}"))?
+}
+
+#[tauri::command]
+fn live_list(state: tauri::State<'_, AppState>) -> Vec<LiveSession> {
+    state.live.list()
+}
+
+/// Editor → preview scroll sync (`POST /sync` via the backend;
+/// the frontend never supplies a URL or port).
+#[tauri::command]
+async fn live_sync_line(
+    state: tauri::State<'_, AppState>,
+    id: String,
+    line: u32,
+) -> Result<(), String> {
+    let live = Arc::clone(&state.live);
+    tauri::async_runtime::spawn_blocking(move || live.sync_line(&id, line))
+        .await
+        .map_err(|e| format!("preview sync task failed: {e}"))?
+}
+
+/// Preview → editor cursor (`GET /cursor` via the backend).
+#[tauri::command]
+async fn live_cursor(
+    state: tauri::State<'_, AppState>,
+    id: String,
+) -> Result<PreviewCursor, String> {
+    let live = Arc::clone(&state.live);
+    tauri::async_runtime::spawn_blocking(move || live.cursor(&id))
+        .await
+        .map_err(|e| format!("preview cursor task failed: {e}"))?
+}
+
+/// Open a running preview in the default browser. The URL comes
+/// from the session and is re-validated as strict loopback in
+/// core before the opener sees it; `--open` is never passed to
+/// the engine.
+#[tauri::command]
+fn live_open_preview(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+    id: String,
+) -> Result<String, String> {
+    let url = state.live.preview_url(&id)?;
+    app.opener()
+        .open_url(url.clone(), None::<&str>)
+        .map_err(|e| format!("cannot open preview: {e}"))?;
+    Ok(url)
 }
 
 #[tauri::command]
@@ -1771,6 +1859,7 @@ pub fn run() {
             }
 
             let manager = Arc::new(JobManager::new(engine.clone(), Arc::clone(&db)));
+            let live = Arc::new(LiveManager::new(engine.clone()));
             let registry = Arc::new(CapabilityRegistry::new(engine));
 
             // Register the stored global hotkey. A failure (another app
@@ -1816,6 +1905,7 @@ pub fn run() {
                 })),
                 tray_available: Arc::clone(&tray_available),
                 pending_open_files: Arc::new(Mutex::new(Vec::new())),
+                live,
                 portable: portable.clone(),
             });
 
@@ -1893,6 +1983,13 @@ pub fn run() {
             set_project_trust,
             submit_project_build,
             emit_llms_txt,
+            live_start_watch,
+            live_start_preview,
+            live_stop,
+            live_list,
+            live_sync_line,
+            live_cursor,
+            live_open_preview,
             inspect_document,
             document_links,
             extract_assets,
@@ -1984,6 +2081,19 @@ pub fn run() {
             list_plugins,
             set_plugin_permission
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app, event| {
+            // Live watch/preview engine processes must never
+            // outlive the app (item 11): kill them all on exit,
+            // however the exit was triggered (window close, tray
+            // Quit, OS shutdown request).
+            if matches!(
+                event,
+                tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit
+            ) && let Some(state) = app.try_state::<AppState>()
+            {
+                state.live.stop_all();
+            }
+        });
 }
