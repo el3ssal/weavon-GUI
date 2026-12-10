@@ -10,6 +10,31 @@ All notable changes to weavon-GUI are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added — Autostart + update check (2026-12-10)
+
+- **Start with Windows (opt-in, default off)** in Settings →
+  Startup & updates, via the official `tauri-plugin-autostart`
+  registered from Rust only (no JS bindings, no capability
+  permissions — same pattern as tray/hotkey/single-instance). The
+  state shown is read back from the OS registration, so removing it
+  in Task Manager is reported honestly. Portable runs cannot enable
+  it (the registration stores the exe path and a portable folder is
+  meant to move; disabling always works). **Start hidden in the
+  tray** is a separate explicit opt-in that only applies to
+  Windows-started launches and only when a tray icon exists;
+  manual launches always show the window, and an autostart launch
+  that finds the app already running does not foreground it.
+- **Lightweight update check (notify only)** for the app and the
+  pinned engine: asks GitHub for each repo's latest release and
+  compares versions. Manual check is consented by the button press;
+  periodic checks are a separate opt-in (default off, at most once
+  a day, enforced in Rust) — both separate from the engine-network
+  setting. Nothing is downloaded or installed, there is no silent
+  update, and the engine pin never changes by itself. The app has
+  published no release yet and says so honestly instead of claiming
+  "up to date". Latest engine release is still v0.3.0 (verified
+  2026-12-10), pin unchanged. See `docs/AUTOSTART_UPDATES.md`.
+
 ### Added — Diagrams & charts (2026-12-10)
 
 - Convert and the Editor preview can draw **diagram fences**

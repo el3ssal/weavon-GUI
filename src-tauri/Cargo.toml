@@ -47,6 +47,12 @@ tauri-plugin-global-shortcut = "2"
 # the global-shortcut plugin, registered from Rust only — no
 # JavaScript bindings and no capability permissions are granted.
 tauri-plugin-single-instance = "2"
+# Autostart ("start with Windows", item 15): official Tauri plugin
+# (Apache-2.0 OR MIT), desktop-only like the plugins above, registered
+# from Rust only — no JavaScript bindings and no capability
+# permissions are granted. Opt-in: nothing is registered until the
+# user enables it in Settings (see core `autostart`).
+tauri-plugin-autostart = "2"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

@@ -636,6 +636,26 @@ pub struct Settings {
     /// so settings stored by older versions load as offline.
     #[serde(default)]
     pub allow_engine_network: bool,
+    /// Start with Windows (autostart). Opt-in, default OFF. This is a
+    /// mirror of the OS registration for display/backup; the live
+    /// `is_enabled()` state is the source of truth (see
+    /// `crate::autostart`). Changed only through the dedicated
+    /// autostart command, which does the OS registration first.
+    #[serde(default)]
+    pub autostart_enabled: bool,
+    /// When started by Windows autostart, start hidden in the tray.
+    /// Separate explicit opt-in, default OFF: an autostart launch
+    /// shows the window normally unless this is on (and a tray icon
+    /// exists). Manual launches always show the window.
+    #[serde(default)]
+    pub autostart_minimized: bool,
+    /// Periodic update checks (at most once a day). Opt-in, default
+    /// OFF, and separate from `allow_engine_network`: this governs
+    /// only the app asking GitHub for the latest app/engine release
+    /// versions. A manual check in Settings is consented by the
+    /// button press itself. Checks never download or install.
+    #[serde(default)]
+    pub periodic_update_check: bool,
 }
 
 fn default_true() -> bool {
@@ -660,6 +680,9 @@ impl Default for Settings {
             close_to_tray: false,
             minimize_to_tray: false,
             allow_engine_network: false,
+            autostart_enabled: false,
+            autostart_minimized: false,
+            periodic_update_check: false,
         }
     }
 }

@@ -12,9 +12,12 @@ use std::sync::{Arc, Mutex};
 use tauri::Emitter;
 use tauri::Manager;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
+use tauri_plugin_autostart::ManagerExt as AutostartManagerExt;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use tauri_plugin_opener::OpenerExt;
 use weavon_gui_core::ai::{AiEditStore, KeyringSecretStore};
+use weavon_gui_core::autostart::AutostartStatus;
 use weavon_gui_core::capabilities::CapabilityRegistry;
 use weavon_gui_core::db::Database;
 use weavon_gui_core::engine::Engine;
@@ -43,6 +46,7 @@ use weavon_gui_core::models::{
 };
 use weavon_gui_core::now_iso;
 use weavon_gui_core::portable::PortableStatus;
+use weavon_gui_core::updates::UpdateCheckResult;
 
 /// Shared app state, built once in `setup()`.
 pub struct AppState {
@@ -783,6 +787,206 @@ fn setup_tray(app: &tauri::AppHandle, language: &str) -> Result<(), String> {
 #[tauri::command]
 fn get_portable_status(state: tauri::State<'_, AppState>) -> PortableStatus {
     state.portable.clone()
+}
+
+// ---------------------------------------------------------------------------
+// Autostart (start with Windows) + update check (item 15)
+//
+// Autostart is driven from Rust only through the official plugin: the
+// frontend gets no autostart capability permissions, it only calls
+// these two commands. The OS registration (`is_enabled()`) is the
+// source of truth; the persisted setting is a mirror. The update
+// check is notification-only — it never downloads or installs, and
+// the engine pin is never upgraded by it (see core `updates`).
+// ---------------------------------------------------------------------------
+
+fn autostart_supported() -> bool {
+    cfg!(not(any(target_os = "android", target_os = "ios")))
+}
+
+/// Live autostart state for Settings. A query failure is reported in
+/// `error`, never dressed up as "disabled".
+#[tauri::command]
+fn get_autostart_status(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+) -> AutostartStatus {
+    let portable = state.portable.is_portable();
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        return match app.autolaunch().is_enabled() {
+            Ok(enabled) => AutostartStatus {
+                supported: true,
+                enabled,
+                portable,
+                error: None,
+            },
+            Err(e) => AutostartStatus {
+                supported: true,
+                enabled: false,
+                portable,
+                error: Some(format!("could not read the Windows autostart state: {e}")),
+            },
+        };
+    }
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    {
+        let _ = &app;
+        return AutostartStatus {
+            supported: false,
+            enabled: false,
+            portable,
+            error: None,
+        };
+    }
+}
+
+/// Enable/disable start-with-Windows. The OS registration happens
+/// first and is verified by reading it back; only then is the mirror
+/// setting persisted. Enabling from a portable run is refused (core
+/// `autostart::check_autostart_change`); disabling always works.
+#[tauri::command]
+fn set_autostart(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+    enabled: bool,
+) -> Result<AutostartStatus, String> {
+    if !autostart_supported() {
+        return Err("start with Windows is not supported on this platform".to_string());
+    }
+    weavon_gui_core::autostart::check_autostart_change(enabled, state.portable.is_portable())?;
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        let manager = app.autolaunch();
+        if enabled {
+            manager
+                .enable()
+                .map_err(|e| format!("could not enable start with Windows: {e}"))?;
+        } else {
+            manager
+                .disable()
+                .map_err(|e| format!("could not disable start with Windows: {e}"))?;
+        }
+        let actual = manager
+            .is_enabled()
+            .map_err(|e| format!("could not verify the Windows autostart state: {e}"))?;
+        if actual != enabled {
+            return Err(format!(
+                "Windows autostart state did not change (still {})",
+                if actual { "enabled" } else { "disabled" }
+            ));
+        }
+        // Persist the mirror. If that fails, roll the OS registration
+        // back so the two never disagree silently.
+        let db = state_manager(&state).db().clone();
+        let mut settings = db.get_settings()?;
+        settings.autostart_enabled = enabled;
+        if let Err(e) = db.save_settings(&settings) {
+            let _ = if enabled {
+                manager.disable()
+            } else {
+                manager.enable()
+            };
+            return Err(format!(
+                "autostart changed but the setting could not be saved (rolled back): {e}"
+            ));
+        }
+        return Ok(AutostartStatus {
+            supported: true,
+            enabled: actual,
+            portable: state.portable.is_portable(),
+            error: None,
+        });
+    }
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    {
+        let _ = &app;
+        return Err("start with Windows is not supported on this platform".to_string());
+    }
+}
+
+/// Stored last update-check result + when it ran (Unix seconds), so
+/// Settings can show the last result without any network call and
+/// the periodic gate can enforce the daily interval.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct StoredUpdateCheck {
+    checked_unix: i64,
+    result: UpdateCheckResult,
+}
+
+fn load_stored_update_check(state: &AppState) -> Option<StoredUpdateCheck> {
+    let raw = state
+        .manager
+        .db()
+        .get_setting_value(weavon_gui_core::updates::LAST_CHECK_KEY)
+        .ok()??;
+    serde_json::from_str(&raw).ok()
+}
+
+/// The last update-check result, if any. No network.
+#[tauri::command]
+fn get_last_update_check(state: tauri::State<'_, AppState>) -> Option<UpdateCheckResult> {
+    load_stored_update_check(&state).map(|stored| stored.result)
+}
+
+/// Check GitHub for the latest app/engine releases (notify only —
+/// nothing is downloaded or installed, and the engine pin never
+/// changes). A manual call (`periodic: false`) is consented by the
+/// Settings button press. A periodic call is refused unless the
+/// separate opt-in setting is on, and returns the cached result
+/// without network when the daily interval has not elapsed.
+#[tauri::command]
+async fn check_for_updates(
+    state: tauri::State<'_, AppState>,
+    periodic: bool,
+) -> Result<UpdateCheckResult, String> {
+    let now_unix = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    if periodic {
+        let settings = state_manager(&state).db().get_settings()?;
+        if !settings.periodic_update_check {
+            return Err(
+                "periodic update checks are off (enable them in Settings first)".to_string(),
+            );
+        }
+        if let Some(stored) = load_stored_update_check(&state) {
+            if !weavon_gui_core::updates::periodic_due(Some(stored.checked_unix), now_unix) {
+                return Ok(stored.result);
+            }
+        }
+    }
+    let result = tauri::async_runtime::spawn_blocking(|| {
+        weavon_gui_core::updates::check_for_updates(env!("CARGO_PKG_VERSION"))
+    })
+    .await
+    .map_err(|e| format!("update check task failed: {e}"))?;
+    let stored = StoredUpdateCheck {
+        checked_unix: now_unix,
+        result: result.clone(),
+    };
+    if let Ok(json) = serde_json::to_string(&stored) {
+        // Best-effort cache: a failed cache write must not fail a
+        // check the user just watched succeed.
+        let _ = state
+            .manager
+            .db()
+            .set_setting_value(weavon_gui_core::updates::LAST_CHECK_KEY, &json);
+    }
+    Ok(result)
+}
+
+/// Open the fixed GitHub releases page for `target` ("app" /
+/// "engine") in the default browser. The URL is built in core from
+/// hard-coded repositories — no frontend-supplied URL is trusted.
+#[tauri::command]
+fn open_releases_page(app: tauri::AppHandle, target: String) -> Result<(), String> {
+    let url = weavon_gui_core::updates::releases_page_url(&target)
+        .ok_or_else(|| format!("unknown releases target: {target:?}"))?;
+    app.opener()
+        .open_url(url, None::<&str>)
+        .map_err(|e| format!("cannot open releases page: {e}"))
 }
 
 #[tauri::command]
@@ -1802,7 +2006,11 @@ pub fn run() {
     // Rust-side only: no JavaScript bindings, no capability grants.
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
-        show_main_window(app);
+        // An autostart launch that finds the app already running must
+        // not yank the window to the foreground (core `autostart`).
+        if weavon_gui_core::autostart::second_launch_should_show(&argv) {
+            show_main_window(app);
+        }
         queue_open_files(app, weavon_gui_core::tray::file_args_from_argv(&argv, &cwd));
     }));
     let builder = builder
@@ -1821,6 +2029,17 @@ pub fn run() {
             })
             .build(),
     );
+    // Start with Windows (item 15, opt-in, default off): official
+    // plugin, Rust-only, no frontend capability permissions. The
+    // registration always passes `--autostart`; whether that launch
+    // starts hidden is decided at launch from the
+    // `autostart_minimized` setting (see setup), so toggling the
+    // preference never needs a re-registration.
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    let builder = builder.plugin(tauri_plugin_autostart::init(
+        tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+        Some(vec![weavon_gui_core::autostart::AUTOSTART_ARG]),
+    ));
     // Close/minimize-to-tray (both opt-in, default off — see core
     // `tray`): the decision is re-read from persisted settings on each
     // event, so toggling the setting applies immediately. Hiding
@@ -1963,6 +2182,9 @@ pub fn run() {
                 portable: portable.clone(),
             });
 
+            let launch_argv: Vec<String> = std::env::args().collect();
+            #[cfg(any(target_os = "android", target_os = "ios"))]
+            let _ = &launch_argv;
             // Main window. `create: false` in tauri.conf.json: the
             // window is built here from the same config so portable
             // runs can point the WebView2 profile at
@@ -1980,6 +2202,17 @@ pub fn run() {
                 let mut window_builder =
                     tauri::WebviewWindowBuilder::from_config(app.handle(), &window_config)
                         .map_err(|e| format!("cannot build main window: {e}"))?;
+                // Start hidden only for an autostart launch with the
+                // explicit start-hidden preference (core `autostart`).
+                // The tray is created right after; if tray creation
+                // fails the window is shown below, so the user is
+                // never trapped with an invisible app.
+                let start_hidden_candidate =
+                    weavon_gui_core::autostart::is_autostart_launch(&launch_argv)
+                        && stored.autostart_minimized;
+                if start_hidden_candidate {
+                    window_builder = window_builder.visible(false);
+                }
                 if let Some(webview_dir) = portable.webview_data_dir() {
                     window_builder = window_builder.data_directory(webview_dir);
                 }
@@ -1999,11 +2232,23 @@ pub fn run() {
                     Ok(()) => tray_available.store(true, Ordering::Relaxed),
                     Err(e) => eprintln!("weavon-GUI: {e}"),
                 }
+                // Start-hidden was requested but there is no tray to
+                // come back from: show the window instead of trapping
+                // the user (same rule as close/minimize-to-tray).
+                if !weavon_gui_core::autostart::should_start_hidden(
+                    &launch_argv,
+                    stored.autostart_minimized,
+                    tray_available.load(Ordering::Relaxed),
+                ) && weavon_gui_core::autostart::is_autostart_launch(&launch_argv)
+                    && stored.autostart_minimized
+                {
+                    show_main_window(app.handle());
+                }
                 // Files passed at first launch (Explorer "Open with" /
                 // the .md association): queue them for the frontend,
                 // which drains the queue once it has loaded. A second
                 // launch forwards through the single-instance plugin.
-                let argv: Vec<String> = std::env::args().collect();
+                let argv: Vec<String> = launch_argv.clone();
                 let cwd = std::env::current_dir()
                     .map(|dir| dir.to_string_lossy().into_owned())
                     .unwrap_or_default();
@@ -2057,6 +2302,11 @@ pub fn run() {
             save_settings,
             get_hotkey_status,
             get_portable_status,
+            get_autostart_status,
+            set_autostart,
+            check_for_updates,
+            get_last_update_check,
+            open_releases_page,
             take_pending_open_files,
             list_presets,
             save_preset,
