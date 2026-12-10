@@ -1181,7 +1181,8 @@ export const api = {
   listWorkflows: () => invoke<WorkflowDef[]>("list_workflows"),
   saveWorkflow: (def: WorkflowDef) => invoke<WorkflowDef>("save_workflow", { def }),
   deleteWorkflow: (id: string) => invoke<boolean>("delete_workflow", { id }),
-  runWorkflow: (id: string) => invoke<Job>("run_workflow", { id }),
+  runWorkflow: (id: string, ai_consent = false) =>
+    invoke<Job>("run_workflow", { id, ai_consent }),
 
   /* --- Phase 2: backup --- */
   exportBackup: (path: string) => invoke<BackupSummary>("export_backup", { path }),

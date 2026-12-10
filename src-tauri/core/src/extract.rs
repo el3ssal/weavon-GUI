@@ -236,6 +236,39 @@ pub fn scanned_pages_from_diagnostics(diagnostics: &[EngineDiagnostic]) -> Vec<u
     pages
 }
 
+/// Build the fixed `--ocr` command for scanned-PDF pages after
+/// Tesseract detection proves the engine + language exist — never
+/// pass `--ocr` hoping. Shared by extraction jobs and workflow
+/// extract steps; the command is built only from backend-known
+/// values (this app's binary, validated language, detected
+/// Tesseract), never from UI/workflow input.
+pub fn fixed_ocr_command(language: &str, helper_exe: &Path) -> Result<String, String> {
+    let diag = ocr::ocr_diagnostics();
+    if !diag.available {
+        return Err(format!(
+            "scanned-PDF OCR needs a local Tesseract install: {}",
+            diag.reason
+        ));
+    }
+    ocr::validate_language(language, &diag.languages)?;
+    let tesseract = diag
+        .path
+        .as_deref()
+        .ok_or("OCR engine path missing from diagnostics")?;
+    for path in [helper_exe.display().to_string(), tesseract.to_string()] {
+        if path.contains('"') || path.chars().any(|c| c.is_control()) {
+            return Err(format!(
+                "path cannot be used in the fixed OCR command: {path}"
+            ));
+        }
+    }
+    Ok(ocr_fixed_command(
+        &helper_exe.display().to_string(),
+        language,
+        tesseract,
+    ))
+}
+
 /// Run one extraction. `helper_exe` is this app's own binary path
 /// (the Tauri layer passes `current_exe`); it is only used to build
 /// the fixed OCR command when scanned-PDF OCR is on.
@@ -250,31 +283,10 @@ pub fn extract_document(
     // Build the fixed OCR command only after Tesseract detection
     // proves the engine + language exist — never pass --ocr hoping.
     let ocr_command = if req.ocr_scanned_pdf {
-        let language = req.ocr_language.as_deref().unwrap_or("").trim();
-        let diag = ocr::ocr_diagnostics();
-        if !diag.available {
-            return Err(format!(
-                "scanned-PDF OCR needs a local Tesseract install: {}",
-                diag.reason
-            ));
-        }
-        ocr::validate_language(language, &diag.languages)?;
-        let tesseract = diag
-            .path
-            .as_deref()
-            .ok_or("OCR engine path missing from diagnostics")?;
-        for path in [helper_exe.display().to_string(), tesseract.to_string()] {
-            if path.contains('"') || path.chars().any(|c| c.is_control()) {
-                return Err(format!(
-                    "path cannot be used in the fixed OCR command: {path}"
-                ));
-            }
-        }
-        Some(ocr_fixed_command(
-            &helper_exe.display().to_string(),
-            language,
-            tesseract,
-        ))
+        Some(fixed_ocr_command(
+            req.ocr_language.as_deref().unwrap_or("").trim(),
+            helper_exe,
+        )?)
     } else {
         None
     };

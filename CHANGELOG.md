@@ -10,6 +10,33 @@ All notable changes to weavon-GUI are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added — Deeper workflows (2026-12-10)
+
+- The **Workflows** builder gains eight step kinds beside convert /
+  chunk / merge / split / build: **diff, lint, format check
+  (`fmt --check` only, never `--write`), inspect, audit, extract,
+  OCR (image) and AI edit** (en/ar). Report steps are report-only
+  by default and can be set per step to fail the workflow (gate);
+  a gate failure still carries its full report in the step results,
+  which now render a structured summary plus an expandable report
+  body per step.
+- **Chunk overlap is adjustable** per step (new steps default to
+  64, must be < max tokens). Workflows saved before this change
+  have no overlap field and keep the old forced 0 — including when
+  edited and re-saved; every new gate defaults off, so saved
+  workflows behave exactly as before.
+- **AI steps need per-run consent**: a real provider sends document
+  text to the user's configured endpoint, so each run asks first
+  and the approval is never stored in the workflow or the job (a
+  History retry refuses until re-approved from the Workflows
+  page). The offline local stub needs no consent and is labelled;
+  proposals write only to a chosen output file, never over the
+  input. Extract steps can OCR scanned PDF pages through the same
+  fixed backend helper command as the Extract page.
+- Mail merge and project-build/profile steps are deliberately not
+  workflow steps yet (bulk writes + per-run config-trust review);
+  see `docs/WORKFLOWS.md`.
+
 ### Added — Live watch & preview (2026-12-10)
 
 - New **Live** page (20th page, en/ar): **Watch** re-converts one
