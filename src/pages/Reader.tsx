@@ -3,8 +3,11 @@ import {
   api,
   basename,
   errMessage,
+  fileExtension,
   guessFormatFromPath,
   wordCount,
+  type ExtractResult,
+  type OcrDiagnostics,
 } from "../api";
 import { useApp } from "../app-context";
 import { pickFile } from "../dialog";
@@ -13,6 +16,10 @@ import { Button } from "../components/Button";
 import { EmptyState } from "../components/EmptyState";
 import { Spinner } from "../components/Spinner";
 import { Tabs } from "../components/Tabs";
+import {
+  OcrLanguageSelect,
+  defaultOcrLanguage,
+} from "../components/OcrLanguageSelect";
 import { findMatches, highlightPreviewHtml } from "../find";
 
 export function Reader() {
@@ -29,6 +36,12 @@ export function Reader() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<"preview" | "source">("preview");
+  // PDF mode (item 8): born-digital text via engine extract, with
+  // scanned-page reporting + optional local-Tesseract OCR.
+  const [pdfResult, setPdfResult] = useState<ExtractResult | null>(null);
+  const [ocrDiag, setOcrDiag] = useState<OcrDiagnostics | null>(null);
+  const [ocrLanguage, setOcrLanguage] = useState("eng");
+  const [ocrRunning, setOcrRunning] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [focus, setFocus] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
@@ -53,7 +66,39 @@ export function Reader() {
       setActiveMatch(0);
       const fmt = guessFormatFromPath(filePath);
       setFormat(fmt);
+      setPdfResult(null);
       try {
+        if (fileExtension(filePath) === "pdf") {
+          // Born-digital PDF: the engine's PDF reader returns the
+          // text layer as Markdown with an outline; scanned pages
+          // come back as structured diagnostics, not silent gaps.
+          const pdf = await api.readPdfDocument(filePath);
+          if (loadToken.current !== token) return;
+          setPdfResult(pdf);
+          setSource(pdf.text);
+          setTruncated(pdf.truncated_stdout);
+          setHeadings(pdf.headings.map((h) => h.text));
+          setStatusInfo({ format: "pdf", wordCount: pdf.words });
+          if (pdf.scanned_pages.length > 0) {
+            void api
+              .ocrDiagnostics()
+              .then((d) => {
+                if (loadToken.current !== token) return;
+                setOcrDiag(d);
+                setOcrLanguage(defaultOcrLanguage(d));
+              })
+              .catch(() => undefined);
+          }
+          try {
+            const rendered = await api.renderMarkdownText(pdf.text, "markdown");
+            if (loadToken.current !== token) return;
+            setPreviewHtml(rendered.html);
+          } catch (err) {
+            if (loadToken.current !== token) return;
+            setPreviewError(errMessage(err));
+          }
+          return;
+        }
         const [text, inspect] = await Promise.all([
           api.readTextFile(filePath),
           api.inspectDocument(filePath).catch(() => null),
@@ -97,6 +142,30 @@ export function Reader() {
       if (picked) void loadFile(picked);
     } catch (err) {
       setError(errMessage(err));
+    }
+  };
+
+  const runPdfOcr = async () => {
+    if (!path || ocrRunning) return;
+    setOcrRunning(true);
+    setError(null);
+    try {
+      const pdf = await api.readPdfDocument(path, ocrLanguage);
+      setPdfResult(pdf);
+      setSource(pdf.text);
+      setHeadings(pdf.headings.map((h) => h.text));
+      setStatusInfo({ format: "pdf", wordCount: pdf.words });
+      try {
+        const rendered = await api.renderMarkdownText(pdf.text, "markdown");
+        setPreviewHtml(rendered.html);
+        setPreviewError(null);
+      } catch (err) {
+        setPreviewError(errMessage(err));
+      }
+    } catch (err) {
+      setError(errMessage(err));
+    } finally {
+      setOcrRunning(false);
     }
   };
 
@@ -312,11 +381,71 @@ export function Reader() {
           />
         </div>
       ) : (
+        <>
+        {pdfResult ? (
+          <div className="card" style={{ marginBottom: 12 }}>
+            <div className="row-wrap" style={{ justifyContent: "space-between" }}>
+              <h2 className="card-title">{t("readerPdf")}</h2>
+              {pdfResult.title ? <span className="muted">{pdfResult.title}</span> : null}
+            </div>
+            <p className="card-sub" style={{ marginTop: 4 }}>{t("readerPdfHint")}</p>
+            {pdfResult.text.trim() === "" && pdfResult.scanned_pages.length === 0 ? (
+              <p className="muted" style={{ fontSize: 13, marginTop: 8 }}>
+                {t("readerPdfEmpty")}
+              </p>
+            ) : null}
+            {pdfResult.scanned_pages.length > 0 ? (
+              <div className="banner" role="note" style={{ marginTop: 12 }}>
+                <div className="banner-body">
+                  <div className="banner-title">
+                    {t("readerPdfScanned")}:{" "}
+                    <span dir="ltr">{pdfResult.scanned_pages.join(", ")}</span>
+                  </div>
+                  <p>
+                    {pdfResult.ocr_used
+                      ? t("extractScannedOcrFailed")
+                      : t("readerPdfOcrHint")}
+                  </p>
+                  {ocrDiag && !ocrDiag.available ? (
+                    <p style={{ marginTop: 8 }}>{t("readerPdfOcrNoEngine")}</p>
+                  ) : (
+                    <div
+                      className="row-wrap"
+                      style={{ marginTop: 12, alignItems: "flex-end", gap: 12 }}
+                    >
+                      <div style={{ minWidth: 220 }}>
+                        <OcrLanguageSelect
+                          diag={ocrDiag}
+                          value={ocrLanguage}
+                          onChange={setOcrLanguage}
+                          disabled={ocrRunning}
+                        />
+                      </div>
+                      <Button
+                        variant="primary"
+                        onClick={() => void runPdfOcr()}
+                        disabled={ocrRunning || !ocrDiag?.available}
+                      >
+                        {ocrRunning ? <Spinner /> : null} {t("readerPdfOcr")}
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            ) : null}
+            {pdfResult.ocr_used && pdfResult.scanned_pages.length === 0 ? (
+              <p className="card-sub" style={{ marginTop: 8 }}>{t("extractOcrUsed")}</p>
+            ) : null}
+          </div>
+        ) : null}
         <div className="reader-shell">
           <Tabs
             tabs={[
               { id: "preview", label: t("readerPreview") },
-              { id: "source", label: t("readerSource") },
+              {
+                id: "source",
+                label: pdfResult ? t("readerExtractedText") : t("readerSource"),
+              },
             ]}
             active={tab}
             onChange={(id) => setTab(id as "preview" | "source")}
@@ -404,6 +533,7 @@ export function Reader() {
             </div>
           </div>
         </div>
+        </>
       )}
     </div>
   );

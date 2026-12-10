@@ -111,6 +111,17 @@ pub const ALLOWED_LONG_FLAGS: &[&str] = &[
     "jobs",
     "base-url",
     "pdf-fallback",
+    // Extract / PDF reader / llms.txt (verified v0.3.0 live, item 8):
+    // build --clean-markup / --no-cache (bare only) and extract
+    // --ocr. `--ocr` is the ONE deliberate exception to the old
+    // forbidden list: it is accepted only inside the extract argv
+    // category and only with the backend-built fixed command shape
+    // (this app's own helper mode + detected Tesseract — see
+    // `validate_ocr_command`). `validate_flag` alone always rejects
+    // it, so no other command can carry it.
+    "clean-markup",
+    "no-cache",
+    "ocr",
 ];
 
 /// Allowed single-dash short flags.
@@ -126,13 +137,15 @@ pub const ALLOWED_SHORT_FLAGS: &[char] = &[
 
 /// Flags that must NEVER be passed, even though upstream accepts them.
 /// Listed explicitly so the rejection message names the reason.
+/// (`--ocr` left this list in item 8 as a documented, shape-locked
+/// exception for the extract category only — see
+/// [`validate_ocr_command`]; every other category still rejects it.)
 pub const FORBIDDEN_FLAGS: &[&str] = &[
     "filter",
     "lua-filter",
     "request-header",
     "no-check-certificate",
     "trust-config",
-    "ocr",
     "allow-network",
 ];
 
@@ -316,6 +329,20 @@ pub fn validate_flag(flag: &str) -> Result<(), String> {
                     v.unwrap_or_default()
                 ))
             }
+            // Extract/build booleans: bare only — the engine rejects
+            // `=true` for these (exit 6, verified live v0.3.0), and a
+            // `=false` form must never silently disable the option.
+            ("clean" | "main-content" | "clean-markup" | "no-cache" | "emit-llms-txt", Some(v)) => {
+                Err(format!("only bare --{name} is allowed, got --{name}={v}"))
+            }
+            // `--ocr` never passes the generic gate: the only legal
+            // shape is the backend-built fixed command inside the
+            // extract category, checked by `validate_ocr_command`.
+            ("ocr", _) => Err(
+                "flag --ocr is only allowed as the backend-built fixed OCR command \
+                 inside extract; refusing"
+                    .to_string(),
+            ),
             _ => Ok(()),
         }
     } else if let Some(short) = flag.strip_prefix('-') {
@@ -755,6 +782,180 @@ fn validate_deep_category(command: &str, argv: &[String]) -> Result<(), String> 
     Ok(())
 }
 
+/// Split an engine `--ocr CMD` string the way the engine does
+/// (verified live v0.3.0): whitespace separates tokens, double or
+/// single quotes group a token containing spaces, and there is NO
+/// shell — `|`, `;` and `$(…)` are literal argument text, never
+/// operators. Returns `None` on an unterminated quote.
+pub fn split_ocr_command(cmd: &str) -> Option<Vec<String>> {
+    let mut tokens: Vec<String> = Vec::new();
+    let mut current = String::new();
+    let mut quote: Option<char> = None;
+    let mut started = false;
+    for ch in cmd.chars() {
+        match quote {
+            Some(q) => {
+                if ch == q {
+                    quote = None;
+                } else {
+                    current.push(ch);
+                }
+            }
+            None if ch == '"' || ch == '\'' => {
+                quote = Some(ch);
+                started = true;
+            }
+            None if ch.is_whitespace() => {
+                if started || !current.is_empty() {
+                    tokens.push(std::mem::take(&mut current));
+                    started = false;
+                }
+            }
+            None => current.push(ch),
+        }
+    }
+    if quote.is_some() {
+        return None;
+    }
+    if started || !current.is_empty() {
+        tokens.push(current);
+    }
+    Some(tokens)
+}
+
+/// The ONE legal `--ocr` value: the fixed command this backend
+/// builds for scanned-PDF OCR (item 8),
+/// `"<absolute helper exe>" --weavon-ocr-page --lang <spec>
+/// --tesseract "<absolute tesseract path>"`. The helper is this
+/// app's own binary in its hidden OCR-page mode (the Tauri layer
+/// passes `current_exe`; the request DTO has no command field, so
+/// the UI can never supply one), the language is a short Tesseract
+/// spec, and the Tesseract path is the detected install. Anything
+/// else — extra tokens, a relative path, a different program name
+/// for Tesseract, shell metacharacters — is refused.
+pub fn validate_ocr_command(cmd: &str) -> Result<(), String> {
+    let refuse = |why: &str| -> String {
+        format!(
+            "refusing --ocr command ({why}): only the backend-built fixed OCR command is allowed"
+        )
+    };
+    if cmd.chars().any(|c| c.is_control()) {
+        return Err(refuse("control characters"));
+    }
+    let tokens = split_ocr_command(cmd).ok_or_else(|| refuse("unterminated quote"))?;
+    if tokens.len() != 6 {
+        return Err(refuse("unexpected token count"));
+    }
+    let (exe, mode, lang_flag, lang, tess_flag, tess) = (
+        &tokens[0], &tokens[1], &tokens[2], &tokens[3], &tokens[4], &tokens[5],
+    );
+    if !is_absolute_path_value(exe) || exe.contains('"') {
+        return Err(refuse("helper path is not absolute"));
+    }
+    if mode != "--weavon-ocr-page" || lang_flag != "--lang" || tess_flag != "--tesseract" {
+        return Err(refuse("unexpected fixed arguments"));
+    }
+    // Language spec: `ara`, `eng`, `ara+eng` — same charset the OCR
+    // module validates against installed tessdata before building.
+    if lang.is_empty()
+        || lang.len() > 64
+        || !lang
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-' || b == b'+')
+        || lang.starts_with('+')
+        || lang.ends_with('+')
+        || lang.contains("++")
+    {
+        return Err(refuse("invalid OCR language spec"));
+    }
+    if !is_absolute_path_value(tess) || tess.contains('"') {
+        return Err(refuse("tesseract path is not absolute"));
+    }
+    let tess_name = tess
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if tess_name != "tesseract" && tess_name != "tesseract.exe" {
+        return Err(refuse("OCR program is not tesseract"));
+    }
+    Ok(())
+}
+
+/// Category gate for `extract` (item 8). Only the shapes this app
+/// builds: one positional input, `--from=FORMAT`, `--to=` one of
+/// markdown|llm-markdown|json, bare `--clean` / `--main-content`,
+/// the fixed-shape `--ocr CMD`, and hardening's `--compat=native`.
+/// Verified live v0.3.0: extract rejects `--no-config`, `--offline`
+/// and `--diagnostics` with exit 6 (offline rides on
+/// `WEAVON_OFFLINE=1`), and URL input needs `--allow-network`,
+/// which stays forbidden — so extract can never fetch the network.
+fn validate_extract_category(argv: &[String]) -> Result<(), String> {
+    let mut inputs = 0usize;
+    let mut i = 1;
+    while i < argv.len() {
+        let arg = &argv[i];
+        if !arg.starts_with('-') || arg == "-" {
+            inputs += 1;
+            i += 1;
+            continue;
+        }
+        if arg == "--ocr" {
+            let cmd = argv
+                .get(i + 1)
+                .ok_or_else(|| "extract --ocr requires a command".to_string())?;
+            validate_ocr_command(cmd)?;
+            i += 2;
+            continue;
+        }
+        let Some(long) = arg.strip_prefix("--") else {
+            return Err(format!("flag {arg} is not allowed for extract; refusing"));
+        };
+        let (name, inline) = match long.split_once('=') {
+            Some((n, v)) => (n, Some(v)),
+            None => (long, None),
+        };
+        match name {
+            "from" => {
+                let v = inline.ok_or("extract --from requires the --from=FORMAT form")?;
+                validate_format_token(v)?;
+            }
+            "to" => {
+                let v = inline.ok_or("extract --to requires the --to=FORMAT form")?;
+                if !matches!(v, "markdown" | "llm-markdown" | "json") {
+                    return Err(format!(
+                        "extract output format must be markdown, llm-markdown or json, got {v}"
+                    ));
+                }
+            }
+            "clean" | "main-content" => {
+                if inline.is_some() {
+                    return Err(format!(
+                        "only bare --{name} is allowed for extract; refusing"
+                    ));
+                }
+            }
+            "compat" => {
+                if inline != Some("native") {
+                    return Err("only --compat=native is allowed".to_string());
+                }
+            }
+            other => {
+                return Err(format!(
+                    "flag --{other} is not allowed for extract; refusing"
+                ));
+            }
+        }
+        i += 1;
+    }
+    if inputs != 1 {
+        return Err(format!(
+            "extract requires exactly one input file, got {inputs}"
+        ));
+    }
+    Ok(())
+}
+
 /// diff output formats (verified live v0.3.0): exactly the six the
 /// engine documents for `diff -t`.
 pub fn validate_diff_format(format: &str) -> Result<(), String> {
@@ -852,6 +1053,11 @@ pub fn validate_argv(argv: &[String]) -> Result<(), String> {
         && matches!(command, "redact" | "diff" | "lint" | "fmt" | "inspect")
     {
         return validate_deep_category(command, argv);
+    }
+    // Extract category (item 8): the only place `--ocr` may appear,
+    // and only with the backend-built fixed command shape.
+    if argv.first().map(String::as_str) == Some("extract") {
+        return validate_extract_category(argv);
     }
     let mut i = 0;
     while i < argv.len() {
@@ -1074,12 +1280,121 @@ mod tests {
             "--request-header",
             "--no-check-certificate",
             "--trust-config",
-            "--ocr",
             "--allow-network",
         ] {
             let err = validate_flag(flag).unwrap_err();
             assert!(err.contains("forbidden"), "{flag}: {err}");
         }
+        // `--ocr` (item 8) is no longer blanket-forbidden, but the
+        // generic gate still always rejects it: only the extract
+        // category with the fixed command shape may carry it.
+        let err = validate_flag("--ocr").unwrap_err();
+        assert!(err.contains("fixed OCR command"), "{err}");
+        assert!(validate_flag("--ocr=whatever").is_err());
+    }
+
+    #[test]
+    fn extract_category_accepts_only_built_shapes() {
+        let ok: Vec<String> = [
+            "extract",
+            "/tmp/page.html",
+            "--to=llm-markdown",
+            "--clean",
+            "--main-content",
+            "--compat=native",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+        assert!(validate_argv(&ok).is_ok());
+        // The fixed OCR command shape (quoted paths with spaces).
+        let mut with_ocr = ok.clone();
+        with_ocr.push("--ocr".to_string());
+        with_ocr.push(
+            "\"/opt/weavon GUI/weavon-gui\" --weavon-ocr-page --lang ara+eng \
+             --tesseract \"/usr/bin/tesseract\""
+                .to_string(),
+        );
+        assert!(validate_argv(&with_ocr).is_ok(), "{with_ocr:?}");
+        // Windows-shaped paths (forward slashes, as the builder emits).
+        let mut win = ok.clone();
+        win.push("--ocr".to_string());
+        win.push(
+            "\"C:/Program Files/weavon-GUI/weavon-GUI.exe\" --weavon-ocr-page \
+             --lang ara+eng --tesseract \"C:/Program Files/Tesseract-OCR/tesseract.exe\""
+                .to_string(),
+        );
+        assert!(validate_argv(&win).is_ok(), "{win:?}");
+
+        for bad in [
+            // Network / hardening flags extract rejects (exit 6 live).
+            vec!["extract", "/tmp/a.md", "--allow-network"],
+            vec!["extract", "/tmp/a.md", "--offline"],
+            vec!["extract", "/tmp/a.md", "--no-config"],
+            vec!["extract", "/tmp/a.md", "--diagnostics=json"],
+            // Output shapes this app never builds.
+            vec!["extract", "/tmp/a.md", "-o", "/tmp/out.md"],
+            vec!["extract", "/tmp/a.md", "--to=chunks"],
+            vec!["extract", "/tmp/a.md", "--clean=true"],
+            vec!["extract", "/tmp/a.md", "--timeout=5"],
+            // Two inputs / no input.
+            vec!["extract", "/tmp/a.md", "/tmp/b.md"],
+            vec!["extract", "--clean"],
+            // User-supplied OCR commands in any disguise.
+            vec!["extract", "/tmp/a.pdf", "--ocr", "tesseract - -"],
+            vec!["extract", "/tmp/a.pdf", "--ocr", "/bin/sh -c evil"],
+            vec![
+                "extract",
+                "/tmp/a.pdf",
+                "--ocr",
+                "\"/opt/app\" --weavon-ocr-page --lang ara+eng --tesseract \"/bin/evil\"",
+            ],
+            vec![
+                "extract",
+                "/tmp/a.pdf",
+                "--ocr",
+                "\"relative/app\" --weavon-ocr-page --lang ara --tesseract \"/usr/bin/tesseract\"",
+            ],
+            vec![
+                "extract",
+                "/tmp/a.pdf",
+                "--ocr",
+                "\"/opt/app\" --weavon-ocr-page --lang \"ara;rm\" --tesseract \"/usr/bin/tesseract\"",
+            ],
+            vec![
+                "extract",
+                "/tmp/a.pdf",
+                "--ocr",
+                "\"/opt/app\" --weavon-ocr-page --lang ara --tesseract \"/usr/bin/tesseract\" extra",
+            ],
+        ] {
+            let argv: Vec<String> = bad.iter().map(|s| s.to_string()).collect();
+            assert!(validate_argv(&argv).is_err(), "{argv:?} should be refused");
+        }
+        // `--ocr` in any other command stays refused.
+        let convert: Vec<String> = ["/tmp/a.pdf", "-t", "markdown", "--ocr", "x"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        assert!(validate_argv(&convert).is_err());
+    }
+
+    #[test]
+    fn ocr_command_splitter_matches_engine_quoting() {
+        assert_eq!(
+            split_ocr_command("\"/a b/c\" --lang ara+eng").unwrap(),
+            vec!["/a b/c", "--lang", "ara+eng"]
+        );
+        assert_eq!(
+            split_ocr_command("'/a b/c' x").unwrap(),
+            vec!["/a b/c", "x"]
+        );
+        // No shell: operators are literal tokens (verified live).
+        assert_eq!(
+            split_ocr_command("./x.sh | cat").unwrap(),
+            vec!["./x.sh", "|", "cat"]
+        );
+        assert!(split_ocr_command("\"unterminated").is_none());
     }
 
     #[test]
@@ -1162,8 +1477,10 @@ mod tests {
         .collect();
         assert!(validate_argv(&argv).is_ok());
         // 73 + phase D: report, verify, term, pattern, ignore-case,
-        // exit-code (each value-restricted + category-restricted).
-        assert_eq!(ALLOWED_LONG_FLAGS.len(), 79);
+        // exit-code (each value-restricted + category-restricted)
+        // + item 8: clean-markup, no-cache, ocr (shape-locked).
+        assert_eq!(ALLOWED_LONG_FLAGS.len(), 82);
+        assert_eq!(FORBIDDEN_FLAGS.len(), 6);
     }
 
     #[test]

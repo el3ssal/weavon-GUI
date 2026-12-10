@@ -1393,3 +1393,324 @@ fn fmt_check_and_inspect_ast_sections() {
     assert!(labels.contains(&"BulletList"), "{labels:?}");
     assert!(ast.ast.iter().any(|l| l.label == "Plain" && l.depth == 1));
 }
+
+// ---------------------------------------------------------------------------
+// Item 8: extract / PDF reader / scanned-PDF OCR / llms.txt
+// ---------------------------------------------------------------------------
+
+fn extract_req(path: &Path) -> weavon_gui_core::models::ExtractRequest {
+    weavon_gui_core::models::ExtractRequest {
+        input_path: path.display().to_string(),
+        from_format: None,
+        output_format: "markdown".to_string(),
+        clean: false,
+        main_content: false,
+        ocr_scanned_pdf: false,
+        ocr_language: None,
+        output_path: None,
+    }
+}
+
+#[test]
+fn extract_html_main_content_clean_and_llm_markdown() {
+    use weavon_gui_core::extract::extract_document;
+    let Some(engine) = engine_or_skip() else {
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let page = tmp.path().join("page.html");
+    std::fs::write(
+        &page,
+        "<!DOCTYPE html><html><head><title>Test Article</title></head><body>\
+         <nav><a href=\"/\">Home nav</a></nav><header>Site banner</header>\
+         <article><h1>Main Heading</h1><p>First paragraph of the article.</p>\
+         <table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>2</td></tr></table></article>\
+         <aside>Sidebar ad</aside><footer>Footer note</footer></body></html>",
+    )
+    .unwrap();
+    let helper = Path::new("/nonexistent/weavon-gui");
+
+    // Full extraction keeps nav/footer; title + headings structured.
+    let full = extract_document(&engine, &extract_req(&page), helper).unwrap();
+    assert_eq!(full.format, "html");
+    assert_eq!(full.title.as_deref(), Some("Test Article"));
+    assert!(full.text.contains("Home nav"), "{}", full.text);
+    assert!(full.text.contains("Main Heading"));
+    assert_eq!(full.headings.len(), 1);
+    assert!(full.scanned_pages.is_empty());
+    assert!(!full.ocr_used);
+
+    // Main-content keeps only the article (verified live v0.3.0).
+    let mut req = extract_req(&page);
+    req.main_content = true;
+    req.clean = true;
+    let main = extract_document(&engine, &req, helper).unwrap();
+    assert!(main.text.contains("Main Heading"), "{}", main.text);
+    assert!(!main.text.contains("Home nav"), "{}", main.text);
+    assert!(!main.text.contains("Sidebar ad"), "{}", main.text);
+    assert!(!main.text.contains("Footer note"), "{}", main.text);
+
+    // llm-markdown keeps the pipe table.
+    let mut req = extract_req(&page);
+    req.output_format = "llm-markdown".to_string();
+    req.main_content = true;
+    let llm = extract_document(&engine, &req, helper).unwrap();
+    assert!(llm.text.contains("| A"), "{}", llm.text);
+    assert!(llm.text.contains("| 1"), "{}", llm.text);
+
+    // JSON output is the engine's own document, pretty-printed.
+    let mut req = extract_req(&page);
+    req.output_format = "json".to_string();
+    let json = extract_document(&engine, &req, helper).unwrap();
+    let parsed: serde_json::Value = serde_json::from_str(&json.text).unwrap();
+    assert_eq!(parsed["format"], "html");
+
+    // Saving writes the extracted text, never over the input.
+    let out_path = tmp.path().join("extracted.md");
+    let mut req = extract_req(&page);
+    req.main_content = true;
+    req.output_path = Some(out_path.display().to_string());
+    let saved = extract_document(&engine, &req, helper).unwrap();
+    assert_eq!(
+        saved.output_path.as_deref(),
+        Some(out_path.display().to_string().as_str())
+    );
+    assert!(
+        std::fs::read_to_string(&out_path)
+            .unwrap()
+            .contains("Main Heading")
+    );
+    let mut req = extract_req(&page);
+    req.output_path = Some(page.display().to_string());
+    assert!(
+        extract_document(&engine, &req, helper).is_err(),
+        "output == input refused"
+    );
+}
+
+/// Minimal scanned PDF: one page, one FlateDecode gray image, no text.
+fn scanned_pdf_bytes() -> Vec<u8> {
+    // 4x2 gray rows, zlib stored blocks (no compression library
+    // needed in the test): build the zlib stream by hand.
+    let raw: [u8; 8] = [0, 64, 128, 255, 255, 128, 64, 0];
+    let mut zlib = vec![
+        0x78,
+        0x01,
+        0x01,
+        raw.len() as u8,
+        0x00,
+        !(raw.len() as u8),
+        0xFF,
+    ];
+    zlib.extend_from_slice(&raw);
+    // Adler-32 of raw.
+    let (mut a, mut b) = (1u32, 0u32);
+    for byte in raw {
+        a = (a + byte as u32) % 65521;
+        b = (b + a) % 65521;
+    }
+    zlib.extend_from_slice(&((b << 16) | a).to_be_bytes());
+    let mut image = format!(
+        "<< /Subtype /Image /Width 4 /Height 2 /ColorSpace /DeviceGray \
+         /BitsPerComponent 8 /Filter /FlateDecode /Length {} >>\nstream\n",
+        zlib.len()
+    )
+    .into_bytes();
+    image.extend_from_slice(&zlib);
+    image.extend_from_slice(b"\nendstream");
+    let objects: Vec<(u32, Vec<u8>)> = vec![
+        (1, b"<< /Type /Catalog /Pages 2 0 R >>".to_vec()),
+        (2, b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec()),
+        (
+            3,
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 5 0 R \
+              /Resources << /XObject << /Im1 4 0 R >> >> >>"
+                .to_vec(),
+        ),
+        (4, image),
+        (
+            5,
+            b"<< /Length 30 >>\nstream\nq 612 0 0 792 0 0 cm /Im1 Do Q\nendstream".to_vec(),
+        ),
+    ];
+    let mut out = b"%PDF-1.4\n".to_vec();
+    for (num, body) in &objects {
+        out.extend_from_slice(format!("{num} 0 obj\n").as_bytes());
+        out.extend_from_slice(body);
+        out.extend_from_slice(b"\nendobj\n");
+    }
+    out
+}
+
+#[test]
+fn read_born_digital_pdf_and_scanned_pdf_diagnostic() {
+    use weavon_gui_core::extract::{extract_document, read_pdf_document};
+    let Some(engine) = engine_or_skip() else {
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let helper = Path::new("/nonexistent/weavon-gui");
+
+    // Born-digital: engine writes the PDF, engine reads it back.
+    let md = tmp.path().join("born.md");
+    std::fs::write(
+        &md,
+        "# Born Digital Title\n\nThis paragraph lives in a real PDF text layer.\n\n\
+         - Alpha item\n- Beta item\n\n## Second Section\n\nClosing text.\n",
+    )
+    .unwrap();
+    let pdf = tmp.path().join("born.pdf");
+    let argv: Vec<String> = [
+        md.display().to_string(),
+        "-o".to_string(),
+        pdf.display().to_string(),
+    ]
+    .to_vec();
+    let out = engine.run(&argv, Duration::from_secs(60)).unwrap();
+    assert!(out.status.success(), "pdf write: {}", out.stderr);
+
+    let read = read_pdf_document(&engine, &pdf, None, helper).unwrap();
+    assert_eq!(read.format, "pdf");
+    assert!(read.text.contains("Born Digital Title"), "{}", read.text);
+    assert!(read.text.contains("real PDF text layer"), "{}", read.text);
+    assert!(read.text.contains("Second Section"), "{}", read.text);
+    assert_eq!(read.headings.len(), 2);
+    assert!(read.scanned_pages.is_empty());
+    assert!(!read.ocr_used);
+
+    // Scanned: no text, structured diagnostic, scanned page named.
+    let scanned = tmp.path().join("scanned.pdf");
+    std::fs::write(&scanned, scanned_pdf_bytes()).unwrap();
+    let read = read_pdf_document(&engine, &scanned, None, helper).unwrap();
+    assert_eq!(read.text.trim(), "");
+    assert_eq!(read.scanned_pages, vec![1]);
+    assert!(
+        read.diagnostics
+            .iter()
+            .any(|d| d.code == "W_PDF_SCANNED_PAGE_NEEDS_OCR")
+    );
+
+    // OCR requested but no Tesseract on this machine: honest error
+    // (skipped where a real Tesseract happens to be installed).
+    if !weavon_gui_core::ocr::ocr_diagnostics().available {
+        let mut req = extract_req(&scanned);
+        req.from_format = Some("pdf".to_string());
+        req.ocr_scanned_pdf = true;
+        req.ocr_language = Some("eng".to_string());
+        let err = extract_document(&engine, &req, helper).unwrap_err();
+        assert!(err.contains("Tesseract"), "{err}");
+    }
+}
+
+/// The engine `--ocr` protocol with the exact fixed command shape
+/// this app builds: a fake helper executable stands in for this
+/// app's binary (its body is unit-tested with a fake Tesseract).
+#[cfg(unix)]
+#[test]
+fn extract_ocr_fixed_command_protocol() {
+    use std::os::unix::fs::PermissionsExt;
+    use weavon_gui_core::argv::{extract_argv, ocr_fixed_command};
+    let Some(engine) = engine_or_skip() else {
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let scanned = tmp.path().join("scanned.pdf");
+    std::fs::write(&scanned, scanned_pdf_bytes()).unwrap();
+
+    // Fake helper: verifies env + stdin, emits OCR text.
+    let helper = tmp.path().join("weavon-gui");
+    std::fs::write(
+        &helper,
+        "#!/bin/sh\n\
+         cat > /dev/null\n\
+         echo \"OCR TEXT PAGE $WEAVON_OCR_PAGE LANG $3\"\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let tesseract = tmp.path().join("tesseract");
+    std::fs::write(&tesseract, "#!/bin/sh\nexit 0\n").unwrap();
+    std::fs::set_permissions(&tesseract, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    let cmd = ocr_fixed_command(
+        &helper.display().to_string(),
+        "ara+eng",
+        &tesseract.display().to_string(),
+    );
+    let argv = extract_argv(
+        &scanned.display().to_string(),
+        Some("pdf"),
+        "json",
+        false,
+        false,
+        Some(&cmd),
+    );
+    let out = engine.run(&argv, Duration::from_secs(60)).unwrap();
+    assert!(out.status.success(), "extract --ocr: {}", out.stderr);
+    let parsed = weavon_gui_core::extract::parse_extract_json(&out.stdout).unwrap();
+    let (markdown, diagnostics) = (parsed.markdown, parsed.diagnostics);
+    assert!(markdown.contains("OCR TEXT PAGE 1"), "{markdown}");
+    assert!(markdown.contains("LANG ara+eng"), "{markdown}");
+    assert!(
+        diagnostics.is_empty(),
+        "OCR filled the page: {diagnostics:?}"
+    );
+}
+
+#[test]
+fn emit_llms_txt_real_build() {
+    use weavon_gui_core::extract::emit_llms_txt;
+    use weavon_gui_core::models::EmitLlmsTxtRequest;
+    let Some(engine) = engine_or_skip() else {
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let docs = tmp.path().join("docs");
+    std::fs::create_dir_all(&docs).unwrap();
+    let a = docs.join("a.md");
+    std::fs::write(&a, "# Alpha Doc\n\nAlpha body text.\n").unwrap();
+    let b = docs.join("b.html");
+    std::fs::write(
+        &b,
+        "<html><head><title>Beta Page</title></head><body><nav>nav</nav>\
+         <article><h1>Beta Heading</h1><p>Beta body.</p></article></body></html>",
+    )
+    .unwrap();
+    let site = tmp.path().join("site");
+    let result = emit_llms_txt(
+        &engine,
+        &EmitLlmsTxtRequest {
+            input_paths: vec![a.display().to_string(), b.display().to_string()],
+            output_dir: site.display().to_string(),
+            page_format: "html".to_string(),
+            clean_markup: true,
+            main_content: true,
+        },
+    )
+    .unwrap();
+    assert_eq!(result.page_count, 2);
+    assert!(result.llms_txt.contains("Alpha Doc"), "{}", result.llms_txt);
+    assert!(result.llms_txt.contains("Beta"), "{}", result.llms_txt);
+    assert!(Path::new(&result.llms_txt_path).is_file());
+    assert!(Path::new(&result.llms_full_txt_path).is_file());
+    let full = std::fs::read_to_string(&result.llms_full_txt_path).unwrap();
+    assert!(full.contains("Alpha body text"), "{full}");
+    assert!(full.contains("Beta body"), "{full}");
+    assert!(!full.contains("nav"), "main-content applied: {full}");
+    assert!(result.llms_full_chars > 0);
+    // Converted pages land beside llms.txt (engine mechanism).
+    assert!(site.join("a.html").is_file());
+
+    // Building into the inputs' own folder is refused.
+    let err = emit_llms_txt(
+        &engine,
+        &EmitLlmsTxtRequest {
+            input_paths: vec![a.display().to_string()],
+            output_dir: docs.display().to_string(),
+            page_format: "html".to_string(),
+            clean_markup: false,
+            main_content: false,
+        },
+    )
+    .unwrap_err();
+    assert!(err.contains("overwrite"), "{err}");
+}

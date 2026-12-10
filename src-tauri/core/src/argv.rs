@@ -16,7 +16,15 @@
 //! | convert (default + subcommand) | yes | yes | yes | yes (stderr) |
 //! | build | yes | yes | yes | yes (stderr) |
 //! | lint | yes | yes | **no** (exit 6) | yes (stdout) |
-//! | chunk / diff / inspect / fmt / init / redact / doctor / setup / audit | yes | no | no | no |
+//! | chunk / diff / inspect / fmt / init / redact / doctor / setup / audit / extract | yes | no | no | no |
+//!
+//! `extract` row verified live 2026-12-10 (item 8): `extract INPUT
+//! --to=llm-markdown --clean --main-content --compat=native` exits
+//! 0; `--no-config`, `--offline`, `--diagnostics=json` and
+//! `--data-dir` exit 6 (unknown option). Offline is still enforced
+//! via `WEAVON_OFFLINE=1`, and URL input additionally needs
+//! `--allow-network`, which stays forbidden — extract is local-file
+//! only. `--clean`/`--main-content` are bare-only (`=true` exits 6).
 //!
 //! `audit` row verified live 2026-12-10 (C): `audit INPUT --to plain
 //! --format json --compat=native` exits 0/1 by `--fail-on`;
@@ -42,7 +50,7 @@ use crate::models::ConvertRequest;
 /// default conversion invocation (first token = input path).
 const SUBCOMMANDS: &[&str] = &[
     "convert", "chunk", "diff", "lint", "inspect", "fmt", "build", "init", "redact", "doctor",
-    "setup", "audit",
+    "setup", "audit", "extract",
 ];
 
 /// True for argv shapes that run a conversion: explicit `convert`,
@@ -438,6 +446,94 @@ pub fn inspect_argv(input: &str, section: &str) -> Vec<String> {
     ]
 }
 
+/// Quote one absolute path for the engine `--ocr CMD` string. The
+/// engine splits CMD shell-style (quotes group spaces; no shell
+/// operators — verified live v0.3.0). Backslashes become forward
+/// slashes: Windows APIs accept them, and a backslash's meaning in
+/// the engine's splitter is unverified, so it never appears.
+/// Paths containing a double quote or control characters are
+/// refused by the caller before building.
+fn quote_ocr_path(path: &str) -> String {
+    format!("\"{}\"", path.replace('\\', "/"))
+}
+
+/// The fixed `--ocr` command for scanned-PDF pages (item 8): this
+/// app's own binary in its hidden `--weavon-ocr-page` helper mode,
+/// driving the detected Tesseract. Built ONLY here, from
+/// backend-known values (current exe, validated language, detected
+/// Tesseract path) — the UI never supplies a command. The shape is
+/// locked by `security::validate_ocr_command` at the spawn gate.
+pub fn ocr_fixed_command(helper_exe: &str, language: &str, tesseract: &str) -> String {
+    format!(
+        "{} --weavon-ocr-page --lang {} --tesseract {}",
+        quote_ocr_path(helper_exe),
+        language,
+        quote_ocr_path(tesseract)
+    )
+}
+
+/// `weavon extract INPUT [--from=FORMAT] --to=FORMAT [--clean]
+/// [--main-content] [--ocr FIXED-CMD]`. Output is stdout (the
+/// backend writes any output file itself, after validation);
+/// hardening appends `--compat=native` only (verified v0.3.0).
+pub fn extract_argv(
+    input: &str,
+    from_format: Option<&str>,
+    to_format: &str,
+    clean: bool,
+    main_content: bool,
+    ocr_command: Option<&str>,
+) -> Vec<String> {
+    let mut argv = vec!["extract".to_string(), input.to_string()];
+    if let Some(from) = from_format {
+        argv.push(format!("--from={from}"));
+    }
+    argv.push(format!("--to={to_format}"));
+    if clean {
+        argv.push("--clean".to_string());
+    }
+    if main_content {
+        argv.push("--main-content".to_string());
+    }
+    if let Some(cmd) = ocr_command {
+        argv.push("--ocr".to_string());
+        argv.push(cmd.to_string());
+    }
+    argv
+}
+
+/// `weavon build INPUTS... --output-dir DIR -t FORMAT
+/// --emit-llms-txt --no-cache [--clean-markup] [--main-content]`.
+/// The engine's real llms.txt generation (verified live v0.3.0):
+/// writes `llms.txt` + `llms-full.txt` AND the converted pages into
+/// DIR. `--no-cache` keeps `.weavon-cache` out of the user's chosen
+/// folder; `--clean-markup` is the explicit batch flag (never the
+/// ambiguous legacy `--clean`, which means clean-output in book
+/// mode). NEVER `--trust-config`.
+pub fn llms_build_argv(
+    inputs: &[String],
+    output_dir: &str,
+    page_format: &str,
+    clean_markup: bool,
+    main_content: bool,
+) -> Vec<String> {
+    let mut argv: Vec<String> = vec!["build".to_string()];
+    argv.extend(inputs.iter().cloned());
+    argv.push("--output-dir".to_string());
+    argv.push(output_dir.to_string());
+    argv.push("-t".to_string());
+    argv.push(page_format.to_string());
+    argv.push("--emit-llms-txt".to_string());
+    argv.push("--no-cache".to_string());
+    if clean_markup {
+        argv.push("--clean-markup".to_string());
+    }
+    if main_content {
+        argv.push("--main-content".to_string());
+    }
+    argv
+}
+
 /// Render one document to standalone HTML (Reader/Editor preview).
 pub fn render_argv(input: &str, from_format: &str, output: &str) -> Vec<String> {
     vec![
@@ -507,6 +603,8 @@ mod tests {
             argv(&["setup", "--fonts", "list", "--dir", "/tmp/data/fonts"]),
             // audit (C): compat only — the rest exit 6 live.
             audit_argv("/tmp/in.md", Some("markdown"), "plain", "never"),
+            // extract (item 8): compat only — the rest exit 6 live.
+            extract_argv("/tmp/in.html", None, "llm-markdown", true, true, None),
         ] {
             let out = hardened(&base, false);
             assert!(out.contains(&"--compat=native".to_string()), "{base:?}");
@@ -753,5 +851,80 @@ mod tests {
         assert_eq!(out.last().map(String::as_str), Some("--compat=native"));
         assert!(security::validate_argv(&out).is_ok());
         assert!(!is_conversion_argv(&argv), "audit gets no --data-dir");
+    }
+
+    #[test]
+    fn extract_and_llms_builders_snapshot_and_validate() {
+        // Fixed OCR command: quoted absolute paths, forward slashes.
+        let cmd = ocr_fixed_command(
+            r"C:\Program Files\weavon-GUI\weavon-GUI.exe",
+            "ara+eng",
+            r"C:\Program Files\Tesseract-OCR\tesseract.exe",
+        );
+        assert_eq!(
+            cmd,
+            "\"C:/Program Files/weavon-GUI/weavon-GUI.exe\" --weavon-ocr-page \
+             --lang ara+eng --tesseract \"C:/Program Files/Tesseract-OCR/tesseract.exe\""
+        );
+        assert!(security::validate_ocr_command(&cmd).is_ok());
+
+        let argv = extract_argv(
+            "/tmp/scan.pdf",
+            Some("pdf"),
+            "json",
+            false,
+            false,
+            Some(&cmd),
+        );
+        assert_eq!(
+            argv,
+            vec![
+                "extract",
+                "/tmp/scan.pdf",
+                "--from=pdf",
+                "--to=json",
+                "--ocr",
+                cmd.as_str(),
+            ]
+        );
+        let out = hardened(&argv, false);
+        assert_eq!(out.last().map(String::as_str), Some("--compat=native"));
+        assert!(security::validate_argv(&out).is_ok());
+        assert!(!is_conversion_argv(&argv), "extract gets no --data-dir");
+
+        // llms build: full build hardening, explicit clean-markup.
+        let argv = llms_build_argv(
+            &["/tmp/a.md".to_string(), "/tmp/b.html".to_string()],
+            "/tmp/site",
+            "html",
+            true,
+            true,
+        );
+        assert_eq!(
+            argv,
+            vec![
+                "build",
+                "/tmp/a.md",
+                "/tmp/b.html",
+                "--output-dir",
+                "/tmp/site",
+                "-t",
+                "html",
+                "--emit-llms-txt",
+                "--no-cache",
+                "--clean-markup",
+                "--main-content",
+            ]
+        );
+        let out = hardened(&argv, false);
+        for flag in [
+            "--compat=native",
+            "--no-config",
+            "--offline",
+            "--diagnostics=json",
+        ] {
+            assert!(out.contains(&flag.to_string()), "missing {flag}");
+        }
+        assert!(security::validate_argv(&out).is_ok());
     }
 }

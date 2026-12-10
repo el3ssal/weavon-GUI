@@ -25,12 +25,13 @@ use weavon_gui_core::models::{
     AiDiagnostics, AiEditDecision, AiEditPreview, AiKeyStatus, AiProvider, AuditRequest,
     AuditResult, BackupSummary, BuildRequest, Capabilities, ChunkRequest, CitationInsertResult,
     CitationKey, Collection, ConvertRequest, DiffRequest, DiffResult, DoctorResult,
-    DocumentContent, DocumentLinksResult, EngineStatus, EngineTemplate, ExtractAssetsResult,
-    FormatOptions, FormatPreviewResult, Frontmatter, FrontmatterField, Heading, HotkeyStatus,
-    InspectResult, InspectSectionResult, Job, LibraryItem, LintOptions, LintResult, LlmsTxtResult,
-    MergeRequest, MetadataPreview, MetadataStripResult, OcrDiagnostics, OcrRequest,
-    PackageRepoRequest, PdfDiagnostics, Preset, PreviewResult, PrintPreview, PublishExportRequest,
-    PublishTarget, RecentFile, RedactRequest, RedactResult, RegexApplyResult, RegexPreviewResult,
+    DocumentContent, DocumentLinksResult, EmitLlmsTxtRequest, EmitLlmsTxtResult, EngineStatus,
+    EngineTemplate, ExtractAssetsResult, ExtractRequest, ExtractResult, FormatOptions,
+    FormatPreviewResult, Frontmatter, FrontmatterField, Heading, HotkeyStatus, InspectResult,
+    InspectSectionResult, Job, LibraryItem, LintOptions, LintResult, LlmsTxtResult, MergeRequest,
+    MetadataPreview, MetadataStripResult, OcrDiagnostics, OcrRequest, PackageRepoRequest,
+    PdfDiagnostics, Preset, PreviewResult, PrintPreview, PublishExportRequest, PublishTarget,
+    RecentFile, RedactRequest, RedactResult, RegexApplyResult, RegexPreviewResult,
     RenderCitationsResult, RenderPreviewRequest, SanitizeResult, SarifExportResult,
     SavePresetRequest, ScaffoldResult, SearchIndexStats, SearchResult, Settings, SnapshotInfo,
     SplitRequest, TextFileContent, TtsDiagnostics, UserTemplate, WatchEvent, WatchFolder,
@@ -271,6 +272,64 @@ async fn audit_document(
     })
     .await
     .map_err(|e| format!("audit task failed: {e}"))?
+}
+
+/// Clean extraction (item 8): engine `extract` to Markdown / LLM
+/// Markdown / JSON, with optional scanned-PDF OCR through the
+/// backend-built fixed helper command (this app's own exe). Async:
+/// OCR of a long scanned PDF takes a while.
+#[tauri::command]
+async fn extract_document(
+    state: tauri::State<'_, AppState>,
+    req: ExtractRequest,
+) -> Result<ExtractResult, String> {
+    let engine = state.manager.engine().clone();
+    let helper_exe = std::env::current_exe()
+        .map_err(|e| format!("cannot resolve this app's executable for the OCR helper: {e}"))?;
+    tauri::async_runtime::spawn_blocking(move || {
+        weavon_gui_core::extract::extract_document(&engine, &req, &helper_exe)
+    })
+    .await
+    .map_err(|e| format!("extract task failed: {e}"))?
+}
+
+/// Read a PDF in the Reader (item 8): born-digital text layer as
+/// Markdown with outline; scanned pages are reported, and OCR runs
+/// only when the UI passes a language (explicit user action).
+#[tauri::command]
+async fn read_pdf_document(
+    state: tauri::State<'_, AppState>,
+    path: String,
+    ocr_language: Option<String>,
+) -> Result<ExtractResult, String> {
+    let engine = state.manager.engine().clone();
+    let helper_exe = std::env::current_exe()
+        .map_err(|e| format!("cannot resolve this app's executable for the OCR helper: {e}"))?;
+    tauri::async_runtime::spawn_blocking(move || {
+        weavon_gui_core::extract::read_pdf_document(
+            &engine,
+            PathBuf::from(&path).as_path(),
+            ocr_language.as_deref(),
+            &helper_exe,
+        )
+    })
+    .await
+    .map_err(|e| format!("PDF read task failed: {e}"))?
+}
+
+/// The engine's real `build --emit-llms-txt` (item 8) over chosen
+/// documents into a chosen folder.
+#[tauri::command]
+async fn emit_llms_txt(
+    state: tauri::State<'_, AppState>,
+    req: EmitLlmsTxtRequest,
+) -> Result<EmitLlmsTxtResult, String> {
+    let engine = state.manager.engine().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        weavon_gui_core::extract::emit_llms_txt(&engine, &req)
+    })
+    .await
+    .map_err(|e| format!("llms.txt task failed: {e}"))?
 }
 
 #[tauri::command]
@@ -1764,6 +1823,9 @@ pub fn run() {
             lint_sarif_export,
             inspect_section,
             audit_document,
+            extract_document,
+            read_pdf_document,
+            emit_llms_txt,
             inspect_document,
             document_links,
             extract_assets,

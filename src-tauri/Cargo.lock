@@ -4527,6 +4527,7 @@ dependencies = [
 name = "weavon_gui_core"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "keyring",
  "regex",
  "rusqlite",

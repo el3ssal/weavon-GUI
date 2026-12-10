@@ -13,7 +13,10 @@ import { useI18n } from "../i18n";
 import { Button } from "../components/Button";
 import { EmptyState } from "../components/EmptyState";
 import { FileRow } from "../components/FileRow";
-import { Select } from "../components/Select";
+import {
+  OcrLanguageSelect,
+  defaultOcrLanguage,
+} from "../components/OcrLanguageSelect";
 import { Spinner } from "../components/Spinner";
 import { StatusPill } from "../components/StatusPill";
 import { IconCopy } from "../components/icons";
@@ -23,7 +26,7 @@ const TESSERACT_INSTALLER_URL = "https://github.com/UB-Mannheim/tesseract/wiki";
 const WINGET_COMMAND = "winget install -e --id UB-Mannheim.TesseractOCR";
 
 export function Ocr() {
-  const { pushToast, setActiveJobs } = useApp();
+  const { pushToast, setActiveJobs, navigate } = useApp();
   const { t } = useI18n();
 
   const [diag, setDiag] = useState<OcrDiagnostics | null>(null);
@@ -43,17 +46,11 @@ export function Ocr() {
     try {
       const d = await api.ocrDiagnostics();
       setDiag(d);
-      // Default to Arabic+English when both are installed (the common
-      // case for this app's users), else English, else first installed.
-      setLanguage((prev) => {
-        const langs = d.languages;
-        const valid = (spec: string) =>
-          spec.split("+").every((part) => langs.includes(part));
-        if (prev && valid(prev)) return prev;
-        if (valid("ara+eng")) return "ara+eng";
-        if (valid("eng")) return "eng";
-        return langs.find((l) => l !== "osd") ?? "eng";
-      });
+      setLanguage((prev) =>
+        prev && prev.split("+").every((part) => d.languages.includes(part))
+          ? prev
+          : defaultOcrLanguage(d),
+      );
     } catch (err) {
       setDiagError(errMessage(err));
     } finally {
@@ -138,20 +135,6 @@ export function Ocr() {
   const canRun = !!imagePath && language.trim() !== "" && !!diag?.available && !running;
 
   const installed = diag?.languages ?? [];
-  const languageOptions = (() => {
-    const opts: { value: string; label: string }[] = [];
-    if (installed.includes("ara") && installed.includes("eng")) {
-      opts.push({ value: "ara+eng", label: t("ocrLangArabicEnglish") });
-      opts.push({ value: "eng+ara", label: t("ocrLangEnglishArabic") });
-    }
-    for (const code of installed) {
-      if (code === "osd") continue; // orientation/script detection, not a language
-      const label =
-        code === "ara" ? t("ocrLangArabic") : code === "eng" ? t("ocrLangEnglish") : code;
-      opts.push({ value: code, label });
-    }
-    return opts;
-  })();
   const arabicMissing = !!diag?.available && !installed.includes("ara");
 
   return (
@@ -268,13 +251,11 @@ export function Ocr() {
         </div>
         {imagePath ? <FileRow path={imagePath} /> : null}
         <div style={{ marginTop: 12, maxWidth: 320 }}>
-          <Select
-            label={t("ocrLanguage")}
-            hint={t("ocrLanguageHint")}
+          <OcrLanguageSelect
+            diag={diag}
             value={language}
-            options={languageOptions}
-            onChange={(e) => setLanguage(e.currentTarget.value)}
-            disabled={running || !diag?.available || languageOptions.length === 0}
+            onChange={setLanguage}
+            disabled={running}
           />
         </div>
         {!imagePath ? (
@@ -290,6 +271,15 @@ export function Ocr() {
         {job?.log ? (
           <pre className="mono-block" style={{ marginTop: 12 }}>{job.log}</pre>
         ) : null}
+      </section>
+
+      <section className="card">
+        <h2 className="card-title">{t("ocrPdfTitle")}</h2>
+        <p className="card-sub" style={{ marginTop: 8 }}>{t("ocrPdfHint")}</p>
+        <div className="row-wrap" style={{ marginTop: 12 }}>
+          <Button onClick={() => navigate("extract")}>{t("ocrPdfOpenExtract")}</Button>
+          <Button onClick={() => navigate("reader")}>{t("navReader")}</Button>
+        </div>
       </section>
 
       <section className="card">
