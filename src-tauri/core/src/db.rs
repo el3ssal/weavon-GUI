@@ -1602,6 +1602,11 @@ mod tests {
         assert_eq!(back.global_hotkey, "Ctrl+Shift+K");
         assert!(back.close_to_tray);
         assert!(back.minimize_to_tray);
+        // The optional AMOLED theme persists through the same settings
+        // value as every other theme (theme is a free string here).
+        custom.theme = "amoled".to_string();
+        db.save_settings(&custom).unwrap();
+        assert_eq!(db.get_settings().unwrap().theme, "amoled");
     }
 
     #[test]

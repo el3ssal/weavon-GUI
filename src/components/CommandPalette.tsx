@@ -73,7 +73,10 @@ export function CommandPalette({
         group: t("paletteAction"),
         label: t("paletteToggleTheme"),
         run: () => {
-          const next = settings.theme === "dark" ? "light" : "dark";
+          const next =
+            settings.theme === "dark" || settings.theme === "amoled"
+              ? "light"
+              : "dark";
           updateSettings({ theme: next }).catch(() =>
             pushToast(t("settingsSaveFailed"), "error"),
           );

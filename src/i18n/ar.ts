@@ -655,6 +655,7 @@ export const ar: Dict = {
   settingsTheme: "السمة",
   settingsThemeSystem: "النظام",
   settingsThemeDark: "داكن",
+  settingsThemeAmoled: "AMOLED (أسود صافي)",
   settingsThemeLight: "فاتح",
   settingsLanguage: "اللغة",
   settingsAccent: "لون التمييز",

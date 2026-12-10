@@ -119,6 +119,59 @@
   --shadow-lg: 0 12px 32px rgb(0 0 0 / 0.5);
 }
 
+/* AMOLED — optional pure-black theme (same direction as the website's
+   dark mode): background #000, text/elements #fff, and every other
+   value a neutral grey derived between them. No additional colour
+   anywhere, including accent/status/diff: state is carried by shade
+   plus the labels, icons and line-through the UI already shows.
+   Surfaces stay pure black and separate by border; only elevated /
+   muted layers lift a single neutral step so dialogs remain legible. */
+:root[data-theme="amoled"] {
+  color-scheme: dark;
+
+  --bg: #000000;
+  --panel: #000000;
+  --elevated: #0a0a0a;
+  --panel-muted: #0a0a0a;
+  --hover: #171717;
+  --active: #262626;
+  --border: #262626;
+  --border-strong: #404040;
+
+  --text: #ffffff;
+  --text-secondary: #a3a3a3;
+  --text-muted: #808080;
+
+  --accent: #ffffff;
+  --accent-hover: #e5e5e5;
+  --accent-contrast: #000000;
+  --accent-soft: #262626;
+  --accent-border: #525252;
+
+  --syntax-blue: #e5e5e5;
+  --syntax-pink: #a3a3a3;
+
+  --diff-removed: #a3a3a3;
+  --diff-removed-bg: rgb(255 255 255 / 0.07);
+  --diff-added: #ffffff;
+  --diff-added-bg: rgb(255 255 255 / 0.16);
+  --diff-moved: #d4d4d4;
+  --diff-moved-bg: rgb(255 255 255 / 0.11);
+
+  --success: #e5e5e5;
+  --success-bg: rgb(255 255 255 / 0.1);
+  --warning: #a3a3a3;
+  --warning-bg: rgb(255 255 255 / 0.08);
+  --danger: #ffffff;
+  --danger-bg: rgb(255 255 255 / 0.14);
+  --info: #d4d4d4;
+  --info-bg: rgb(255 255 255 / 0.09);
+
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.6);
+  --shadow-md: 0 4px 16px rgb(0 0 0 / 0.7);
+  --shadow-lg: 0 12px 32px rgb(0 0 0 / 0.8);
+}
+
 /* Density */
 :root[data-density="comfortable"] {
   --pad-row: 10px;
