@@ -9,10 +9,9 @@ import {
   type Job,
   type PackageRepoJobResult,
   type Preset,
-  type RenderCitationsResult,
 } from "../api";
 import { useApp } from "../app-context";
-import { pickFile, pickFiles, pickFolder, pickSaveFile } from "../dialog";
+import { pickFiles, pickFolder, pickSaveFile } from "../dialog";
 import { useI18n } from "../i18n";
 import { Button } from "../components/Button";
 import { Input } from "../components/Input";
@@ -35,6 +34,7 @@ import {
   type PageNumberStyle,
 } from "../components/ConvertOptionsPanel";
 import { LossReportView, lossReportFromJob } from "../components/LossReportView";
+import { CitationsPanel } from "../components/CitationsPanel";
 
 interface FileEntry {
   path: string;
@@ -105,16 +105,6 @@ export function Convert() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [expandedJob, setExpandedJob] = useState<string | null>(null);
   const runId = useRef(0);
-
-  /* --- Render with citations --- */
-  const [citeInput, setCiteInput] = useState<string | null>(null);
-  const [citeBib, setCiteBib] = useState<string | null>(null);
-  const [citeCsl, setCiteCsl] = useState<string | null>(null);
-  const [citeToFormat, setCiteToFormat] = useState("");
-  const [citeOutput, setCiteOutput] = useState<string | null>(null);
-  const [citeRunning, setCiteRunning] = useState(false);
-  const [citeResult, setCiteResult] = useState<RenderCitationsResult | null>(null);
-  const [citeError, setCiteError] = useState<string | null>(null);
 
   /* --- Package a repository --- */
   const [pkgDir, setPkgDir] = useState<string | null>(null);
@@ -469,28 +459,6 @@ export function Convert() {
       await api.openFile(job.output_path);
     } catch (err) {
       pushToast(errMessage(err), "error");
-    }
-  };
-
-  const runRenderCitations = async () => {
-    if (!citeInput || !citeBib || !citeToFormat || !citeOutput) return;
-    setCiteRunning(true);
-    setCiteError(null);
-    setCiteResult(null);
-    try {
-      const result = await api.renderWithCitations(
-        citeInput,
-        citeBib,
-        citeCsl,
-        citeToFormat,
-        citeOutput,
-      );
-      setCiteResult(result);
-      pushToast(t("convertCitationsDone"), "success");
-    } catch (err) {
-      setCiteError(errMessage(err));
-    } finally {
-      setCiteRunning(false);
     }
   };
 
@@ -868,129 +836,7 @@ export function Convert() {
         </div>
       </section>
 
-      <section className="card">
-        <h2 className="card-title">{t("convertCitations")}</h2>
-        <p className="card-sub" style={{ marginTop: 4 }}>{t("convertCitationsHint")}</p>
-        <div className="stack" style={{ marginTop: 12 }}>
-          <div className="field">
-            <span className="field-label">{t("publishInput")}</span>
-            <div className="row-wrap">
-              <span className="path" style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                {citeInput ?? t("commonChooseFile")}
-              </span>
-              <Button
-                size="sm"
-                onClick={() => {
-                  pickFile()
-                    .then((p) => {
-                      if (p) setCiteInput(p);
-                    })
-                    .catch((err: unknown) => pushToast(errMessage(err), "error"));
-                }}
-              >
-                {t("commonBrowse")}
-              </Button>
-            </div>
-          </div>
-          <div className="field">
-            <span className="field-label">{t("convertBib")}</span>
-            <div className="row-wrap">
-              <span className="path" style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                {citeBib ?? t("commonChooseFile")}
-              </span>
-              <Button
-                size="sm"
-                onClick={() => {
-                  pickFile([{ name: "BibTeX", extensions: ["bib"] }])
-                    .then((p) => {
-                      if (p) setCiteBib(p);
-                    })
-                    .catch((err: unknown) => pushToast(errMessage(err), "error"));
-                }}
-              >
-                {t("commonBrowse")}
-              </Button>
-            </div>
-          </div>
-          <div className="field">
-            <span className="field-label">{t("convertCsl")}</span>
-            <div className="row-wrap">
-              <span className="path" style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                {citeCsl ?? t("convertCslHint")}
-              </span>
-              <Button
-                size="sm"
-                onClick={() => {
-                  pickFile([{ name: "CSL", extensions: ["csl"] }])
-                    .then((p) => {
-                      if (p) setCiteCsl(p);
-                    })
-                    .catch((err: unknown) => pushToast(errMessage(err), "error"));
-                }}
-              >
-                {t("commonBrowse")}
-              </Button>
-              {citeCsl ? (
-                <Button size="sm" variant="ghost" onClick={() => setCiteCsl(null)}>
-                  {t("commonRemove")}
-                </Button>
-              ) : null}
-            </div>
-          </div>
-          <div className="form-grid">
-            <Select
-              label={t("convertTo")}
-              value={citeToFormat}
-              disabled={!capabilities}
-              onChange={(e) => setCiteToFormat(e.currentTarget.value)}
-              options={outputFormats.map((f) => ({ value: f, label: f }))}
-              placeholder={t("convertToPlaceholder")}
-            />
-            <div className="field">
-              <span className="field-label">{t("publishOutput")}</span>
-              <div className="row-wrap">
-                <span className="path" style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                  {citeOutput ?? t("commonChooseFile")}
-                </span>
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    pickSaveFile(undefined)
-                      .then((p) => {
-                        if (p) setCiteOutput(p);
-                      })
-                      .catch((err: unknown) => pushToast(errMessage(err), "error"));
-                  }}
-                >
-                  {t("commonBrowse")}
-                </Button>
-              </div>
-            </div>
-          </div>
-          <div className="row-wrap">
-            <Button
-              variant="primary"
-              onClick={() => void runRenderCitations()}
-              disabled={!citeInput || !citeBib || !citeToFormat || !citeOutput || citeRunning}
-            >
-              {citeRunning ? <Spinner /> : null} {t("convertRenderCitations")}
-            </Button>
-          </div>
-          {citeError ? <p className="error-text">{citeError}</p> : null}
-          {citeResult ? (
-            <dl className="kv">
-              <dt>{t("convertOutput")}</dt>
-              <dd className="path" dir="ltr">{citeResult.output_path}</dd>
-              <dt>{t("convertCitationsEngineNote")}</dt>
-              <dd>
-                {citeResult.supported_by_engine
-                  ? citeResult.engine_note
-                  : t("convertCitationsFallback")}
-              </dd>
-            </dl>
-          ) : null}
-        </div>
-      </section>
+      <CitationsPanel outputFormats={outputFormats} />
 
       <section className="card">
         <h2 className="card-title">{t("convertPackage")}</h2>

@@ -14,13 +14,15 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use weavon_gui_core::ai::{AiEditStore, KeyringSecretStore, ai_diagnostics, list_providers};
-use weavon_gui_core::citations::{citation_keys, render_with_citations};
+use weavon_gui_core::citations::{
+    citation_keys, read_lockfile, render_citations_deep, render_with_citations,
+};
 use weavon_gui_core::db::Database;
 use weavon_gui_core::engine::Engine;
 use weavon_gui_core::jobs::JobManager;
 use weavon_gui_core::metadata::{metadata_preview, metadata_strip};
 use weavon_gui_core::models::{
-    Job, LibraryItem, OcrRequest, PackageRepoRequest, PublishExportRequest,
+    Job, LibraryItem, OcrRequest, PackageRepoRequest, PublishExportRequest, RenderCitationsRequest,
 };
 use weavon_gui_core::now_iso;
 use weavon_gui_core::ocr::ocr_diagnostics;
@@ -115,6 +117,74 @@ fn engine_citeproc_renders_bibliography() {
         "rendered citation missing: {html}"
     );
     assert!(html.contains("A Test Book"), "bibliography entry missing");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn deep_citeproc_merges_bib_library_and_reads_lockfile_offline() {
+    // Item 13, real engine: repeated --bibliography merges, and
+    // lockfile mode resolves a DOI key read-only (no network — the
+    // render is forced offline; a missing key errors instead).
+    let Some(engine) = engine_or_skip() else {
+        return;
+    };
+    let dir = tmpdir("weavon-gui-p3-cite-deep");
+    std::fs::write(
+        dir.join("doc.md"),
+        "See [@doe2024], [@smith2020] and [@doi:10.1000/xyz123].\n\n::: {#refs}\n:::\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("a.bib"),
+        "@book{doe2024, author={Doe, Jane}, title={A Test Book}, year={2024}}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("b.bib"),
+        "@article{smith2020, author={Smith, John}, title={Another Paper}, year={2020}}\n",
+    )
+    .unwrap();
+    let lock = dir.join("weavon-citations.lock.json");
+    std::fs::write(
+        &lock,
+        r#"{"entries":{"doi:10.1000/xyz123":{"id":"doi:10.1000/xyz123","type":"article-journal","title":"Locked Paper","author":[{"family":"Locke","given":"Ann"}],"issued":{"date-parts":[[2023]]}}},"version":1}"#,
+    )
+    .unwrap();
+    let entries = read_lockfile(&lock).unwrap();
+    assert_eq!(entries.entries.len(), 1);
+    assert_eq!(entries.entries[0].author.as_deref(), Some("Locke, Ann"));
+
+    let out = dir.join("out.html");
+    let req = RenderCitationsRequest {
+        input_path: dir.join("doc.md").display().to_string(),
+        bib_paths: vec![
+            dir.join("a.bib").display().to_string(),
+            dir.join("b.bib").display().to_string(),
+        ],
+        csl_path: None,
+        lockfile_path: Some(lock.display().to_string()),
+        resolve_mode: "lockfile".to_string(),
+        network_confirmed: false,
+        to_format: "html".to_string(),
+        output_path: out.display().to_string(),
+    };
+    let result = render_citations_deep(&engine, &req).unwrap();
+    assert!(result.supported_by_engine);
+    let html = std::fs::read_to_string(&out).unwrap().replace('\n', " ");
+    for needle in ["Doe 2024", "Smith 2020", "Locke", "Locked Paper"] {
+        assert!(html.contains(needle), "{needle} missing: {html}");
+    }
+
+    // Missing lockfile key: engine E_CITATION_UNLOCKED, surfaced,
+    // and the lockfile is untouched (read-only mode).
+    std::fs::write(dir.join("doc2.md"), "See [@doi:10.9999/missing].\n").unwrap();
+    let before = std::fs::read_to_string(&lock).unwrap();
+    let mut req2 = req.clone();
+    req2.input_path = dir.join("doc2.md").display().to_string();
+    req2.output_path = dir.join("out2.html").display().to_string();
+    let err = render_citations_deep(&engine, &req2).unwrap_err();
+    assert!(err.contains("E_CITATION_UNLOCKED"), "{err}");
+    assert_eq!(std::fs::read_to_string(&lock).unwrap(), before);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

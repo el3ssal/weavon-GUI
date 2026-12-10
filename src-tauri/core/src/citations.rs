@@ -10,9 +10,10 @@
 //! ```
 //! `--citeproc`, `--bibliography`, `--csl` are Pandoc 3.13 flags present
 //! in `weavon --help` and on the allowlist in [`crate::security`]. The
-//! native `--resolve-citations=off|lockfile|update` flag also exists but
-//! is NOT used here: it resolves citations against a lockfile, not a
-//! `.bib`, and is out of scope for this round.
+//! The native `--resolve-citations=off|lockfile|update` lockfile
+//! (DOI/arXiv/PMID/ISBN) is item 13, implemented below the original
+//! `.bib` path: read-only `lockfile` mode offline, `update` only with
+//! explicit per-operation network consent.
 //!
 //! When the engine cannot render (binary missing, non-zero exit, or the
 //! flags disappear in a future version), [`render_with_citations`] falls
@@ -270,7 +271,9 @@ pub fn render_with_citations(
     argv.push(to_format.to_string());
     argv.push("-o".to_string());
     argv.push(output.display().to_string());
-    match engine.run(&argv, QUICK_TIMEOUT) {
+    // A bibliography render is local work: forced offline so the
+    // Settings network toggle can never turn it into a fetch.
+    match engine.run_with_policy(&argv, QUICK_TIMEOUT, NetworkPolicy::ForceOffline) {
         Ok(out) if out.status.success() => Ok(RenderCitationsResult {
             output_path: output.display().to_string(),
             supported_by_engine: true,
@@ -303,6 +306,555 @@ fn fallback_or_error(
         .map_err(|e| format!("cannot read {}: {e}", input.display()))?;
     let bib_text =
         std::fs::read_to_string(bib).map_err(|e| format!("cannot read {}: {e}", bib.display()))?;
+    let rendered = render_citations_fallback(&markdown, &bib_text);
+    std::fs::write(output, &rendered)
+        .map_err(|e| format!("cannot write {}: {e}", output.display()))?;
+    Ok(RenderCitationsResult {
+        output_path: output.display().to_string(),
+        supported_by_engine: false,
+        truncated_stdout: false,
+        truncated_stderr: false,
+        engine_note: format!(
+            "engine render failed ({engine_error}); fell back to core-side rendering"
+        ),
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Item 13: deep citeproc — bib library check, citations lockfile,
+// consented update. Engine facts verified live against the pinned
+// v0.3.0 binary (2026-12-10, local Linux sidecar, no network used):
+// - repeated `--bibliography` merges every file (two .bib files both
+//   resolved in one render);
+// - `--resolve-citations=lockfile` with a missing key exits 4 with
+//   `E_CITATION_UNLOCKED` and writes nothing;
+// - `--resolve-citations=update` under `--offline` exits 4 with
+//   `E_CITATION_FETCH … network access is not available` and leaves
+//   the lockfile byte-identical;
+// - a lockfile entry is bounded CSL JSON (`id`/`type`/`title`/
+//   `author[{family,given}]`/`issued{date-parts}`) and renders
+//   through `--citeproc` with no bibliography at all.
+// ---------------------------------------------------------------------------
+
+use crate::engine::{JOB_TIMEOUT, NetworkPolicy};
+use crate::models::{
+    CitationCheck, CitationLibraryFile, CitationLockfile, CitationLockfileEntry,
+    CitationUpdatePlan, ExternalCitation, RenderCitationsRequest,
+};
+use std::collections::BTreeMap;
+
+/// External-identifier prefixes the engine resolves, with the single
+/// service host each identifier is sent to during a consented update.
+/// Shown verbatim in the consent dialog — the identifiers themselves
+/// leave the device, and the user is told so before agreeing.
+pub const EXTERNAL_SERVICES: &[(&str, &str)] = &[
+    ("doi", "api.crossref.org"),
+    ("arxiv", "export.arxiv.org"),
+    ("pmid", "api.ncbi.nlm.nih.gov"),
+    ("isbn", "openlibrary.org"),
+];
+
+/// Split `doi:10.1000/xyz` into (`doi`, `10.1000/xyz`, host).
+/// The prefix match is case-insensitive; the identifier keeps its case.
+pub fn external_parts(key: &str) -> Option<(&'static str, String, &'static str)> {
+    let (prefix, identifier) = key.split_once(':')?;
+    if identifier.is_empty() {
+        return None;
+    }
+    EXTERNAL_SERVICES
+        .iter()
+        .find(|(kind, _)| kind.eq_ignore_ascii_case(prefix))
+        .map(|(kind, host)| (*kind, identifier.to_string(), *host))
+}
+
+/// Extract distinct citation keys from Markdown, in first-use order.
+/// Handles `[@key]`, `[@a; @b]`, `[-@key]`, bare `@key` in text, and
+/// external keys whose identifiers contain `/`, `.`, `-` (DOIs).
+/// Email addresses (`name@host`) are not citations: an `@` glued to a
+/// word character on its left is skipped unless inside `[...]`.
+pub fn parse_document_citation_keys(markdown: &str) -> Vec<String> {
+    let bytes = markdown.as_bytes();
+    let mut out: Vec<String> = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] != b'@' {
+            i += 1;
+            continue;
+        }
+        // Left context: start, whitespace, `[`, `;`, `-` (suppress-
+        // author), `(` — anything else means an email/handle.
+        let left_ok = i == 0
+            || matches!(
+                bytes[i - 1],
+                b' ' | b'\t' | b'\n' | b'\r' | b'[' | b';' | b'-' | b'('
+            );
+        if !left_ok {
+            i += 1;
+            continue;
+        }
+        let start = i + 1;
+        let mut end = start;
+        while end < bytes.len() {
+            let c = bytes[end] as char;
+            if c.is_ascii_alphanumeric()
+                || matches!(c, '_' | '-' | '.' | ':' | '/' | '#' | '+' | '~')
+            {
+                end += 1;
+            } else {
+                break;
+            }
+        }
+        // Trailing sentence punctuation is not part of the key —
+        // except inside a DOI, where a final `.` still is not.
+        let mut key = &markdown[start..end];
+        while key.ends_with(['.', ',', ';', ':']) {
+            key = &key[..key.len() - 1];
+        }
+        if !key.is_empty()
+            && key
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_ascii_alphanumeric())
+            && !out.iter().any(|k| k == key)
+        {
+            out.push(key.to_string());
+        }
+        i = end.max(i + 1);
+    }
+    out
+}
+
+fn read_capped(path: &Path, cap: u64, what: &str) -> Result<String, String> {
+    let meta = std::fs::metadata(path)
+        .map_err(|e| format!("cannot read {what} {}: {e}", path.display()))?;
+    if meta.len() > cap {
+        return Err(format!(
+            "{what} {} is {} bytes, over the {cap}-byte limit; refusing",
+            path.display(),
+            meta.len()
+        ));
+    }
+    std::fs::read_to_string(path).map_err(|e| format!("cannot read {what} {}: {e}", path.display()))
+}
+
+/// Parse the `.bib` library: every file's keys plus per-file
+/// duplicates. At most 16 files (the argv cap), each at most 16 MiB.
+pub fn citation_library(
+    bib_paths: &[std::path::PathBuf],
+) -> Result<Vec<CitationLibraryFile>, String> {
+    if bib_paths.len() > 16 {
+        return Err("at most 16 bibliography files are allowed; refusing".to_string());
+    }
+    let mut library = Vec::new();
+    for path in bib_paths {
+        security::validate_input_path(path)?;
+        let text = read_capped(path, 16 * 1024 * 1024, "bibliography")?;
+        let keys = parse_bib_keys(&text);
+        let mut seen: Vec<String> = Vec::new();
+        let mut duplicate_keys: Vec<String> = Vec::new();
+        for k in &keys {
+            if seen.contains(&k.key) {
+                if !duplicate_keys.contains(&k.key) {
+                    duplicate_keys.push(k.key.clone());
+                }
+            } else {
+                seen.push(k.key.clone());
+            }
+        }
+        library.push(CitationLibraryFile {
+            path: path.display().to_string(),
+            keys,
+            duplicate_keys,
+        });
+    }
+    Ok(library)
+}
+
+/// Cross-check a document against the `.bib` library and (when given)
+/// the lockfile. Local only: no network, no writes.
+pub fn check_citations(
+    input: &Path,
+    bib_paths: &[std::path::PathBuf],
+    lockfile: Option<&Path>,
+) -> Result<CitationCheck, String> {
+    security::validate_input_path(input)?;
+    let markdown = read_capped(input, 64 * 1024 * 1024, "document")?;
+    let library = citation_library(bib_paths)?;
+    let document_keys = parse_document_citation_keys(&markdown);
+
+    let mut defined: Vec<String> = Vec::new();
+    let mut duplicate_keys: Vec<String> = Vec::new();
+    for file in &library {
+        for k in &file.keys {
+            if defined.contains(&k.key) {
+                if !duplicate_keys.contains(&k.key) {
+                    duplicate_keys.push(k.key.clone());
+                }
+            } else {
+                defined.push(k.key.clone());
+            }
+        }
+    }
+    let locked: Vec<String> = match lockfile {
+        Some(path) => read_lockfile(path)?
+            .entries
+            .into_iter()
+            .map(|e| e.key)
+            .collect(),
+        None => Vec::new(),
+    };
+    let mut missing_keys = Vec::new();
+    let mut external = Vec::new();
+    for key in &document_keys {
+        match external_parts(key) {
+            Some((kind, identifier, host)) => external.push(ExternalCitation {
+                in_lockfile: locked.iter().any(|k| k == key),
+                key: key.clone(),
+                kind: kind.to_string(),
+                identifier,
+                service_host: host.to_string(),
+            }),
+            None => {
+                if !defined.contains(key) {
+                    missing_keys.push(key.clone());
+                }
+            }
+        }
+    }
+    let unused_keys = defined
+        .into_iter()
+        .filter(|k| !document_keys.contains(k))
+        .collect();
+    Ok(CitationCheck {
+        library,
+        document_keys,
+        missing_keys,
+        duplicate_keys,
+        unused_keys,
+        external,
+    })
+}
+
+/// Read the citations lockfile for display. Never creates or modifies
+/// it. A missing file is a normal state (`exists: false` — an update
+/// run creates it); a malformed or oversized one is an error, never
+/// silently shown as empty. Cap mirrors the engine's 64 MiB limit.
+pub fn read_lockfile(path: &Path) -> Result<CitationLockfile, String> {
+    if !path.exists() {
+        return Ok(CitationLockfile {
+            path: path.display().to_string(),
+            exists: false,
+            version: None,
+            entries: Vec::new(),
+        });
+    }
+    security::validate_input_path(path)?;
+    let text = read_capped(path, 64 * 1024 * 1024, "citations lockfile")?;
+    parse_lockfile_text(path, &text)
+}
+
+fn parse_lockfile_text(path: &Path, text: &str) -> Result<CitationLockfile, String> {
+    let value: serde_json::Value = serde_json::from_str(text).map_err(|e| {
+        format!(
+            "citations lockfile {} is not valid JSON ({e}); refusing to treat it as empty",
+            path.display()
+        )
+    })?;
+    let version = value.get("version").and_then(serde_json::Value::as_u64);
+    if version != Some(1) {
+        return Err(format!(
+            "citations lockfile {} has version {version:?}, expected 1; refusing",
+            path.display()
+        ));
+    }
+    let entries_obj = value
+        .get("entries")
+        .and_then(serde_json::Value::as_object)
+        .ok_or_else(|| {
+            format!(
+                "citations lockfile {} has no \"entries\" object; refusing",
+                path.display()
+            )
+        })?;
+    // BTreeMap iteration: stable, sorted display order.
+    let sorted: BTreeMap<&String, &serde_json::Value> = entries_obj.iter().collect();
+    let entries = sorted
+        .into_iter()
+        .map(|(key, entry)| lockfile_entry(key, entry))
+        .collect();
+    Ok(CitationLockfile {
+        path: path.display().to_string(),
+        exists: true,
+        version,
+        entries,
+    })
+}
+
+fn lockfile_entry(key: &str, entry: &serde_json::Value) -> CitationLockfileEntry {
+    let text = |field: &str| {
+        entry
+            .get(field)
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_string)
+    };
+    let author = entry
+        .get("author")
+        .and_then(serde_json::Value::as_array)
+        .map(|authors| {
+            authors
+                .iter()
+                .filter_map(|a| {
+                    let family = a.get("family").and_then(serde_json::Value::as_str);
+                    let given = a.get("given").and_then(serde_json::Value::as_str);
+                    let literal = a.get("literal").and_then(serde_json::Value::as_str);
+                    match (family, given, literal) {
+                        (Some(f), Some(g), _) => Some(format!("{f}, {g}")),
+                        (Some(f), None, _) => Some(f.to_string()),
+                        (_, _, Some(l)) => Some(l.to_string()),
+                        _ => None,
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join("; ")
+        })
+        .filter(|a| !a.is_empty());
+    let year = entry.get("issued").and_then(|issued| {
+        issued
+            .get("date-parts")
+            .and_then(serde_json::Value::as_array)
+            .and_then(|parts| parts.first())
+            .and_then(serde_json::Value::as_array)
+            .and_then(|first| first.first())
+            .and_then(serde_json::Value::as_i64)
+            .map(|y| y.to_string())
+            .or_else(|| {
+                issued
+                    .get("literal")
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::to_string)
+            })
+    });
+    CitationLockfileEntry {
+        kind: external_parts(key).map(|(kind, _, _)| kind.to_string()),
+        key: key.to_string(),
+        entry_type: text("type"),
+        title: text("title"),
+        author,
+        year,
+    }
+}
+
+/// Build the update plan shown in the consent dialog: exactly which
+/// identifiers would be sent to which service, and which lockfile
+/// would be written. Touches neither network nor disk (reads only).
+pub fn citation_update_plan(input: &Path, lockfile: &Path) -> Result<CitationUpdatePlan, String> {
+    security::validate_input_path(input)?;
+    let markdown = read_capped(input, 64 * 1024 * 1024, "document")?;
+    let lock = read_lockfile(lockfile)?;
+    let locked: Vec<&str> = lock.entries.iter().map(|e| e.key.as_str()).collect();
+    let mut to_fetch = Vec::new();
+    let mut already_locked = Vec::new();
+    for key in parse_document_citation_keys(&markdown) {
+        if let Some((kind, identifier, host)) = external_parts(&key) {
+            let item = ExternalCitation {
+                in_lockfile: locked.contains(&key.as_str()),
+                key,
+                kind: kind.to_string(),
+                identifier,
+                service_host: host.to_string(),
+            };
+            if item.in_lockfile {
+                already_locked.push(item);
+            } else {
+                to_fetch.push(item);
+            }
+        }
+    }
+    Ok(CitationUpdatePlan {
+        input_path: input.display().to_string(),
+        lockfile_path: lockfile.display().to_string(),
+        lockfile_exists: lock.exists,
+        to_fetch,
+        already_locked,
+    })
+}
+
+/// Deep citeproc render (item 13): any number of `--bibliography`
+/// files, optional `--csl`, and the lockfile modes.
+///
+/// - `off`: local render, forced offline (a citation render never
+///   needs the network; the Settings toggle cannot change that).
+/// - `lockfile`: read-only resolution from the lockfile, forced
+///   offline; a missing key is the engine's `E_CITATION_UNLOCKED`
+///   error, surfaced as-is. No core-side fallback — falling back
+///   would silently drop the locked references.
+/// - `update`: fetches ONLY the identifiers missing from the
+///   lockfile, one request each to the service named in the plan,
+///   and writes the lockfile. Requires `network_confirmed` (explicit
+///   per-operation consent, like the font download); without it this
+///   refuses before any spawn. The standing Settings network policy
+///   is untouched either way.
+pub fn render_citations_deep(
+    engine: &Engine,
+    req: &RenderCitationsRequest,
+) -> Result<RenderCitationsResult, String> {
+    let mode = req.resolve_mode.as_str();
+    if !matches!(mode, "off" | "lockfile" | "update") {
+        return Err(format!(
+            "resolve_mode must be off, lockfile or update, got {mode:?}"
+        ));
+    }
+    if mode == "update" && !req.network_confirmed {
+        return Err(
+            "citation lockfile update requires explicit network confirmation; \
+             refusing to contact any service"
+                .to_string(),
+        );
+    }
+    let input = security::absolutize_input(Path::new(&req.input_path))?;
+    let mut bibs: Vec<std::path::PathBuf> = Vec::new();
+    for bib in &req.bib_paths {
+        bibs.push(security::absolutize_input(Path::new(bib))?);
+    }
+    if bibs.len() > 16 {
+        return Err("at most 16 bibliography files are allowed; refusing".to_string());
+    }
+    let csl = match &req.csl_path {
+        Some(c) => Some(security::absolutize_input(Path::new(c))?),
+        None => None,
+    };
+    let output = security::absolutize_output(&input, Path::new(&req.output_path))?;
+
+    let lockfile: Option<std::path::PathBuf> = match (mode, &req.lockfile_path) {
+        ("off", _) => None,
+        (_, Some(path)) => {
+            let raw = Path::new(path);
+            if !raw.is_absolute() {
+                return Err("citations lockfile path must be absolute; refusing".to_string());
+            }
+            if raw
+                .extension()
+                .is_none_or(|e| !e.eq_ignore_ascii_case("json"))
+            {
+                return Err("citations lockfile must be a .json file; refusing".to_string());
+            }
+            // The engine writes the lockfile atomically and refuses
+            // symlinks; refuse here too, before any spawn, so the
+            // error is ours and early. Same for aliasing the input,
+            // output or a bibliography — an update must never
+            // overwrite the document it renders.
+            if let Ok(meta) = std::fs::symlink_metadata(raw)
+                && meta.file_type().is_symlink()
+            {
+                return Err(format!(
+                    "citations lockfile {} is a symlink; refusing",
+                    raw.display()
+                ));
+            }
+            let parent = raw
+                .parent()
+                .ok_or("citations lockfile has no parent directory")?;
+            let parent = security::absolutize_dir(parent, false)?;
+            let resolved = parent.join(
+                raw.file_name()
+                    .ok_or("citations lockfile has no file name")?,
+            );
+            if resolved == input || resolved == output || bibs.contains(&resolved) {
+                return Err(
+                    "citations lockfile must not be the input, output or a bibliography file; refusing"
+                        .to_string(),
+                );
+            }
+            if mode == "lockfile" && !resolved.exists() {
+                return Err(format!(
+                    "citations lockfile {} does not exist yet; run an update first or choose another file",
+                    resolved.display()
+                ));
+            }
+            Some(resolved)
+        }
+        (_, None) => {
+            return Err(format!(
+                "resolve_mode {mode} requires a citations lockfile path"
+            ));
+        }
+    };
+
+    let mut argv: Vec<String> = vec![input.display().to_string(), "--citeproc".to_string()];
+    for bib in &bibs {
+        argv.push("--bibliography".to_string());
+        argv.push(bib.display().to_string());
+    }
+    if let Some(c) = &csl {
+        argv.push("--csl".to_string());
+        argv.push(c.display().to_string());
+    }
+    if let Some(lock) = &lockfile {
+        argv.push(format!("--resolve-citations={mode}"));
+        argv.push(format!("--citations-lockfile={}", lock.display()));
+    }
+    argv.push("-t".to_string());
+    argv.push(req.to_format.clone());
+    argv.push("-o".to_string());
+    argv.push(output.display().to_string());
+
+    let (policy, timeout) = if mode == "update" {
+        (NetworkPolicy::ConsentedCitationUpdate, JOB_TIMEOUT)
+    } else {
+        (NetworkPolicy::ForceOffline, QUICK_TIMEOUT)
+    };
+    match engine.run_with_policy(&argv, timeout, policy) {
+        Ok(out) if out.status.success() => Ok(RenderCitationsResult {
+            output_path: output.display().to_string(),
+            supported_by_engine: true,
+            engine_note: match mode {
+                "update" => "rendered by weavon --citeproc; missing identifiers were fetched and written to the citations lockfile".to_string(),
+                "lockfile" => "rendered by weavon --citeproc with read-only lockfile resolution (offline)".to_string(),
+                _ => "rendered by weavon --citeproc --bibliography (verified v0.3.0)".to_string(),
+            },
+            truncated_stdout: out.truncated_stdout,
+            truncated_stderr: out.truncated_stderr,
+        }),
+        Ok(out) => {
+            let detail = out.error_detail();
+            if mode != "off" {
+                Err(format!("engine citation render failed: {detail}"))
+            } else {
+                fallback_multi(&input, &bibs, &req.to_format, &output, &detail)
+            }
+        }
+        Err(e) => {
+            if mode != "off" {
+                Err(e)
+            } else {
+                fallback_multi(&input, &bibs, &req.to_format, &output, &e)
+            }
+        }
+    }
+}
+
+fn fallback_multi(
+    input: &Path,
+    bibs: &[std::path::PathBuf],
+    to_format: &str,
+    output: &Path,
+    engine_error: &str,
+) -> Result<RenderCitationsResult, String> {
+    if to_format != "markdown" && to_format != "md" {
+        return Err(format!(
+            "engine citation render failed: {engine_error}; core-side fallback only supports markdown output"
+        ));
+    }
+    let markdown = std::fs::read_to_string(input)
+        .map_err(|e| format!("cannot read {}: {e}", input.display()))?;
+    let mut bib_text = String::new();
+    for bib in bibs {
+        bib_text.push_str(
+            &std::fs::read_to_string(bib)
+                .map_err(|e| format!("cannot read {}: {e}", bib.display()))?,
+        );
+        bib_text.push('\n');
+    }
     let rendered = render_citations_fallback(&markdown, &bib_text);
     std::fs::write(output, &rendered)
         .map_err(|e| format!("cannot write {}: {e}", output.display()))?;
@@ -365,5 +917,102 @@ mod tests {
         assert!(rendered.contains("(Smith 2020)"));
         assert!(rendered.contains("## References"));
         assert!(rendered.contains("A Test Book"));
+    }
+    #[test]
+    fn document_keys_cover_brackets_bare_and_external() {
+        let md = "See [@doe2024] and [@smith2020; -@lee2019], plus @doe2024 again.\n\
+                  External [@doi:10.1000/xyz123] and [@arxiv:2401.01234].\n\
+                  Mail me at name@example.com, not a citation. End [@pmid:12345].";
+        let keys = parse_document_citation_keys(md);
+        assert_eq!(
+            keys,
+            vec![
+                "doe2024",
+                "smith2020",
+                "lee2019",
+                "doi:10.1000/xyz123",
+                "arxiv:2401.01234",
+                "pmid:12345"
+            ]
+        );
+    }
+
+    #[test]
+    fn external_parts_maps_each_kind_to_its_service() {
+        assert_eq!(
+            external_parts("doi:10.1/abc"),
+            Some(("doi", "10.1/abc".to_string(), "api.crossref.org"))
+        );
+        assert_eq!(
+            external_parts("ISBN:978-3-16-148410-0").map(|(k, _, h)| (k, h)),
+            Some(("isbn", "openlibrary.org"))
+        );
+        assert_eq!(external_parts("doe2024"), None);
+        assert_eq!(external_parts("doi:"), None);
+    }
+
+    #[test]
+    fn lockfile_parse_extracts_display_fields_and_rejects_bad_shapes() {
+        let text = r#"{"entries":{"doi:10.1000/xyz123":{"id":"doi:10.1000/xyz123","type":"article-journal","title":"Locked Paper","author":[{"family":"Locke","given":"Ann"}],"issued":{"date-parts":[[2023]]}}},"version":1}"#;
+        let lock = parse_lockfile_text(Path::new("/tmp/lock.json"), text).unwrap();
+        assert!(lock.exists);
+        assert_eq!(lock.entries.len(), 1);
+        let e = &lock.entries[0];
+        assert_eq!(e.kind.as_deref(), Some("doi"));
+        assert_eq!(e.title.as_deref(), Some("Locked Paper"));
+        assert_eq!(e.author.as_deref(), Some("Locke, Ann"));
+        assert_eq!(e.year.as_deref(), Some("2023"));
+        assert!(parse_lockfile_text(Path::new("/tmp/l.json"), "not json").is_err());
+        assert!(
+            parse_lockfile_text(Path::new("/tmp/l.json"), r#"{"entries":{},"version":2}"#).is_err()
+        );
+        assert!(parse_lockfile_text(Path::new("/tmp/l.json"), r#"{"version":1}"#).is_err());
+    }
+
+    #[test]
+    fn check_reports_missing_duplicate_unused_and_external() {
+        let dir = std::env::temp_dir().join(format!("weavon-cite-check-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let doc = dir.join("doc.md");
+        let bib_a = dir.join("a.bib");
+        let bib_b = dir.join("b.bib");
+        std::fs::write(&doc, "A [@doe2024] B [@ghost] C [@doi:10.1/x].\n").unwrap();
+        std::fs::write(&bib_a, SAMPLE_BIB).unwrap();
+        std::fs::write(
+            &bib_b,
+            "@book{doe2024, title={Duplicate}}\n@misc{unused1, title={U}}\n",
+        )
+        .unwrap();
+        let check = check_citations(&doc, &[bib_a.clone(), bib_b.clone()], None).unwrap();
+        assert_eq!(check.missing_keys, vec!["ghost"]);
+        assert_eq!(check.duplicate_keys, vec!["doe2024"]);
+        assert!(check.unused_keys.contains(&"smith2020".to_string()));
+        assert!(check.unused_keys.contains(&"unused1".to_string()));
+        assert_eq!(check.external.len(), 1);
+        assert_eq!(check.external[0].service_host, "api.crossref.org");
+        assert!(!check.external[0].in_lockfile);
+        // Update plan: the DOI is exactly what would be fetched.
+        let plan = citation_update_plan(&doc, &dir.join("lock.json")).unwrap();
+        assert!(!plan.lockfile_exists);
+        assert_eq!(plan.to_fetch.len(), 1);
+        assert!(plan.already_locked.is_empty());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn update_refuses_without_network_confirmation_before_spawn() {
+        let engine = Engine::from_path(std::path::PathBuf::from("/nonexistent/weavon"));
+        let req = RenderCitationsRequest {
+            input_path: "/tmp/doc.md".to_string(),
+            bib_paths: vec![],
+            csl_path: None,
+            lockfile_path: Some("/tmp/lock.json".to_string()),
+            resolve_mode: "update".to_string(),
+            network_confirmed: false,
+            to_format: "html".to_string(),
+            output_path: "/tmp/out.html".to_string(),
+        };
+        let err = render_citations_deep(&engine, &req).unwrap_err();
+        assert!(err.contains("explicit network confirmation"), "{err}");
     }
 }

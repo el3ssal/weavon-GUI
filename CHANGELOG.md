@@ -10,6 +10,27 @@ All notable changes to weavon-GUI are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added — Deep citeproc: bib library + citations lockfile (2026-12-10)
+
+- Convert → Render with citations now takes a **bibliography
+  library** (up to 16 `.bib` files; the engine merges repeated
+  `--bibliography`, verified live) with a local **Check citations**
+  cross-check: cited-but-missing, duplicated (within/across files),
+  unused, and external-identifier keys with their lock state.
+- **Citations lockfile** for `@doi:`/`@arxiv:`/`@pmid:`/`@isbn:`
+  keys: read-only offline `lockfile` mode with the locked entries
+  listed, and an `update` mode that fetches only the missing
+  identifiers — after a consent modal naming every identifier and
+  the exact service it goes to (Crossref / arXiv / NCBI /
+  OpenLibrary), stating that the services learn which papers are
+  cited while the document itself is never sent. Consent covers one
+  update and never flips the engine-network setting; when nothing
+  is missing, no network is enabled at all.
+- Allowlist 96 → 98, both flags value-restricted (absolute `.json`
+  lockfile only, never the cwd-relative default, never `off`);
+  the network is reachable only through a spawn policy valid solely
+  with `--resolve-citations=update`. See `docs/CITEPROC.md`.
+
 ### Added — Deeper workflows (2026-12-10)
 
 - The **Workflows** builder gains eight step kinds beside convert /
