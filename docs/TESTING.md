@@ -22,10 +22,6 @@
 - `cargo test --locked --manifest-path src-tauri/Cargo.toml` (CI;
   the app crate needs Windows/WebView2, the core crate also tests
   on Linux: `--manifest-path src-tauri/core/Cargo.toml`).
-- `cargo clippy --locked --all-targets -- -D warnings` — clean for
-  the core crate. Adding clippy to the Windows workflow still needs
-  a workflow edit (`components: rustfmt, clippy` in the toolchain
-  step plus a clippy step after formatting); the GitHub App used by
-  the maintainer tooling cannot edit `.github/workflows/*`, so that
-  edit is pending the owner's account. Until then clippy is a local
-  gate, not a CI gate — stated plainly rather than implied.
+- `cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings`
+  runs in the Windows CI workflow after the formatting check and
+  fails the build on any warning.
