@@ -7,14 +7,16 @@ interface, in English and Arabic (RTL).
 
 > **Status (2026-12-10): Phases 0–4 implemented, backend-tested, and run
 > on real Windows by the owner (2026-12-08).**
-> 330 Rust core tests pass (263 unit + 67 integration, 0 failed), the
-> frontend builds clean, and Windows CI (fmt + core tests + installers +
-> portable zip) is green on `main`. On 2026-12-08 the owner installed the
-> CI build on his Windows PC and verified real conversions, OCR and chunk
+> 373 Rust tests and 13 frontend tests pass, i18n parity is 1338 keys
+> EN/AR, the frontend builds clean, and Windows CI (fmt + clippy + core
+> tests + installers + portable zip) is green on `main`. On 2026-12-08
+> the owner installed the CI build on his Windows PC and verified real conversions, OCR and chunk
 > jobs succeeding in History, the global hotkey active, Tesseract
 > detected (Arabic tessdata not yet installed), and the AI review working
-> with a real provider key. **No release has been published yet** — that
-> still needs the owner's explicit approval. The repository is public.
+> with a real provider key. **The first public release, v0.1.0, was
+> published on 2026-12-10 on GitHub Releases.** It is unsigned, so
+> Windows SmartScreen warns on first run — see Install below. The
+> repository is public.
 > See `docs/IMPLEMENTATION_PLAN.md` and `IMPLEMENTATION_TRACKER.md` for the
 > roadmap and the evidence log.
 
@@ -23,8 +25,7 @@ interface, in English and Arabic (RTL).
 ## Identity
 
 - **Application / window / installer name:** `weavon-GUI`
-- **Repository:** `https://github.com/el3ssal/weavon-GUI` (public; do not release
-  without the owner's approval)
+- **Repository:** `https://github.com/el3ssal/weavon-GUI` (public)
 - **Identifier:** `com.el3ssal.weavon-gui`
 - **Owner / copyright holder:** Ahmed Ashraf Elassal
 
@@ -180,16 +181,25 @@ The engine's mail-merge (`merge` subcommand, new in v0.3.0) exists upstream
 but is **not exposed in this GUI yet**; the Merge feature above is the
 core's own document joining.
 
-## Install — Windows (from CI artifacts; no release yet)
+## Install — Windows
 
-1. Open the latest green **Windows build** run at
-   `https://github.com/el3ssal/weavon-GUI/actions` (Actions tab).
-2. Download the `weavon-GUI-windows` artifact (~15.8 MB) and extract it.
-   It contains the NSIS installer (`.exe`) and the MSI (`.msi`).
-3. Run the `.exe`. Windows SmartScreen will warn because the installer is
-   **unsigned** — click *More info* → *Run anyway*. (Code signing needs the
-   owner's certificate and is deliberately not faked.)
-4. If WebView2 is missing, the installer downloads it (internet required).
+Download from
+[GitHub Releases](https://github.com/el3ssal/weavon-GUI/releases):
+
+1. **Recommended:** the NSIS installer (`.exe`). The MSI (`.msi`) is an
+   alternative installer, and there is a portable zip (below) that needs
+   no installation.
+2. Verify the download: compare its SHA-256 against `SHA256SUMS.txt`
+   attached to the release.
+3. Run the installer. **v0.1.0 is unsigned**, so Windows SmartScreen
+   warns that the publisher is unknown — click *More info* →
+   *Run anyway*. That warning is expected for this release; it does not
+   by itself mean the file is malicious, which is why the SHA-256 check
+   above matters. Code signing is planned via a SignPath Foundation
+   application now that the first release is published (acceptance is
+   theirs to decide; nothing is signed yet).
+4. If WebView2 is missing, the installer downloads it on demand
+   (internet required).
 5. Launch **weavon-GUI** from the Start menu. The Weavon engine is bundled
    inside the app; nothing else needs installing.
 
@@ -197,15 +207,15 @@ System requirements: Windows 10/11 64-bit, WebView2 (installed on demand),
 ~100 MB disk. No account, no telemetry, no network use except the optional
 WebView2 download and user-configured AI providers.
 
-**Portable (no install):** CI also uploads a
-`weavon-GUI-portable-windows` artifact — a zip
-(`weavon-GUI-<version>-portable-windows-x64-<commit>.zip` + `.sha256`)
-you unzip anywhere and run. A `weavon-gui.portable` marker file next
-to the exe keeps the database/settings, plugins and WebView2 profile
-in a `data/` folder beside it instead of AppData; a read-only folder
-falls back to AppData with a visible warning. The WebView2 runtime
-itself is not bundled and must already exist on the machine. Full
-details and limits: [docs/PORTABLE.md](docs/PORTABLE.md).
+**Portable (no install):** the release also includes a portable zip
+(`weavon-GUI-<version>-portable-windows-x64.zip`) you unzip anywhere and
+run; verify it against `SHA256SUMS.txt` the same way. A
+`weavon-gui.portable` marker file next to the exe keeps the
+database/settings, plugins and WebView2 profile in a `data/` folder
+beside it instead of AppData; a read-only folder falls back to AppData
+with a visible warning. The WebView2 runtime itself is not bundled and
+must already exist on the machine. Full details and limits:
+[docs/PORTABLE.md](docs/PORTABLE.md).
 
 ## Stack
 
