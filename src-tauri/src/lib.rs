@@ -900,7 +900,7 @@ fn get_autostart_status(
     let portable = state.portable.is_portable();
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     {
-        return match app.autolaunch().is_enabled() {
+        match app.autolaunch().is_enabled() {
             Ok(enabled) => AutostartStatus {
                 supported: true,
                 enabled,
@@ -913,7 +913,7 @@ fn get_autostart_status(
                 portable,
                 error: Some(format!("could not read the Windows autostart state: {e}")),
             },
-        };
+        }
     }
     #[cfg(any(target_os = "android", target_os = "ios"))]
     {
@@ -979,12 +979,12 @@ fn set_autostart(
                 "autostart changed but the setting could not be saved (rolled back): {e}"
             )));
         }
-        return Ok(AutostartStatus {
+        Ok(AutostartStatus {
             supported: true,
             enabled: actual,
             portable: state.portable.is_portable(),
             error: None,
-        });
+        })
     }
     #[cfg(any(target_os = "android", target_os = "ios"))]
     {
@@ -1041,10 +1041,10 @@ async fn check_for_updates(
                 "periodic update checks are off (enable them in Settings first)".to_string(),
             ));
         }
-        if let Some(stored) = load_stored_update_check(&state) {
-            if !weavon_gui_core::updates::periodic_due(Some(stored.checked_unix), now_unix) {
-                return Ok(stored.result);
-            }
+        if let Some(stored) = load_stored_update_check(&state)
+            && !weavon_gui_core::updates::periodic_due(Some(stored.checked_unix), now_unix)
+        {
+            return Ok(stored.result);
         }
     }
     let result = tauri::async_runtime::spawn_blocking(|| {
@@ -1117,27 +1117,27 @@ fn save_settings(
         || (settings.global_hotkey_enabled && !currently_registered)
         || (!settings.global_hotkey_enabled && currently_registered);
 
-    if needs_apply {
-        if let Err(e) = apply_hotkey(
+    if needs_apply
+        && let Err(e) = apply_hotkey(
             &app,
             settings.global_hotkey_enabled,
             &settings.global_hotkey,
-        ) {
-            // Roll back to the previously persisted hotkey and do not
-            // persist the new settings: the UI keeps showing the old,
-            // working combination plus this error.
-            let old_canonical = weavon_gui_core::hotkey::normalize_shortcut(&old.global_hotkey)
-                .unwrap_or_else(|_| weavon_gui_core::hotkey::DEFAULT_GLOBAL_HOTKEY.to_string());
-            let rollback_ok = apply_hotkey(&app, old.global_hotkey_enabled, &old_canonical).is_ok();
-            set_hotkey_status(
-                &state,
-                old.global_hotkey_enabled,
-                old_canonical,
-                old.global_hotkey_enabled && rollback_ok && hotkey_supported(),
-                Some(e.clone()),
-            );
-            return Err(classify_error(e));
-        }
+        )
+    {
+        // Roll back to the previously persisted hotkey and do not
+        // persist the new settings: the UI keeps showing the old,
+        // working combination plus this error.
+        let old_canonical = weavon_gui_core::hotkey::normalize_shortcut(&old.global_hotkey)
+            .unwrap_or_else(|_| weavon_gui_core::hotkey::DEFAULT_GLOBAL_HOTKEY.to_string());
+        let rollback_ok = apply_hotkey(&app, old.global_hotkey_enabled, &old_canonical).is_ok();
+        set_hotkey_status(
+            &state,
+            old.global_hotkey_enabled,
+            old_canonical,
+            old.global_hotkey_enabled && rollback_ok && hotkey_supported(),
+            Some(e.clone()),
+        );
+        return Err(classify_error(e));
     }
 
     if let Err(e) = db.save_settings(&settings) {
@@ -2262,17 +2262,15 @@ pub fn run() {
             // Tauri surfaces minimize as a resize; the real minimized
             // state decides, so restores and ordinary resizes (the
             // common case while dragging) never hide the window.
-            tauri::WindowEvent::Resized(_) => {
-                if window.is_minimized().unwrap_or(false) {
-                    let settings = state.manager.db().get_settings().unwrap_or_default();
-                    if weavon_gui_core::tray::decide_minimize(
-                        settings.minimize_to_tray,
-                        state.tray_available.load(Ordering::Relaxed),
-                        true,
-                    ) == weavon_gui_core::tray::MinimizeDecision::HideToTray
-                    {
-                        let _ = window.hide();
-                    }
+            tauri::WindowEvent::Resized(_) if window.is_minimized().unwrap_or(false) => {
+                let settings = state.manager.db().get_settings().unwrap_or_default();
+                if weavon_gui_core::tray::decide_minimize(
+                    settings.minimize_to_tray,
+                    state.tray_available.load(Ordering::Relaxed),
+                    true,
+                ) == weavon_gui_core::tray::MinimizeDecision::HideToTray
+                {
+                    let _ = window.hide();
                 }
             }
             _ => {}
