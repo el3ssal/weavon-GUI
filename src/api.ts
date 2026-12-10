@@ -902,6 +902,77 @@ export interface MailMergeResult {
   truncated_stderr: boolean;
 }
 
+
+/* --- Item 10: project build / weavon.yaml profiles --- */
+
+export interface DangerousKey {
+  key: string;
+  /** "top-level" | "profile:<name>" | "target:<format>" | "file" */
+  scope: string;
+  value_preview: string;
+}
+
+export interface ProjectProfile {
+  name: string;
+  keys: string[];
+  dangerous_keys: string[];
+}
+
+export interface ProjectInfo {
+  project_dir: string;
+  config_path: string | null;
+  config_in_parent: boolean;
+  title: string | null;
+  chapters: string[];
+  targets: string[];
+  profiles: ProjectProfile[];
+  dangerous_keys: DangerousKey[];
+  unknown_keys: string[];
+  config_text: string | null;
+  config_truncated: boolean;
+  /** "untrusted" | "trusted" | "changed" (file edited since grant) */
+  trust_state: string;
+  config_sha256: string | null;
+  parse_warnings: string[];
+}
+
+export interface ProjectBuildRequest {
+  project_dir: string;
+  config_path?: string | null;
+  /** "book" | "profile" | "batch" */
+  mode: string;
+  inputs: string[];
+  targets: string[];
+  profile?: string | null;
+  output_dir: string;
+  to_format?: string | null;
+  standalone: boolean;
+  keep_going: boolean;
+  jobs?: number | null;
+  /** "default" (.weavon-cache beside project) | "off" | "dir" */
+  cache_mode: string;
+  cache_dir?: string | null;
+  clean_output: boolean;
+  clean_markup: boolean;
+  main_content: boolean;
+  emit_llms_txt: boolean;
+  verbose: boolean;
+}
+
+export interface ProjectBuildResult {
+  mode: string;
+  succeeded: number;
+  failed: number;
+  total: number;
+  elapsed_ms: number;
+  output_dir: string;
+  cache_enabled: boolean;
+  cache_hits: number | null;
+  cache_misses: number | null;
+  outputs: string[];
+  outputs_truncated: boolean;
+}
+
 /* ------------------------------------------------------------------ */
 /* Invoke wrappers                                                     */
 /* ------------------------------------------------------------------ */
@@ -950,6 +1021,18 @@ export const api = {
   /** The writing mail-merge run as a background job (item 9). */
   submitMailMerge: (req: MailMergeRequest) =>
     invoke<Job>("submit_mail_merge", { req }),
+  /** Inspect a project folder / YAML file (item 10): our own parse
+   * of weavon.yaml + recorded trust state. Engine never runs on an
+   * untrusted config. */
+  inspectProject: (path: string) =>
+    invoke<ProjectInfo>("inspect_project", { path }),
+  /** Grant/revoke trust bound to the config's exact current bytes. */
+  setProjectTrust: (config_path: string, trusted: boolean) =>
+    invoke<ProjectInfo>("set_project_trust", { config_path, trusted }),
+  /** Project build job (item 10): book/profile need recorded
+   * trust; plain batch runs with --no-config. */
+  submitProjectBuild: (req: ProjectBuildRequest) =>
+    invoke<Job>("submit_project_build", { req }),
   inspectDocument: (path: string) => invoke<InspectResult>("inspect_document", { path }),
   documentLinks: (path: string) => invoke<DocumentLinksResult>("document_links", { path }),
   extractAssets: (path: string, output_dir: string) =>

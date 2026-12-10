@@ -31,11 +31,12 @@ use weavon_gui_core::models::{
     InspectSectionResult, Job, LibraryItem, LintOptions, LintResult, LlmsTxtResult,
     MailMergeRequest, MailMergeResult, MergeRequest, MetadataPreview, MetadataStripResult,
     OcrDiagnostics, OcrRequest, PackageRepoRequest, PdfDiagnostics, Preset, PreviewResult,
-    PrintPreview, PublishExportRequest, PublishTarget, RecentFile, RedactRequest, RedactResult,
-    RegexApplyResult, RegexPreviewResult, RenderCitationsResult, RenderPreviewRequest,
-    SanitizeResult, SarifExportResult, SavePresetRequest, ScaffoldResult, SearchIndexStats,
-    SearchResult, Settings, SnapshotInfo, SplitRequest, TextFileContent, TtsDiagnostics,
-    UserTemplate, WatchEvent, WatchFolder, WorkflowDef,
+    PrintPreview, ProjectBuildRequest, ProjectInfo, PublishExportRequest, PublishTarget,
+    RecentFile, RedactRequest, RedactResult, RegexApplyResult, RegexPreviewResult,
+    RenderCitationsResult, RenderPreviewRequest, SanitizeResult, SarifExportResult,
+    SavePresetRequest, ScaffoldResult, SearchIndexStats, SearchResult, Settings, SnapshotInfo,
+    SplitRequest, TextFileContent, TtsDiagnostics, UserTemplate, WatchEvent, WatchFolder,
+    WorkflowDef,
 };
 use weavon_gui_core::now_iso;
 use weavon_gui_core::portable::PortableStatus;
@@ -344,6 +345,38 @@ fn submit_mail_merge(
     req: MailMergeRequest,
 ) -> Result<Job, String> {
     state_manager(&state).submit_mail_merge(req)
+}
+
+/// Inspect a project folder / picked YAML file (item 10): our own
+/// parse of `weavon.yaml` — profiles, targets, chapters and the
+/// dangerous keys — plus the recorded trust state. The engine is
+/// never run on an untrusted config.
+#[tauri::command]
+fn inspect_project(state: tauri::State<'_, AppState>, path: String) -> Result<ProjectInfo, String> {
+    weavon_gui_core::project::inspect_project(state_manager(&state).db(), &path)
+}
+
+/// Grant/revoke trust for one `weavon.yaml`, bound to its exact
+/// current bytes (SHA-256). Granting is the explicit user decision
+/// that unlocks `--trust-config`/`--config` book/profile builds.
+#[tauri::command]
+fn set_project_trust(
+    state: tauri::State<'_, AppState>,
+    config_path: String,
+    trusted: bool,
+) -> Result<ProjectInfo, String> {
+    weavon_gui_core::project::set_trust(state_manager(&state).db(), &config_path, trusted)
+}
+
+/// Submit a project build job (item 10): book multi-target,
+/// profile batch (both trusted-config only), or plain batch
+/// (`--no-config`, no trust needed).
+#[tauri::command]
+fn submit_project_build(
+    state: tauri::State<'_, AppState>,
+    req: ProjectBuildRequest,
+) -> Result<Job, String> {
+    state_manager(&state).submit_project_build(req)
 }
 
 /// The engine's real `build --emit-llms-txt` (item 8) over chosen
@@ -1856,6 +1889,9 @@ pub fn run() {
             read_pdf_document,
             preview_mail_merge,
             submit_mail_merge,
+            inspect_project,
+            set_project_trust,
+            submit_project_build,
             emit_llms_txt,
             inspect_document,
             document_links,

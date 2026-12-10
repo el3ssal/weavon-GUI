@@ -12,6 +12,7 @@ const PAGE_LABEL_KEYS: Record<PageId, string> = {
   chunk: "navChunk",
   extract: "navExtract",
   "mail-merge": "navMailMerge",
+  project: "navProject",
   inspect: "navInspect",
   history: "navHistory",
   editor: "navEditor",

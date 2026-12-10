@@ -442,6 +442,15 @@ impl Engine {
         self.command_with_policy(args, NetworkPolicy::Inherit)
     }
 
+    /// [`Engine::command`] with the child working directory pinned
+    /// to `dir` instead of the argv-derived default. Trusted
+    /// project builds (item 10) pin it to the project folder so
+    /// `--trust-config` discovery finds exactly the `weavon.yaml`
+    /// the user granted trust for — never a parent folder's.
+    pub fn command_in_dir(&self, args: &[String], dir: &Path) -> Result<Command, String> {
+        self.command_with_policy_in_dir(args, NetworkPolicy::Inherit, Some(dir))
+    }
+
     /// [`Engine::command`] with an explicit per-spawn network policy
     /// (see [`NetworkPolicy`]). The child environment is otherwise
     /// inherited unchanged — no secrets are added; the only variable
@@ -457,6 +466,15 @@ impl Engine {
         &self,
         args: &[String],
         policy: NetworkPolicy,
+    ) -> Result<Command, String> {
+        self.command_with_policy_in_dir(args, policy, None)
+    }
+
+    fn command_with_policy_in_dir(
+        &self,
+        args: &[String],
+        policy: NetworkPolicy,
+        pinned_dir: Option<&Path>,
     ) -> Result<Command, String> {
         crate::security::validate_argv(args)?;
         let first = args.first().map(String::as_str).unwrap_or("");
@@ -474,8 +492,16 @@ impl Engine {
         // Font packs live under <data_dir>/fonts; convert/build (and
         // the default conversion) accept --data-dir (verified
         // v0.3.0, including non-PDF output). Other commands reject
-        // it, so it is appended only where accepted.
+        // it, so it is appended only where accepted. Book builds
+        // (`build --target=…`, item 10) reject it too (exit 6,
+        // unknown option, verified live), so the Arabic font pack
+        // cannot be injected into book PDFs.
+        let book_build = first == "build"
+            && argv
+                .iter()
+                .any(|a| a == "--target" || a.starts_with("--target="));
         if crate::argv::is_conversion_argv(args)
+            && !book_build
             && !argv.iter().any(|a| a.starts_with("--data-dir"))
             && let Some(dir) = self.data_dir()
         {
@@ -484,7 +510,14 @@ impl Engine {
         crate::security::validate_argv(&argv)?;
         let mut cmd = Command::new(&self.path);
         cmd.args(&argv);
-        cmd.current_dir(working_dir_for(&argv));
+        match pinned_dir {
+            Some(dir) => {
+                cmd.current_dir(dir);
+            }
+            None => {
+                cmd.current_dir(working_dir_for(&argv));
+            }
+        }
         if allow_network {
             if policy == NetworkPolicy::ConsentedDownload {
                 cmd.env_remove("WEAVON_OFFLINE");
@@ -893,7 +926,7 @@ mod tests {
         for base in [
             vec!["in.md", "-t", "pdf", "-o", "out.pdf"],
             vec!["convert", "in.md", "-t", "pdf", "-o", "out.pdf"],
-            vec!["build", "in.md", "--output-dir", "/tmp/out"],
+            vec!["build", "/tmp/in.md", "--output-dir", "/tmp/out"],
         ] {
             let argv: Vec<String> = base.iter().map(|s| s.to_string()).collect();
             let cmd = engine.command(&argv).unwrap();

@@ -51,7 +51,7 @@ setup, not committed) has SHA-256
   `--list-output-formats`: **83** formats (unchanged).
 - All allowlisted flags from the v0.2.0 pin are still present in the
   v0.3.0 `--help-all` / subcommand help surface. The allowlist is now
-  **89 long flags + 7 short flags + 6 forbidden**: 66 long flags as of
+  **94 long flags + 7 short flags + 5 forbidden**: 66 long flags as of
   the v0.3.0 bump, plus `--dry-run` and `--scrub-metadata` added
   2026-12-10 (A1) after live verification — `metadata.rs` had been
   running them outside the allowlist — plus `--fonts`,
@@ -65,7 +65,11 @@ setup, not committed) has SHA-256
   reader/llms.txt; `--ocr` is the shape-locked exception below),
   plus `--data`, `--data-format`, `--sheet`, `--range`,
   `--filename`, `--css` and `--strict` added 2026-12-10 (item 9,
-  mail merge),
+  mail merge), plus `--target`, `--cache-dir`, `--clean-output`,
+  `--verbose` and `--trust-config` added 2026-12-10 (item 10,
+  project build; `--trust-config` left the forbidden list as a
+  build-category-only flag gated on a recorded, content-bound
+  trust grant — see below),
   all after live verification (see below).
   Value-bearing flags are restricted: `--compat=native` only,
   `--pdf-engine=embedded` only, `--diagnostics=json|sarif` only (the
@@ -185,8 +189,10 @@ numbers, PDF + embedded only; spec restricted to UI-producible shapes),
 `--citeproc`, `--reference-doc`, `--sandbox`, `--offline`, `--output-dir`.
 Native: `--compat=native` (only value allowed; never silently switch to
 a pandoc-* compat mode), `--diagnostics=json|sarif`, `--clean`,
-`--main-content`, `--profile` (`pii|secrets|metadata|all` only),
-`--config` (only with `--trust-config` NEVER enabled automatically),
+`--main-content`, `--profile` (redact: `pii|secrets|metadata|all`
+only; build: a declared weavon.yaml profile under trust),
+`--config=<absolute .yaml>` (full trust upstream — only ever built
+from a recorded trust grant, item 10),
 `--print-config`, `--no-config`, `--keep-going`, `--emit-llms-txt`,
 `--math-svg`.
 
@@ -241,13 +247,20 @@ only and offline rides on `WEAVON_OFFLINE=1`; the app-data Arabic
 font pack therefore does not reach mail-merge PDFs.
 Informational: `--list-input-formats`, `--list-output-formats`,
 `--version`, `--help`. Short: `-f -t -o -s -w -j -h`.
-Total: 89 long + 7 short; source of truth is `ALLOWED_LONG_FLAGS` /
+Total: 94 long + 7 short; source of truth is `ALLOWED_LONG_FLAGS` /
 `ALLOWED_SHORT_FLAGS` / `FORBIDDEN_FLAGS` in
 `src-tauri/core/src/security.rs`.
 **Forbidden:** `--filter`, `--lua-filter` (no auto-run of untrusted code),
-`--request-header`, `--no-check-certificate`, `--trust-config`,
-`--allow-network`. (`--ocr` left this list in item 8 as the documented
-shape-locked exception above — never a user-supplied command.) Anything not on this list must be added deliberately
+`--request-header`, `--no-check-certificate`, `--allow-network`.
+(`--ocr` left this list in item 8 as the documented shape-locked
+exception above — never a user-supplied command. `--trust-config`
+left in item 10: the generic gate still always rejects it; only the
+build argv category may carry it, only in argv built from a recorded
+trust grant bound to the config's exact SHA-256, with the child cwd
+pinned to the project. `--target`/`--profile` likewise require a
+trust form in the same argv, and hardening drops `--no-config` only
+for those trusted shapes. Book mode rejects `--data-dir` (exit 6,
+verified), so the spawn gate never appends it to `--target` builds.) Anything not on this list must be added deliberately
 with a test, never by parsing `--help` output.
 
 ## Hardening flags by command (verified live, v0.3.0, 2026-12-10)

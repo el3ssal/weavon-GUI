@@ -27,6 +27,7 @@ export type PageId =
   | "chunk"
   | "extract"
   | "mail-merge"
+  | "project"
   | "inspect"
   | "history"
   | "editor"

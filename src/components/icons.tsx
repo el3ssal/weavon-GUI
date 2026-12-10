@@ -69,6 +69,14 @@ export const IconMailMerge = ({ size = 18 }: IconProps) => (
   </svg>
 );
 
+export const IconProject = ({ size = 18 }: IconProps) => (
+  <svg {...base(size)}>
+    <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+    <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+    <path d="M9 7h7M9 11h5" />
+  </svg>
+);
+
 export const IconInspect = ({ size = 18 }: IconProps) => (
   <svg {...base(size)}>
     <circle cx="11" cy="11" r="7" />

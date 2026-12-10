@@ -7,7 +7,7 @@ interface, in English and Arabic (RTL).
 
 > **Status (2026-12-10): Phases 0–4 implemented, backend-tested, and run
 > on real Windows by the owner (2026-12-08).**
-> 257 Rust core tests pass (207 unit + 50 integration, 0 failed), the
+> 330 Rust core tests pass (263 unit + 67 integration, 0 failed), the
 > frontend builds clean, and Windows CI (fmt + core tests + installers +
 > portable zip) is green on `main`. On 2026-12-08 the owner installed the
 > CI build on his Windows PC and verified real conversions, OCR and chunk
@@ -81,6 +81,11 @@ hotkey, real-key AI).
   previewed setup and runs as a background job with a
   rendered/failed report. Sandboxed and offline. (Not the Editor's
   document merge, which joins files into one.)
+- **Project build** — open a project folder, review its `weavon.yaml`
+  (chapters, targets, profiles, dangerous keys) and grant explicit,
+  content-bound trust before any book/profile build; multi-target book
+  (PDF/EPUB/DOCX/HTML), profile batch, or plain `--no-config` batch
+  without trust. Cache/clean/verbose options, JSON build summary.
 - **Compare** — semantic diff with additions/deletions/moves, change
   navigation, block/word summary, and Markdown/text report export.
 - **Drag and drop** — drop document files anywhere on the window; they are
@@ -186,8 +191,8 @@ details and limits: [docs/PORTABLE.md](docs/PORTABLE.md).
 | Layer | Choice |
 |---|---|
 | Desktop shell | Tauri **2.13.0** (resolved in `src-tauri/Cargo.lock`; `Cargo.toml` requires `tauri = "2"`, a compatible range, not an exact pin — NOT Tauri 3 alpha) |
-| Backend | Rust (stable 1.100.1, edition 2024); shared core crate `weavon_gui_core` + Tauri app crate (109 commands) |
-| Frontend | React 19 + TypeScript + Vite (18 pages, i18n en/ar) |
+| Backend | Rust (stable 1.100.1, edition 2024); shared core crate `weavon_gui_core` + Tauri app crate (112 commands) |
+| Frontend | React 19 + TypeScript + Vite (19 pages, i18n en/ar) |
 | Persistence | SQLite (`rusqlite` 0.32.1, bundled) — migrations v1–v3, FTS5 |
 | Engine | Weavon **v0.3.0** bundled as a sidecar binary (see `docs/ENGINE_PIN.md`) |
 
@@ -247,11 +252,13 @@ the host triple → `weavon` on `PATH`.
 - Engine invoked via argv arrays only — never shell strings, never
   `shell=true`, never string-interpolated commands.
 - One spawn gate (`Engine::command`): every invocation is validated
-  against the v0.3.0 flag allowlist (89 long + 7 short flags; 6 forbidden,
-  including `--allow-network` and `--trust-config`; `--ocr` is the one
-  shape-locked exception — extract category only, backend-built fixed
-  command naming this app's own helper mode + the detected Tesseract,
-  never UI input), hardened per command
+  against the v0.3.0 flag allowlist (94 long + 7 short flags; 5 forbidden,
+  including `--allow-network`; `--ocr` and `--trust-config` are the two
+  shape-locked exceptions — `--ocr` extract category only, backend-built
+  fixed command naming this app's own helper mode + the detected
+  Tesseract, never UI input; `--trust-config` build category only, built
+  solely from a recorded trust grant bound to the config's exact
+  SHA-256), hardened per command
   category (`--compat=native` everywhere it is accepted; `--no-config`,
   `--offline` and `--diagnostics=json` on convert/build; lint gets
   `--no-config` + diagnostics — the matrix was verified live against the
@@ -273,13 +280,13 @@ the host triple → `weavon` on `PATH`.
 
 ```
 weavon-GUI/
-  src/                  React + TS frontend: 18 pages, components,
+  src/                  React + TS frontend: 19 pages, components,
                         design tokens, i18n (en/ar)
   src-tauri/
     core/               weavon_gui_core: adapter, capabilities, jobs, db,
                         documents, editor, templates, workflows, OCR, AI,
                         search, mobile/* (Android-ready shared core)
-    src/                Tauri app crate: lib.rs (109 commands), main.rs
+    src/                Tauri app crate: lib.rs (112 commands), main.rs
     binaries/           Weavon engine binary (fetched at setup) + README
     capabilities/       Tauri capability sets (least privilege)
     installer/          custom NSIS template (context menu + Send To)
