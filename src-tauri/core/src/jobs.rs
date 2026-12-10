@@ -13,8 +13,8 @@ use crate::documents::write_document;
 use crate::engine::{Engine, JOB_TIMEOUT, wait_child};
 use crate::markdown::{merge_documents, slugify, split_by_heading};
 use crate::models::{
-    BuildRequest, ChunkRequest, ConvertRequest, Job, MergeRequest, OcrRequest, PackageRepoRequest,
-    PublishExportRequest, SplitRequest,
+    BuildRequest, ChunkRequest, ConvertRequest, Job, MailMergeRequest, MergeRequest, OcrRequest,
+    PackageRepoRequest, PublishExportRequest, SplitRequest,
 };
 use crate::now_iso;
 use crate::security;
@@ -56,6 +56,12 @@ enum JobMessage {
     Merge {
         job_id: String,
         req: MergeRequest,
+    },
+    /// Mail merge (item 9): engine `merge`, one document per data
+    /// row. Distinct from `Merge` (Editor document joining).
+    MailMerge {
+        job_id: String,
+        req: Box<MailMergeRequest>,
     },
     Split {
         job_id: String,
@@ -477,6 +483,47 @@ impl JobManager {
         Ok(job)
     }
 
+    /// Submit a mail-merge job (item 9; engine `merge`: one output
+    /// document per data row). The UI always dry-run previews first;
+    /// this is the writing run. Validation failures become a failed
+    /// job, mirroring [`JobManager::submit_convert`]. The stored
+    /// request is the prepared one (absolute paths), so retry runs
+    /// exactly what was submitted.
+    pub fn submit_mail_merge(&self, req: MailMergeRequest) -> Result<Job, String> {
+        // Prepare without creating the output folder yet: a rejected
+        // request must not leave an empty folder behind.
+        let prepared = crate::mail_merge::prepare_mail_merge_request(&req, false);
+        let stored = prepared.clone().unwrap_or_else(|_| req.clone());
+        let mut job = Job::new(
+            new_job_id(),
+            "mail_merge",
+            stored.template_path.clone(),
+            stored
+                .from_format
+                .clone()
+                .unwrap_or_else(|| guess_format_from_extension(Path::new(&stored.template_path))),
+            now_iso(),
+        );
+        job.output_path = Some(stored.output_dir.clone());
+        job.to_format = Some(stored.to_format.clone());
+        let request_json = serde_json::to_string(&stored).unwrap_or_else(|_| "{}".to_string());
+        if let Err(e) = prepared {
+            job.status = "failed".to_string();
+            job.finished_at = Some(now_iso());
+            job.error = Some(e.clone());
+            append_log(&mut job, &format!("error: {e}"));
+            let _ = self.db.insert_job(&job, &request_json);
+            return Ok(job);
+        }
+        self.db.insert_job(&job, &request_json)?;
+        self.register_cancel_flag(&job.id);
+        let _ = self.tx.send(JobMessage::MailMerge {
+            job_id: job.id.clone(),
+            req: Box::new(stored),
+        });
+        Ok(job)
+    }
+
     /// Submit a split job (pure-Rust split by heading level).
     pub fn submit_split(&self, req: SplitRequest) -> Result<Job, String> {
         let mut req = req;
@@ -800,6 +847,11 @@ impl JobManager {
                     .map_err(|e| format!("stored merge request is corrupt: {e}"))?;
                 self.submit_merge(req)
             }
+            "mail_merge" => {
+                let req: MailMergeRequest = serde_json::from_str(&request_json)
+                    .map_err(|e| format!("stored mail merge request is corrupt: {e}"))?;
+                self.submit_mail_merge(req)
+            }
             "split" => {
                 let req: SplitRequest = serde_json::from_str(&request_json)
                     .map_err(|e| format!("stored split request is corrupt: {e}"))?;
@@ -878,6 +930,11 @@ fn worker_loop(
             }
             JobMessage::Merge { job_id, req } => {
                 run_merge(&db, &job_id, &req);
+                drop_flag(&flags, &job_id);
+            }
+            JobMessage::MailMerge { job_id, req } => {
+                let flag = take_flag(&flags, &job_id);
+                run_mail_merge_job(&engine, &db, &job_id, &req, &flag);
                 drop_flag(&flags, &job_id);
             }
             JobMessage::Split { job_id, req } => {
@@ -1235,6 +1292,106 @@ fn run_merge(db: &Database, job_id: &str, req: &MergeRequest) {
             job.finished_at = Some(now_iso());
             job.error = Some(e.clone());
             append_log(&mut job, &format!("error: {e}"));
+        }
+    }
+    finish_job(db, &job);
+}
+
+/// Mail-merge worker (item 9): engine `merge` writing one document
+/// per data row. The engine's JSON report lands in `result_json`
+/// (the `MailMergeResult` shape) on success AND on partial failure
+/// (exit 1: some rows rendered, some failed — the job is `failed`
+/// so History never claims a clean run, but the report and the
+/// written files are real and shown).
+fn run_mail_merge_job(
+    engine: &Engine,
+    db: &Database,
+    job_id: &str,
+    req: &MailMergeRequest,
+    cancel: &AtomicBool,
+) {
+    let Some(mut job) = load_job_or_skip(db, job_id) else {
+        return;
+    };
+    job.status = "running".to_string();
+    job.started_at = Some(now_iso());
+    append_log(
+        &mut job,
+        &format!(
+            "mail merge: {} + {} → {} ({})",
+            req.template_path, req.data_path, req.output_dir, req.to_format
+        ),
+    );
+    let _ = db.update_job(&job);
+
+    match crate::mail_merge::run_mail_merge(engine, req, cancel) {
+        Err(e) => {
+            job.status = "failed".to_string();
+            job.finished_at = Some(now_iso());
+            job.error = Some(e.clone());
+            append_log(&mut job, &format!("error: {e}"));
+        }
+        Ok(run) => {
+            if !run.stderr.trim().is_empty() {
+                append_log(&mut job, &run.stderr);
+            }
+            job.exit_code = run.exit_code;
+            if run.cancelled {
+                job.status = "cancelled".to_string();
+                job.finished_at = Some(now_iso());
+                job.error = Some("cancelled by user".to_string());
+                if let Some(result) = &run.result {
+                    job.result_json = serde_json::to_string(result).ok();
+                }
+                finish_job(db, &job);
+                return;
+            }
+            match &run.result {
+                Some(result) => {
+                    job.result_json = serde_json::to_string(result).ok();
+                    job.finished_at = Some(now_iso());
+                    if result.failed == 0 && run.exit_code == Some(0) {
+                        job.status = "succeeded".to_string();
+                        append_log(
+                            &mut job,
+                            &format!(
+                                "done: {} document(s) in {}",
+                                result.rendered, result.output_dir
+                            ),
+                        );
+                        let _ = db.record_recent(&req.template_path, req.from_format.as_deref());
+                    } else {
+                        job.status = "failed".to_string();
+                        job.error = Some(format!(
+                            "mail merge rendered {} of {} row(s); {} failed — see the report",
+                            result.rendered, result.total, result.failed
+                        ));
+                        append_log(
+                            &mut job,
+                            &format!(
+                                "partial: {} rendered, {} failed of {}",
+                                result.rendered, result.failed, result.total
+                            ),
+                        );
+                    }
+                }
+                None => {
+                    job.status = "failed".to_string();
+                    job.finished_at = Some(now_iso());
+                    let detail = run.stderr.trim();
+                    job.error = Some(format!(
+                        "mail merge failed (exit {}): {}",
+                        run.exit_code
+                            .map(|c| c.to_string())
+                            .unwrap_or_else(|| "unknown".to_string()),
+                        if detail.is_empty() {
+                            "no error output"
+                        } else {
+                            detail
+                        }
+                    ));
+                }
+            }
         }
     }
     finish_job(db, &job);

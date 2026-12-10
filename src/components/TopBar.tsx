@@ -11,6 +11,7 @@ const PAGE_LABEL_KEYS: Record<PageId, string> = {
   compare: "navCompare",
   chunk: "navChunk",
   extract: "navExtract",
+  "mail-merge": "navMailMerge",
   inspect: "navInspect",
   history: "navHistory",
   editor: "navEditor",

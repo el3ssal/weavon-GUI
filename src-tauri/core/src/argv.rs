@@ -16,7 +16,7 @@
 //! | convert (default + subcommand) | yes | yes | yes | yes (stderr) |
 //! | build | yes | yes | yes | yes (stderr) |
 //! | lint | yes | yes | **no** (exit 6) | yes (stdout) |
-//! | chunk / diff / inspect / fmt / init / redact / doctor / setup / audit / extract | yes | no | no | no |
+//! | chunk / diff / inspect / fmt / init / redact / doctor / setup / audit / extract / merge | yes | no | no | no |
 //!
 //! `extract` row verified live 2026-12-10 (item 8): `extract INPUT
 //! --to=llm-markdown --clean --main-content --compat=native` exits
@@ -25,6 +25,19 @@
 //! via `WEAVON_OFFLINE=1`, and URL input additionally needs
 //! `--allow-network`, which stays forbidden — extract is local-file
 //! only. `--clean`/`--main-content` are bare-only (`=true` exits 6).
+//!
+//! `merge` row verified live 2026-12-10 (item 9, mail merge):
+//! `merge TEMPLATE --data=DATA --output-dir=DIR -t FORMAT
+//! --keep-going [--dry-run] --sandbox --json --compat=native`
+//! exits 0 (all rows rendered) or 1 (some row failed, JSON report
+//! still on stdout); `--no-config`, `--offline`,
+//! `--diagnostics=json`, `--data-dir` and `--force` exit 6
+//! (unknown option). Offline rides on `WEAVON_OFFLINE=1`, and
+//! `--sandbox` is mandatory in the builder: it blocks external
+//! processes (incl. external PDF engines), network and filesystem
+//! reads beyond the explicit inputs. Value flags accept
+//! `--name=value`; booleans are bare only (`--strict=true` exits
+//! 6); `-t=FORMAT` is NOT accepted (the format reads as `=FORMAT`).
 //!
 //! `audit` row verified live 2026-12-10 (C): `audit INPUT --to plain
 //! --format json --compat=native` exits 0/1 by `--fail-on`;
@@ -44,13 +57,13 @@
 //! lines by [`crate::engine::format_engine_stderr`]; a structured
 //! diagnostics DTO for the UI is deferred (A2).
 
-use crate::models::ConvertRequest;
+use crate::models::{ConvertRequest, MailMergeRequest};
 
 /// Subcommands this app runs. Anything else as the first token is the
 /// default conversion invocation (first token = input path).
 const SUBCOMMANDS: &[&str] = &[
     "convert", "chunk", "diff", "lint", "inspect", "fmt", "build", "init", "redact", "doctor",
-    "setup", "audit", "extract",
+    "setup", "audit", "extract", "merge",
 ];
 
 /// True for argv shapes that run a conversion: explicit `convert`,
@@ -534,6 +547,80 @@ pub fn llms_build_argv(
     argv
 }
 
+/// `weavon merge TEMPLATE --data=DATA --output-dir=DIR
+/// [--data-format=FMT] [--sheet=S] [--range=A1:B2]
+/// [--filename=PATTERN] [-f FROM] -t TO [--pdf-engine=embedded
+/// [--pdf-preset=P] [--pdf-standard=S]] [--template=ABS]
+/// [--css=ABS.css] [--standalone] [--strict] --keep-going
+/// [--dry-run] --sandbox --json` (item 9, mail merge).
+///
+/// The request must already be prepared by
+/// `mail_merge::prepare_mail_merge_request` (absolute paths, values
+/// validated); hardening appends `--compat=native` only — merge
+/// rejects the rest of the hardening set with exit 6 (verified
+/// live), so offline rides on `WEAVON_OFFLINE=1`. `--sandbox`,
+/// `--keep-going` and `--json` are unconditional: the sandbox
+/// blocks external processes/network/filesystem reads, keep-going
+/// makes a dry-run preview report every row, and the JSON summary
+/// is the report the UI renders. `--css`/`--template` carry local
+/// absolute paths only (the category gate refuses URLs). The PDF
+/// engine is pinned to `embedded` whenever PDF options are set —
+/// the only engine the sandbox allows anyway.
+pub fn mail_merge_argv(req: &MailMergeRequest, dry_run: bool) -> Vec<String> {
+    let mut argv = vec![
+        "merge".to_string(),
+        req.template_path.clone(),
+        format!("--data={}", req.data_path),
+        format!("--output-dir={}", req.output_dir),
+    ];
+    if let Some(format) = &req.data_format {
+        argv.push(format!("--data-format={format}"));
+    }
+    if let Some(sheet) = &req.sheet {
+        argv.push(format!("--sheet={sheet}"));
+    }
+    if let Some(range) = &req.range {
+        argv.push(format!("--range={range}"));
+    }
+    if let Some(pattern) = &req.filename_pattern {
+        argv.push(format!("--filename={pattern}"));
+    }
+    if let Some(from) = &req.from_format {
+        argv.push("-f".to_string());
+        argv.push(from.clone());
+    }
+    argv.push("-t".to_string());
+    argv.push(req.to_format.clone());
+    if req.to_format == "pdf" {
+        argv.push("--pdf-engine=embedded".to_string());
+        if let Some(preset) = &req.pdf_preset {
+            argv.push(format!("--pdf-preset={preset}"));
+        }
+        if let Some(standard) = &req.pdf_standard {
+            argv.push(format!("--pdf-standard={standard}"));
+        }
+    }
+    if let Some(layout) = &req.layout_template_path {
+        argv.push(format!("--template={layout}"));
+    }
+    if let Some(css) = &req.css_path {
+        argv.push(format!("--css={css}"));
+    }
+    if req.standalone {
+        argv.push("--standalone".to_string());
+    }
+    if req.strict {
+        argv.push("--strict".to_string());
+    }
+    argv.push("--keep-going".to_string());
+    if dry_run {
+        argv.push("--dry-run".to_string());
+    }
+    argv.push("--sandbox".to_string());
+    argv.push("--json".to_string());
+    argv
+}
+
 /// Render one document to standalone HTML (Reader/Editor preview).
 pub fn render_argv(input: &str, from_format: &str, output: &str) -> Vec<String> {
     vec![
@@ -605,6 +692,16 @@ mod tests {
             audit_argv("/tmp/in.md", Some("markdown"), "plain", "never"),
             // extract (item 8): compat only — the rest exit 6 live.
             extract_argv("/tmp/in.html", None, "llm-markdown", true, true, None),
+            // merge (item 9): compat only — the rest exit 6 live.
+            mail_merge_argv(
+                &MailMergeRequest {
+                    template_path: "/tmp/letter.md".to_string(),
+                    data_path: "/tmp/people.csv".to_string(),
+                    output_dir: "/tmp/out".to_string(),
+                    ..Default::default()
+                },
+                true,
+            ),
         ] {
             let out = hardened(&base, false);
             assert!(out.contains(&"--compat=native".to_string()), "{base:?}");
@@ -926,5 +1023,79 @@ mod tests {
             assert!(out.contains(&flag.to_string()), "missing {flag}");
         }
         assert!(security::validate_argv(&out).is_ok());
+    }
+
+    #[test]
+    fn mail_merge_builder_snapshot_and_hardening() {
+        // Full shape: XLSX sheet/range, filename pattern, PDF preset,
+        // local layout + css, standalone, strict, dry-run.
+        let req = MailMergeRequest {
+            template_path: "/tmp/letter.md".to_string(),
+            data_path: "/tmp/people.xlsx".to_string(),
+            output_dir: "/tmp/out".to_string(),
+            filename_pattern: Some("{{name | slug}}-{{@index}}.pdf".to_string()),
+            from_format: Some("markdown".to_string()),
+            to_format: "pdf".to_string(),
+            data_format: None,
+            sheet: Some("Sheet1".to_string()),
+            range: Some("A1:D50".to_string()),
+            standalone: true,
+            strict: true,
+            layout_template_path: Some("/tmp/layout.html".to_string()),
+            css_path: Some("/tmp/style.css".to_string()),
+            pdf_preset: Some("letter".to_string()),
+            pdf_standard: Some("a-2b".to_string()),
+        };
+        let argv = mail_merge_argv(&req, true);
+        assert_eq!(
+            argv,
+            vec![
+                "merge",
+                "/tmp/letter.md",
+                "--data=/tmp/people.xlsx",
+                "--output-dir=/tmp/out",
+                "--sheet=Sheet1",
+                "--range=A1:D50",
+                "--filename={{name | slug}}-{{@index}}.pdf",
+                "-f",
+                "markdown",
+                "-t",
+                "pdf",
+                "--pdf-engine=embedded",
+                "--pdf-preset=letter",
+                "--pdf-standard=a-2b",
+                "--template=/tmp/layout.html",
+                "--css=/tmp/style.css",
+                "--standalone",
+                "--strict",
+                "--keep-going",
+                "--dry-run",
+                "--sandbox",
+                "--json",
+            ]
+        );
+        // Hardening: compat only (merge exits 6 on the rest, verified
+        // live); no --data-dir (is_conversion_argv excludes merge).
+        let out = hardened(&argv, false);
+        assert_eq!(out.last().map(String::as_str), Some("--compat=native"));
+        for flag in ["--no-config", "--offline", "--diagnostics=json"] {
+            assert!(!out.contains(&flag.to_string()), "merge got {flag}");
+        }
+        assert!(security::validate_argv(&out).is_ok(), "{out:?}");
+        assert!(!is_conversion_argv(&argv), "merge gets no --data-dir");
+
+        // Real run: no --dry-run; non-PDF drops every PDF flag.
+        let req = MailMergeRequest {
+            to_format: "docx".to_string(),
+            pdf_preset: Some("letter".to_string()),
+            strict: false,
+            ..req
+        };
+        let argv = mail_merge_argv(&req, false);
+        assert!(!argv.contains(&"--dry-run".to_string()));
+        assert!(!argv.iter().any(|a| a.starts_with("--pdf-")));
+        assert!(!argv.contains(&"--strict".to_string()));
+        assert!(argv.contains(&"--sandbox".to_string()));
+        assert!(security::validate_argv(&hardened(&argv, false)).is_ok());
     }
 }

@@ -51,7 +51,7 @@ setup, not committed) has SHA-256
   `--list-output-formats`: **83** formats (unchanged).
 - All allowlisted flags from the v0.2.0 pin are still present in the
   v0.3.0 `--help-all` / subcommand help surface. The allowlist is now
-  **82 long flags + 7 short flags + 6 forbidden**: 66 long flags as of
+  **89 long flags + 7 short flags + 6 forbidden**: 66 long flags as of
   the v0.3.0 bump, plus `--dry-run` and `--scrub-metadata` added
   2026-12-10 (A1) after live verification — `metadata.rs` had been
   running them outside the allowlist — plus `--fonts`,
@@ -63,6 +63,9 @@ setup, not committed) has SHA-256
   redact/diff/lint/fmt/inspect), plus `--clean-markup`,
   `--no-cache` and `--ocr` added 2026-12-10 (item 8, extract/PDF
   reader/llms.txt; `--ocr` is the shape-locked exception below),
+  plus `--data`, `--data-format`, `--sheet`, `--range`,
+  `--filename`, `--css` and `--strict` added 2026-12-10 (item 9,
+  mail merge),
   all after live verification (see below).
   Value-bearing flags are restricted: `--compat=native` only,
   `--pdf-engine=embedded` only, `--diagnostics=json|sarif` only (the
@@ -222,9 +225,23 @@ backend-built fixed command inside the extract argv category
 `security::validate_ocr_command`; the generic gate and every other
 category reject `--ocr`). Build llms.txt: `--emit-llms-txt`,
 `--clean-markup`, `--no-cache` bare only.
+Mail merge (item 9): `merge TEMPLATE --data=<abs> --output-dir=<abs>
+[--data-format=csv|tsv|json|yaml|yml|xlsx] [--sheet=S]
+[--range=A1:B2] [--filename=PATTERN] [-f FROM] -t TO
+[--pdf-engine=embedded] [--pdf-preset=P] [--pdf-standard=S]
+[--template=<abs>] [--css=<abs .css>] [--standalone] [--strict]
+--keep-going [--dry-run] --sandbox --json` — the merge argv
+category gate accepts only this shape: `--sandbox`/`--keep-going`/
+`--json` mandatory, `--css`/`--template` local absolute paths only
+(a `--css` URL is refused), sheet/range XLSX-only, PDF flags
+PDF-only, duplicates and `--jobs` refused. Merge rejects
+`--no-config`/`--offline`/`--diagnostics`/`--data-dir`/`--force`
+(exit 6, verified live), so hardening appends `--compat=native`
+only and offline rides on `WEAVON_OFFLINE=1`; the app-data Arabic
+font pack therefore does not reach mail-merge PDFs.
 Informational: `--list-input-formats`, `--list-output-formats`,
 `--version`, `--help`. Short: `-f -t -o -s -w -j -h`.
-Total: 82 long + 7 short; source of truth is `ALLOWED_LONG_FLAGS` /
+Total: 89 long + 7 short; source of truth is `ALLOWED_LONG_FLAGS` /
 `ALLOWED_SHORT_FLAGS` / `FORBIDDEN_FLAGS` in
 `src-tauri/core/src/security.rs`.
 **Forbidden:** `--filter`, `--lua-filter` (no auto-run of untrusted code),
@@ -245,7 +262,7 @@ measured by running the fetched, SHA-verified binary per command:
 | convert (default + subcommand) | yes | yes | yes | yes (stderr) |
 | build | yes | yes | yes | yes (stderr) |
 | lint | yes | yes | **no** (exit 6) | yes (stdout) |
-| chunk / diff / inspect / fmt / init / redact / doctor / setup / audit / extract | yes | no (exit 6) | no | no |
+| chunk / diff / inspect / fmt / init / redact / doctor / setup / audit / extract / merge | yes | no (exit 6) | no | no |
 | --version / --list-* / --help | accepted, not appended | | | |
 
 `--offline` is appended only while Settings "Allow the engine to use the

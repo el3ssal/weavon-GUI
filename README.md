@@ -73,6 +73,14 @@ hotkey, real-key AI).
   copy/save, and the engine's real `build --emit-llms-txt` (`llms.txt` +
   `llms-full.txt` + converted pages into a chosen folder). Local files only —
   extraction never fetches the network.
+- **Mail merge** — one template (`{{field}}` placeholders) rendered once
+  per data row (CSV/TSV/JSON/YAML/XLSX, with XLSX sheet/range) into many
+  documents: filename pattern, output format, strict placeholders,
+  local-only layout/CSS. A dry-run preview lists the planned files and
+  row errors and writes nothing; generation unlocks only for the
+  previewed setup and runs as a background job with a
+  rendered/failed report. Sandboxed and offline. (Not the Editor's
+  document merge, which joins files into one.)
 - **Compare** — semantic diff with additions/deletions/moves, change
   navigation, block/word summary, and Markdown/text report export.
 - **Drag and drop** — drop document files anywhere on the window; they are
@@ -178,8 +186,8 @@ details and limits: [docs/PORTABLE.md](docs/PORTABLE.md).
 | Layer | Choice |
 |---|---|
 | Desktop shell | Tauri **2.13.0** (resolved in `src-tauri/Cargo.lock`; `Cargo.toml` requires `tauri = "2"`, a compatible range, not an exact pin — NOT Tauri 3 alpha) |
-| Backend | Rust (stable 1.100.1, edition 2024); shared core crate `weavon_gui_core` + Tauri app crate (107 commands) |
-| Frontend | React 19 + TypeScript + Vite (17 pages, i18n en/ar) |
+| Backend | Rust (stable 1.100.1, edition 2024); shared core crate `weavon_gui_core` + Tauri app crate (109 commands) |
+| Frontend | React 19 + TypeScript + Vite (18 pages, i18n en/ar) |
 | Persistence | SQLite (`rusqlite` 0.32.1, bundled) — migrations v1–v3, FTS5 |
 | Engine | Weavon **v0.3.0** bundled as a sidecar binary (see `docs/ENGINE_PIN.md`) |
 
@@ -239,7 +247,7 @@ the host triple → `weavon` on `PATH`.
 - Engine invoked via argv arrays only — never shell strings, never
   `shell=true`, never string-interpolated commands.
 - One spawn gate (`Engine::command`): every invocation is validated
-  against the v0.3.0 flag allowlist (82 long + 7 short flags; 6 forbidden,
+  against the v0.3.0 flag allowlist (89 long + 7 short flags; 6 forbidden,
   including `--allow-network` and `--trust-config`; `--ocr` is the one
   shape-locked exception — extract category only, backend-built fixed
   command naming this app's own helper mode + the detected Tesseract,
@@ -265,13 +273,13 @@ the host triple → `weavon` on `PATH`.
 
 ```
 weavon-GUI/
-  src/                  React + TS frontend: 17 pages, components,
+  src/                  React + TS frontend: 18 pages, components,
                         design tokens, i18n (en/ar)
   src-tauri/
     core/               weavon_gui_core: adapter, capabilities, jobs, db,
                         documents, editor, templates, workflows, OCR, AI,
                         search, mobile/* (Android-ready shared core)
-    src/                Tauri app crate: lib.rs (107 commands), main.rs
+    src/                Tauri app crate: lib.rs (109 commands), main.rs
     binaries/           Weavon engine binary (fetched at setup) + README
     capabilities/       Tauri capability sets (least privilege)
     installer/          custom NSIS template (context menu + Send To)

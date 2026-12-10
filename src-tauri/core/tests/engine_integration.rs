@@ -1714,3 +1714,122 @@ fn emit_llms_txt_real_build() {
     .unwrap_err();
     assert!(err.contains("overwrite"), "{err}");
 }
+
+// ---------------------------------------------------------------------------
+// Item 9: mail merge (engine `merge`)
+// ---------------------------------------------------------------------------
+
+#[test]
+fn mail_merge_preview_then_job_csv() {
+    use weavon_gui_core::mail_merge::preview_mail_merge;
+    use weavon_gui_core::models::MailMergeRequest;
+    let Some(engine) = engine_or_skip() else {
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let template = tmp.path().join("letter.md");
+    std::fs::write(
+        &template,
+        "# Hello {{name}}\n\nDear {{name}}, your total is {{total}}.\n",
+    )
+    .unwrap();
+    let data = tmp.path().join("people.csv");
+    std::fs::write(&data, "name,total\nAlice,10\nBob Smith,20\n").unwrap();
+    let out_dir = tmp.path().join("letters");
+    let req = MailMergeRequest {
+        template_path: template.display().to_string(),
+        data_path: data.display().to_string(),
+        output_dir: out_dir.display().to_string(),
+        filename_pattern: Some("{{name | slug}}-{{@index}}.md".to_string()),
+        to_format: "markdown".to_string(),
+        ..Default::default()
+    };
+
+    // Dry-run preview: plan only, nothing written, folder not created.
+    let preview = preview_mail_merge(&engine, &req).unwrap();
+    assert!(preview.dry_run);
+    assert_eq!((preview.rendered, preview.failed, preview.total), (2, 0, 2));
+    assert_eq!(preview.files[0].relative, "alice-0.md");
+    assert_eq!(preview.files[1].relative, "bob-smith-1.md");
+    assert!(
+        !out_dir.exists(),
+        "preview must not create the output folder"
+    );
+
+    // Real run as a background job.
+    let db = Arc::new(Database::open_in_memory().unwrap());
+    let manager = JobManager::new(engine, Arc::clone(&db));
+    let job = manager.submit_mail_merge(req).unwrap();
+    assert_eq!(job.kind, "mail_merge");
+    let done = wait_for_terminal(&db, &job.id, 60);
+    assert_eq!(
+        done.status, "succeeded",
+        "log: {}\nerror: {:?}",
+        done.log, done.error
+    );
+    let alice = std::fs::read_to_string(out_dir.join("alice-0.md")).unwrap();
+    assert!(alice.contains("Dear Alice, your total is 10"), "{alice}");
+    let bob = std::fs::read_to_string(out_dir.join("bob-smith-1.md")).unwrap();
+    assert!(bob.contains("Bob Smith"), "{bob}");
+    let result: serde_json::Value =
+        serde_json::from_str(done.result_json.as_deref().unwrap()).unwrap();
+    assert_eq!(result["rendered"].as_u64(), Some(2));
+    assert_eq!(result["failed"].as_u64(), Some(0));
+    assert_eq!(result["dry_run"].as_bool(), Some(false));
+}
+
+#[test]
+fn mail_merge_strict_partial_failure_and_json_data() {
+    use weavon_gui_core::mail_merge::preview_mail_merge;
+    use weavon_gui_core::models::MailMergeRequest;
+    let Some(engine) = engine_or_skip() else {
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let template = tmp.path().join("letter.md");
+    std::fs::write(&template, "Hi {{name}} {{nickname}}\n").unwrap();
+    let data = tmp.path().join("people.json");
+    std::fs::write(
+        &data,
+        r#"[{"name":"Alice","nickname":"Al"},{"name":"Bob"}]"#,
+    )
+    .unwrap();
+    let out_dir = tmp.path().join("out");
+    let req = MailMergeRequest {
+        template_path: template.display().to_string(),
+        data_path: data.display().to_string(),
+        output_dir: out_dir.display().to_string(),
+        to_format: "markdown".to_string(),
+        strict: true,
+        ..Default::default()
+    };
+    // Strict preview: Bob's row fails (undefined nickname), Alice's
+    // renders; keep-going reports both. Still nothing written.
+    let preview = preview_mail_merge(&engine, &req).unwrap();
+    assert_eq!((preview.rendered, preview.failed, preview.total), (1, 1, 2));
+    assert_eq!(preview.errors.len(), 1);
+    assert_eq!(preview.errors[0].index, 1);
+    assert!(
+        preview.errors[0].error.contains("nickname"),
+        "{}",
+        preview.errors[0].error
+    );
+    assert!(!out_dir.exists());
+
+    // The job writes the good row and reports the partial failure.
+    let db = Arc::new(Database::open_in_memory().unwrap());
+    let manager = JobManager::new(engine, Arc::clone(&db));
+    let job = manager.submit_mail_merge(req).unwrap();
+    let done = wait_for_terminal(&db, &job.id, 60);
+    assert_eq!(done.status, "failed", "log: {}", done.log);
+    assert!(out_dir.join("row-0.md").is_file());
+    let result: serde_json::Value =
+        serde_json::from_str(done.result_json.as_deref().unwrap()).unwrap();
+    assert_eq!(result["rendered"].as_u64(), Some(1));
+    assert_eq!(result["failed"].as_u64(), Some(1));
+
+    // Retry resubmits the stored mail-merge request.
+    let retry = manager.retry_job(&done.id).unwrap();
+    assert_eq!(retry.kind, "mail_merge");
+    let _ = wait_for_terminal(&db, &retry.id, 60);
+}
