@@ -12,7 +12,12 @@ export function StatusBar({
   const { t, language, setLanguage } = useI18n();
 
   const toggleTheme = () => {
-    const next = settings.theme === "dark" ? "light" : "dark";
+    // Existing cycle unchanged (dark/system -> light/dark as before);
+    // AMOLED, being a dark theme, toggles to light like dark does.
+    const next =
+      settings.theme === "dark" || settings.theme === "amoled"
+        ? "light"
+        : "dark";
     updateSettings({ theme: next }).catch(() => pushToast(t("settingsSaveFailed"), "error"));
   };
 
@@ -55,7 +60,7 @@ export function StatusBar({
       </span>
       <span className="status-spacer" />
       <button type="button" className="status-item status-toggle" onClick={toggleTheme} title={t("settingsTheme")}>
-        {settings.theme === "dark" ? "☾" : settings.theme === "light" ? "☀" : "◐"} {t("settingsTheme")}
+        {settings.theme === "dark" || settings.theme === "amoled" ? "☾" : settings.theme === "light" ? "☀" : "◐"} {t("settingsTheme")}
       </button>
       <button
         type="button"

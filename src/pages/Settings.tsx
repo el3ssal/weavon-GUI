@@ -230,6 +230,7 @@ export function Settings() {
             options={[
               { value: "system", label: t("settingsThemeSystem") },
               { value: "dark", label: t("settingsThemeDark") },
+              { value: "amoled", label: t("settingsThemeAmoled") },
               { value: "light", label: t("settingsThemeLight") },
             ]}
           />

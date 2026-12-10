@@ -43,11 +43,13 @@
   display: none;
 }
 
-:root[data-theme="dark"] .logo-dark {
+:root[data-theme="dark"] .logo-dark,
+:root[data-theme="amoled"] .logo-dark {
   display: block;
 }
 
-:root[data-theme="dark"] .logo-light {
+:root[data-theme="dark"] .logo-light,
+:root[data-theme="amoled"] .logo-light {
   display: none;
 }
 
@@ -674,6 +676,34 @@ kbd {
 .find-mark-active {
   background: #ffb020;
   outline: 2px solid var(--warning);
+}
+
+/* AMOLED health dot: shade alone cannot separate ok/bad in
+   monochrome, so shape does — filled white = ok, hollow = bad,
+   grey = unknown (the text label beside it is unchanged). */
+:root[data-theme="amoled"] .health-dot-ok {
+  background: #ffffff;
+}
+
+:root[data-theme="amoled"] .health-dot-bad {
+  background: transparent;
+  border: 2px solid #ffffff;
+}
+
+:root[data-theme="amoled"] .health-dot-unknown {
+  background: #808080;
+}
+
+/* AMOLED stays monochrome: find highlights are white/grey, not yellow. */
+:root[data-theme="amoled"] .find-mark {
+  background: rgb(255 255 255 / 0.28);
+  color: #ffffff;
+}
+
+:root[data-theme="amoled"] .find-mark-active {
+  background: #ffffff;
+  color: #000000;
+  outline: 2px solid #ffffff;
 }
 
 .diff-change-active {

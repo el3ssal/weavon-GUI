@@ -69,8 +69,9 @@ export function resolveAccent(accent: string): string {
   return accent === "indigo" ? "#5B4BE0" : accent;
 }
 
-function resolveTheme(theme: Settings["theme"]): "dark" | "light" {
+function resolveTheme(theme: Settings["theme"]): "dark" | "amoled" | "light" {
   if (theme === "dark") return "dark";
+  if (theme === "amoled") return "amoled";
   if (theme === "light") return "light";
   return window.matchMedia("(prefers-color-scheme: dark)").matches
     ? "dark"
@@ -233,7 +234,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const root = document.documentElement;
     root.dataset.theme = resolveTheme(settings.theme);
     root.dataset.density = settings.density;
-    root.style.setProperty("--accent", resolveAccent(settings.accent));
+    // AMOLED is strict monochrome (#000/#fff + greys), so the stored
+    // accent colour is not applied while it is active; the token's
+    // white takes over. The saved accent itself is untouched and
+    // applies again unchanged in every other theme.
+    if (settings.theme === "amoled") {
+      root.style.removeProperty("--accent");
+    } else {
+      root.style.setProperty("--accent", resolveAccent(settings.accent));
+    }
   }, [settings.theme, settings.density, settings.accent]);
 
   // Follow OS theme changes while theme == system.

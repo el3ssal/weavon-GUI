@@ -10,6 +10,18 @@ All notable changes to weavon-GUI are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added — AMOLED pure-black theme option (2026-12-10)
+
+- New optional **AMOLED (pure black)** theme beside System / Dark /
+  Light in Settings → Appearance: background `#000`, text/elements
+  `#fff`, and every other value a neutral grey derived between them
+  — no additional colour anywhere (accent, status, diff and find
+  highlights included; state is carried by shade plus the existing
+  labels/icons). The stored accent colour is not applied while
+  AMOLED is active and returns unchanged in other themes. Existing
+  themes, the System default and stored settings are untouched;
+  the choice persists through the same settings value.
+
 ### Added — Project build + weavon.yaml profiles (2026-12-10)
 
 - New **Project build** page (19th page, en/ar): open a project

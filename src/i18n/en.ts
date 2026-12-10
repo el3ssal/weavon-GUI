@@ -654,6 +654,7 @@ export const en = {
   settingsTheme: "Theme",
   settingsThemeSystem: "System",
   settingsThemeDark: "Dark",
+  settingsThemeAmoled: "AMOLED (pure black)",
   settingsThemeLight: "Light",
   settingsLanguage: "Language",
   settingsAccent: "Accent colour",

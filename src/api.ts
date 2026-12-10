@@ -217,7 +217,7 @@ export interface FormatPreviewResult {
   truncated_stderr?: boolean;
 }
 
-export type Theme = "system" | "dark" | "light";
+export type Theme = "system" | "dark" | "amoled" | "light";
 export type Language = "en" | "ar";
 export type Density = "comfortable" | "compact";
 
