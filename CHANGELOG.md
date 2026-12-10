@@ -10,6 +10,42 @@ All notable changes to weavon-GUI are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added — Project build + weavon.yaml profiles (2026-12-10)
+
+- New **Project build** page (19th page, en/ar): open a project
+  folder (or pick a YAML file) and review its `weavon.yaml` —
+  chapters, declared targets, profiles with the keys each sets,
+  unknown keys, the raw file — parsed by this app, never by
+  running the engine on an untrusted config (`--print-config` is
+  incomplete upstream). Three modes: multi-target **book**
+  (PDF/EPUB/DOCX/HTML…), **profile** batch over chosen files, and
+  plain **batch** with `--no-config` that ignores the config
+  completely. Cache (default `.weavon-cache` beside the project /
+  off / custom folder), clean-output, verbose, jobs, keep-going;
+  the engine's JSON summary + written files land in the result
+  and History.
+- **Explicit, content-bound trust**: dangerous keys (filters,
+  templates, css, output paths, pdf-engine, includes…) are listed
+  before any grant; trust is recorded per exact file SHA-256, so
+  editing `weavon.yaml` revokes it until re-granted. Picking a
+  YAML file does not trust it by itself (upstream `--config` is
+  full trust). Without trust, book/profile builds are unreachable:
+  the new build argv category refuses `--target`/`--profile`
+  without `--trust-config`/`--config=` in the same argv, and those
+  forms are built only from a recorded-grant token re-verified at
+  submit and spawn time. `--trust-config` leaves the forbidden
+  list as a build-category-only, grant-gated flag (like `--ocr`
+  in item 8); hardening drops `--no-config` only for trusted
+  shapes. Allowlist grows to 94 long flags, forbidden shrinks to
+  5. Details: `docs/PROJECT_BUILD.md`.
+- Verified live against the pinned v0.3.0 binary: book outputs
+  (`book.pdf/epub/docx`, `index.html`), untrusted-config refusal
+  (exit 6), `--config` auto-trust, JSON summary shape, and that
+  book mode rejects `--data-dir` (exit 6) — so the Arabic font
+  pack cannot reach book PDFs, which the page states. Windows
+  GUI behaviour still awaits the owner's Windows run; CI compiles
+  and tests on Windows.
+
 ### Added — Mail merge (2026-12-10)
 
 - New **Mail merge** page (18th page, en/ar): one template

@@ -1196,6 +1196,176 @@ pub struct BuildRequest {
 }
 
 // ---------------------------------------------------------------------------
+// Project build / weavon.yaml profiles (item 10)
+// ---------------------------------------------------------------------------
+
+/// One dangerous `weavon.yaml` key found by our own scan, shown to
+/// the user BEFORE any trust is granted. `scope` is `top-level`,
+/// `profile:<name>` or `target:<format>`; `value_preview` is a
+/// bounded rendering of the value (paths/commands the file would
+/// make the engine run or write to once trusted).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DangerousKey {
+    pub key: String,
+    pub scope: String,
+    pub value_preview: String,
+}
+
+/// One named profile declared in `weavon.yaml` (`profiles:` map).
+/// `keys` are the option keys the profile sets; `dangerous_keys`
+/// is the subset that only takes effect under trust.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProjectProfile {
+    pub name: String,
+    pub keys: Vec<String>,
+    pub dangerous_keys: Vec<String>,
+}
+
+/// What `inspect_project` found in a folder (or a picked YAML
+/// file). Parsed by THIS app from the file text — never by running
+/// the engine on an untrusted config (`--print-config` is also
+/// incomplete upstream: it omits css/template/citeproc keys).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProjectInfo {
+    /// Folder the user opened (or the picked file's folder).
+    pub project_dir: String,
+    /// Absolute `weavon.yaml` path, `None` when the folder has none.
+    pub config_path: Option<String>,
+    /// True when the config was found in a parent folder (engine
+    /// discovery walks upward) rather than the opened folder.
+    pub config_in_parent: bool,
+    pub title: Option<String>,
+    pub chapters: Vec<String>,
+    /// Declared book targets (`targets:` keys), e.g. pdf/epub.
+    pub targets: Vec<String>,
+    pub profiles: Vec<ProjectProfile>,
+    pub dangerous_keys: Vec<DangerousKey>,
+    /// Top-level keys this app does not recognize (the engine
+    /// warns on unknown keys; `compat` is rejected by it).
+    pub unknown_keys: Vec<String>,
+    /// Bounded raw file text for display (never executed).
+    pub config_text: Option<String>,
+    pub config_truncated: bool,
+    /// Trust recorded for THIS exact file content: `untrusted`,
+    /// `trusted`, or `changed` (trusted before, file changed since
+    /// — trust must be granted again for the new content).
+    pub trust_state: String,
+    /// SHA-256 of the config bytes the trust decision binds to.
+    pub config_sha256: Option<String>,
+    /// Non-fatal parse notes (our subset parser is display-only;
+    /// the engine remains the authority at build time).
+    pub parse_warnings: Vec<String>,
+}
+
+/// Request body for `submit_project_build` (item 10).
+///
+/// Modes: `book` (multi-target from `chapters`/`targets`, trusted
+/// config only), `profile` (explicit inputs + a named profile,
+/// trusted config only), `batch` (explicit inputs, `--no-config`
+/// hardening — the only mode allowed without trust).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProjectBuildRequest {
+    pub project_dir: String,
+    /// Absolute config path from `inspect_project`; required for
+    /// `book`/`profile`, ignored for `batch`.
+    #[serde(default)]
+    pub config_path: Option<String>,
+    /// `book` | `profile` | `batch`.
+    pub mode: String,
+    /// Explicit input files (`profile`/`batch` modes).
+    #[serde(default)]
+    pub inputs: Vec<String>,
+    /// Book targets to build (`book` mode), e.g. `["pdf","epub"]`.
+    #[serde(default)]
+    pub targets: Vec<String>,
+    /// Named profile (`profile` mode, optional in `book` mode).
+    #[serde(default)]
+    pub profile: Option<String>,
+    pub output_dir: String,
+    /// Batch/profile output format (`-t`); `None` = engine default.
+    #[serde(default)]
+    pub to_format: Option<String>,
+    #[serde(default)]
+    pub standalone: bool,
+    #[serde(default)]
+    pub keep_going: bool,
+    /// Parallel jobs (`-j`); `None` = engine default.
+    #[serde(default)]
+    pub jobs: Option<u32>,
+    /// `default` (`.weavon-cache` beside the project — a visible
+    /// side effect), `off` (`--no-cache`), or `dir` (`--cache-dir`).
+    #[serde(default = "default_cache_mode")]
+    pub cache_mode: String,
+    #[serde(default)]
+    pub cache_dir: Option<String>,
+    /// `--clean-output`: remove previously planned outputs first.
+    #[serde(default)]
+    pub clean_output: bool,
+    /// `--clean-markup` (batch/profile only).
+    #[serde(default)]
+    pub clean_markup: bool,
+    /// `--main-content` (batch/profile only).
+    #[serde(default)]
+    pub main_content: bool,
+    /// `--emit-llms-txt` (batch/profile only).
+    #[serde(default)]
+    pub emit_llms_txt: bool,
+    /// `--verbose`: cache hit/miss statistics in the job log.
+    #[serde(default)]
+    pub verbose: bool,
+}
+
+fn default_cache_mode() -> String {
+    "default".to_string()
+}
+
+impl Default for ProjectBuildRequest {
+    fn default() -> Self {
+        Self {
+            project_dir: String::new(),
+            config_path: None,
+            mode: "batch".to_string(),
+            inputs: Vec::new(),
+            targets: Vec::new(),
+            profile: None,
+            output_dir: String::new(),
+            to_format: None,
+            standalone: false,
+            keep_going: false,
+            jobs: None,
+            cache_mode: default_cache_mode(),
+            cache_dir: None,
+            clean_output: false,
+            clean_markup: false,
+            main_content: false,
+            emit_llms_txt: false,
+            verbose: false,
+        }
+    }
+}
+
+/// Parsed engine build summary (`--diagnostics=json` stdout line,
+/// verified live v0.3.0) plus the output files found afterwards.
+/// Stored in the job's `result_json`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProjectBuildResult {
+    /// `book` or `batch` as the engine reported it.
+    pub mode: String,
+    pub succeeded: u64,
+    pub failed: u64,
+    pub total: u64,
+    pub elapsed_ms: u64,
+    pub output_dir: String,
+    pub cache_enabled: bool,
+    pub cache_hits: Option<u64>,
+    pub cache_misses: Option<u64>,
+    /// Files present in the output folder after the build
+    /// (relative names, bounded list).
+    pub outputs: Vec<String>,
+    pub outputs_truncated: bool,
+}
+
+// ---------------------------------------------------------------------------
 // Collections, templates, workflows, watch folders, snapshots (Phase 2)
 // ---------------------------------------------------------------------------
 

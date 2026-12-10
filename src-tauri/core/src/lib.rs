@@ -24,6 +24,8 @@
 //! - [`ocr`] — OCR via an external engine (Tesseract; diagnostics-first).
 //! - [`extract`] — clean extraction, PDF reading, scanned-PDF OCR, llms.txt.
 //! - [`mail_merge`] — mail merge: one template per data row (engine `merge`).
+//! - [`project`] — project build + `weavon.yaml` profiles with explicit,
+//!   content-bound trust before any `--trust-config`/`--config`.
 //! - [`pdf_images`] — embedded page-image extraction for scanned-PDF OCR.
 //! - [`citations`] — `.bib` parsing, `[@key]` insertion, engine citeproc render.
 //! - [`regex_tools`] — regex find/replace with preview (confirm to apply).
@@ -63,6 +65,7 @@ pub mod ocr;
 pub mod pdf_images;
 pub mod pdf_tools;
 pub mod portable;
+pub mod project;
 pub mod publish;
 pub mod regex_tools;
 pub mod repo_doc;

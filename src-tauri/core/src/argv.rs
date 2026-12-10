@@ -57,7 +57,8 @@
 //! lines by [`crate::engine::format_engine_stderr`]; a structured
 //! diagnostics DTO for the UI is deferred (A2).
 
-use crate::models::{ConvertRequest, MailMergeRequest};
+use crate::models::{ConvertRequest, MailMergeRequest, ProjectBuildRequest};
+use crate::project::TrustedConfig;
 
 /// Subcommands this app runs. Anything else as the first token is the
 /// default conversion invocation (first token = input path).
@@ -115,7 +116,17 @@ pub fn hardened(argv: &[String], allow_network: bool) -> Vec<String> {
         // Default conversion (first token is the input path), explicit
         // convert, and build accept the full set.
         "convert" | "build" => {
-            push(&mut out, "--no-config");
+            // Trusted project build (item 10): --no-config would
+            // kill book/profile mode (and cannot combine with
+            // --config, exit 6 verified), so it is dropped ONLY
+            // when the argv already carries a trust form that the
+            // build category gate + recorded-grant check approved.
+            // Every other build keeps --no-config exactly as before.
+            let trusted_build = first == "build"
+                && (flag_present(&out, "--trust-config") || flag_present(&out, "--config"));
+            if !trusted_build {
+                push(&mut out, "--no-config");
+            }
             if !allow_network {
                 push(&mut out, "--offline");
             }
@@ -269,7 +280,9 @@ pub fn chunk_argv(input: &str, max_tokens: u32, overlap: u32, output: &str) -> V
 }
 
 /// `weavon build INPUTS... --output-dir DIR [-t TARGET]`.
-/// NEVER `--trust-config`.
+/// Plain batch: never `--trust-config` (hardening adds
+/// `--no-config`). Trusted project builds use
+/// [`project_build_argv`] instead.
 pub fn build_argv(inputs: &[String], output_dir: &str, target: Option<&str>) -> Vec<String> {
     let mut argv: Vec<String> = vec!["build".to_string()];
     argv.extend(inputs.iter().cloned());
@@ -543,6 +556,88 @@ pub fn llms_build_argv(
     }
     if main_content {
         argv.push("--main-content".to_string());
+    }
+    argv
+}
+
+/// Project build argv (item 10), from a request already validated
+/// by `project::prepare_project_build`:
+///
+/// - book: `build --target=pdf,epub [--profile=NAME]
+///   --output-dir=ABS <trust> [options]`
+/// - profile: `build INPUTS… --profile=NAME [-t FMT] [-s]
+///   --output-dir=ABS <trust> [options]`
+/// - batch: `build INPUTS… [-t FMT] [-s] --output-dir=ABS
+///   [options]` — no config at all; hardening appends
+///   `--no-config`.
+///
+/// `<trust>` is `--trust-config` when the granted file is the
+/// project's own `weavon.yaml` (child cwd pinned to the project by
+/// the caller, so discovery finds exactly that file) or
+/// `--config=<abs>` for a picked YAML file (upstream, `--config`
+/// is full trust by itself). It can only be produced from a
+/// [`TrustedConfig`] token — i.e. after the recorded-grant check —
+/// never from raw request fields. Cache/clean/verbose/jobs/
+/// keep-going options are shared by all modes; the category gate
+/// refuses the combinations the engine rejects with exit 6.
+pub fn project_build_argv(
+    req: &ProjectBuildRequest,
+    trusted: Option<&TrustedConfig>,
+) -> Vec<String> {
+    let mut argv: Vec<String> = vec!["build".to_string()];
+    if req.mode == "book" {
+        argv.push(format!("--target={}", req.targets.join(",")));
+    } else {
+        argv.extend(req.inputs.iter().cloned());
+        if let Some(format) = &req.to_format {
+            argv.push("-t".to_string());
+            argv.push(format.clone());
+        }
+        if req.standalone {
+            argv.push("-s".to_string());
+        }
+        if req.main_content {
+            argv.push("--main-content".to_string());
+        }
+        if req.clean_markup {
+            argv.push("--clean-markup".to_string());
+        }
+        if req.emit_llms_txt {
+            argv.push("--emit-llms-txt".to_string());
+        }
+    }
+    if let Some(profile) = &req.profile {
+        argv.push(format!("--profile={profile}"));
+    }
+    argv.push(format!("--output-dir={}", req.output_dir));
+    if let Some(trusted) = trusted {
+        if trusted.discovered_name {
+            argv.push("--trust-config".to_string());
+        } else {
+            argv.push(format!("--config={}", trusted.config_path.display()));
+        }
+    }
+    if let Some(jobs) = req.jobs {
+        argv.push("-j".to_string());
+        argv.push(jobs.to_string());
+    }
+    if req.keep_going {
+        argv.push("--keep-going".to_string());
+    }
+    match req.cache_mode.as_str() {
+        "off" => argv.push("--no-cache".to_string()),
+        "dir" => {
+            if let Some(dir) = &req.cache_dir {
+                argv.push(format!("--cache-dir={dir}"));
+            }
+        }
+        _ => {}
+    }
+    if req.clean_output {
+        argv.push("--clean-output".to_string());
+    }
+    if req.verbose {
+        argv.push("--verbose".to_string());
     }
     argv
 }

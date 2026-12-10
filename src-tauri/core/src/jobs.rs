@@ -14,7 +14,7 @@ use crate::engine::{Engine, JOB_TIMEOUT, wait_child};
 use crate::markdown::{merge_documents, slugify, split_by_heading};
 use crate::models::{
     BuildRequest, ChunkRequest, ConvertRequest, Job, MailMergeRequest, MergeRequest, OcrRequest,
-    PackageRepoRequest, PublishExportRequest, SplitRequest,
+    PackageRepoRequest, ProjectBuildRequest, PublishExportRequest, SplitRequest,
 };
 use crate::now_iso;
 use crate::security;
@@ -70,6 +70,12 @@ enum JobMessage {
     Build {
         job_id: String,
         req: BuildRequest,
+    },
+    /// Project build (item 10): book/profile/batch from a project
+    /// folder; trust is re-verified in the worker at spawn time.
+    ProjectBuild {
+        job_id: String,
+        req: Box<ProjectBuildRequest>,
     },
     Workflow {
         job_id: String,
@@ -621,6 +627,47 @@ impl JobManager {
         Ok(job)
     }
 
+    /// Submit a project build job (item 10): book multi-target,
+    /// profile batch, or plain batch. Validation + trust
+    /// verification run here AND again in the worker (the config
+    /// could change between queueing and spawning; the grant binds
+    /// to exact bytes).
+    pub fn submit_project_build(&self, req: ProjectBuildRequest) -> Result<Job, String> {
+        let prepared = crate::project::prepare_project_build(&self.db, &req);
+        let stored = prepared
+            .as_ref()
+            .map(|p| p.req.clone())
+            .unwrap_or_else(|_| req.clone());
+        let mut job = Job::new(
+            new_job_id(),
+            "project_build",
+            stored.project_dir.clone(),
+            "markdown".to_string(),
+            now_iso(),
+        );
+        job.output_path = Some(stored.output_dir.clone());
+        job.to_format = Some(match stored.mode.as_str() {
+            "book" => stored.targets.join(","),
+            _ => stored.to_format.clone().unwrap_or_else(|| "html".into()),
+        });
+        let request_json = serde_json::to_string(&stored).unwrap_or_else(|_| "{}".to_string());
+        if let Err(e) = prepared {
+            job.status = "failed".to_string();
+            job.finished_at = Some(now_iso());
+            job.error = Some(e.clone());
+            append_log(&mut job, &format!("error: {e}"));
+            let _ = self.db.insert_job(&job, &request_json);
+            return Ok(job);
+        }
+        self.db.insert_job(&job, &request_json)?;
+        self.register_cancel_flag(&job.id);
+        let _ = self.tx.send(JobMessage::ProjectBuild {
+            job_id: job.id.clone(),
+            req: Box::new(stored),
+        });
+        Ok(job)
+    }
+
     /// Submit a saved workflow for execution. The job's `request_json`
     /// stores `{"workflow_id": ...}` so `retry_job` can resubmit it.
     pub fn submit_workflow(&self, workflow_id: &str) -> Result<Job, String> {
@@ -862,6 +909,11 @@ impl JobManager {
                     .map_err(|e| format!("stored build request is corrupt: {e}"))?;
                 self.submit_build(req)
             }
+            "project_build" => {
+                let req: ProjectBuildRequest = serde_json::from_str(&request_json)
+                    .map_err(|e| format!("stored project build request is corrupt: {e}"))?;
+                self.submit_project_build(req)
+            }
             "workflow" => {
                 let value: serde_json::Value = serde_json::from_str(&request_json)
                     .map_err(|e| format!("stored workflow request is corrupt: {e}"))?;
@@ -944,6 +996,11 @@ fn worker_loop(
             JobMessage::Build { job_id, req } => {
                 let flag = take_flag(&flags, &job_id);
                 run_build(&engine, &db, &job_id, &req, &flag);
+                drop_flag(&flags, &job_id);
+            }
+            JobMessage::ProjectBuild { job_id, req } => {
+                let flag = take_flag(&flags, &job_id);
+                run_project_build(&engine, &db, &job_id, &req, &flag);
                 drop_flag(&flags, &job_id);
             }
             JobMessage::Workflow {
@@ -1233,6 +1290,21 @@ pub(crate) fn spawn_and_wait(
     // Engine::command is the spawn gate: allowlist validation +
     // hardening flags + explicit working directory, always.
     let mut cmd = engine.command(argv)?;
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("failed to start engine: {e}"))?;
+    wait_child(&mut child, JOB_TIMEOUT, Some(cancel))
+}
+
+/// [`spawn_and_wait`] with the child cwd pinned (trusted project
+/// builds: `--trust-config` discovery must find the granted file).
+pub(crate) fn spawn_and_wait_in_dir(
+    engine: &Engine,
+    argv: &[String],
+    dir: &Path,
+    cancel: &AtomicBool,
+) -> Result<crate::engine::ChildOutcome, String> {
+    let mut cmd = engine.command_in_dir(argv, dir)?;
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("failed to start engine: {e}"))?;
@@ -1545,6 +1617,106 @@ fn run_build(
                 .to_string(),
             );
             append_log(&mut job, &format!("done: {}", req.output_dir));
+            finish_job(db, &job);
+        }
+    }
+}
+
+/// Project-build worker (item 10). Re-prepares (and therefore
+/// re-verifies trust against the config's current bytes) at spawn
+/// time, pins the child cwd to the project, and stores the parsed
+/// engine JSON summary + output listing in `result_json`.
+fn run_project_build(
+    engine: &Engine,
+    db: &Database,
+    job_id: &str,
+    req: &ProjectBuildRequest,
+    cancel: &AtomicBool,
+) {
+    let Some(mut job) = load_job_or_skip(db, job_id) else {
+        return;
+    };
+    job.status = "running".to_string();
+    job.started_at = Some(now_iso());
+    append_log(
+        &mut job,
+        &format!(
+            "project build ({}) in {} -> {}",
+            req.mode, req.project_dir, req.output_dir
+        ),
+    );
+    let _ = db.update_job(&job);
+
+    let prepared = match crate::project::prepare_project_build(db, req) {
+        Ok(prepared) => prepared,
+        Err(e) => {
+            job.status = "failed".to_string();
+            job.finished_at = Some(now_iso());
+            job.error = Some(e.clone());
+            append_log(&mut job, &format!("error: {e}"));
+            finish_job(db, &job);
+            return;
+        }
+    };
+    let outcome = spawn_and_wait_in_dir(engine, &prepared.argv, &prepared.cwd, cancel);
+    match outcome {
+        Err(e) => {
+            job.status = "failed".to_string();
+            job.finished_at = Some(now_iso());
+            job.error = Some(e.clone());
+            append_log(&mut job, &format!("error: {e}"));
+            finish_job(db, &job);
+        }
+        Ok(out) => {
+            append_log(&mut job, &out.stdout);
+            append_log(&mut job, &out.stderr_for_log());
+            if out.cancelled {
+                job.status = "cancelled".to_string();
+                job.finished_at = Some(now_iso());
+                job.error = Some("cancelled by user".to_string());
+                finish_job(db, &job);
+                return;
+            }
+            job.exit_code = out.status.code();
+            // The JSON summary is stored even on partial failure
+            // (keep-going): it is the honest per-target report.
+            if let Some(mut summary) = crate::project::parse_build_summary(&out.stdout) {
+                summary.output_dir = prepared.req.output_dir.clone();
+                let (outputs, truncated) =
+                    crate::project::list_outputs(Path::new(&prepared.req.output_dir));
+                summary.outputs = outputs;
+                summary.outputs_truncated = truncated;
+                job.result_json = serde_json::to_string(&summary).ok();
+            }
+            if !out.status.success() {
+                job.status = "failed".to_string();
+                job.finished_at = Some(now_iso());
+                let detail = out.error_detail();
+                job.error = Some(format!(
+                    "engine exited with {}: {}",
+                    out.status,
+                    if detail.is_empty() {
+                        "no error output".to_string()
+                    } else {
+                        detail
+                    }
+                ));
+                finish_job(db, &job);
+                return;
+            }
+            job.status = "succeeded".to_string();
+            job.finished_at = Some(now_iso());
+            if job.result_json.is_none() {
+                job.result_json = Some(
+                    serde_json::json!({
+                        "output_dir": prepared.req.output_dir,
+                        "truncated_stdout": out.truncated_stdout,
+                        "truncated_stderr": out.truncated_stderr,
+                    })
+                    .to_string(),
+                );
+            }
+            append_log(&mut job, &format!("done: {}", prepared.req.output_dir));
             finish_job(db, &job);
         }
     }

@@ -1833,3 +1833,97 @@ fn mail_merge_strict_partial_failure_and_json_data() {
     assert_eq!(retry.kind, "mail_merge");
     let _ = wait_for_terminal(&db, &retry.id, 60);
 }
+
+#[test]
+fn project_build_trust_gate_book_and_profile() {
+    use weavon_gui_core::models::ProjectBuildRequest;
+    use weavon_gui_core::project::{inspect_project, set_trust};
+    let Some(engine) = engine_or_skip() else {
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let proj = tmp.path().join("book");
+    std::fs::create_dir_all(proj.join("chapters")).unwrap();
+    std::fs::write(proj.join("chapters/01.md"), "# Chapter One\n\nHello.\n").unwrap();
+    std::fs::write(proj.join("chapters/02.md"), "# Chapter Two\n\nWorld.\n").unwrap();
+    let cfg = proj.join("weavon.yaml");
+    std::fs::write(
+        &cfg,
+        "title: Integration Book\nchapters:\n  - chapters/01.md\n  - chapters/02.md\ntargets:\n  pdf: {}\n  epub: {}\n  docx: {}\n  html: {}\nprofiles:\n  draft:\n    to: html\n    standalone: true\n",
+    )
+    .unwrap();
+    let db = Arc::new(Database::open_in_memory().unwrap());
+    let manager = JobManager::new(engine, Arc::clone(&db));
+
+    let info = inspect_project(&db, &proj.display().to_string()).unwrap();
+    assert_eq!(info.trust_state, "untrusted");
+    assert_eq!(info.targets, vec!["pdf", "epub", "docx", "html"]);
+    assert_eq!(info.profiles[0].name, "draft");
+
+    let book_req = ProjectBuildRequest {
+        project_dir: proj.display().to_string(),
+        config_path: Some(cfg.display().to_string()),
+        mode: "book".into(),
+        targets: vec!["pdf".into(), "epub".into(), "docx".into(), "html".into()],
+        output_dir: proj.join("dist").display().to_string(),
+        cache_mode: "off".into(),
+        ..Default::default()
+    };
+    // Untrusted: the job fails before any engine spawn.
+    let job = manager.submit_project_build(book_req.clone()).unwrap();
+    assert_eq!(job.status, "failed");
+    assert!(job.error.as_deref().unwrap().contains("not trusted"));
+    assert!(!proj.join("dist/book.pdf").exists());
+
+    // Grant trust for the exact bytes, then the book builds.
+    set_trust(&db, &cfg.display().to_string(), true).unwrap();
+    let job = manager.submit_project_build(book_req).unwrap();
+    let done = wait_for_terminal(&db, &job.id, 60);
+    assert_eq!(
+        done.status, "succeeded",
+        "log: {}\nerror: {:?}",
+        done.log, done.error
+    );
+    for name in ["book.pdf", "book.epub", "book.docx", "index.html"] {
+        assert!(proj.join("dist").join(name).is_file(), "missing {name}");
+    }
+    let result: serde_json::Value =
+        serde_json::from_str(done.result_json.as_deref().unwrap()).unwrap();
+    assert_eq!(result["mode"].as_str(), Some("book"));
+    assert_eq!(result["succeeded"].as_u64(), Some(4));
+    assert_eq!(result["cache_enabled"].as_bool(), Some(false));
+
+    // Profile batch under the same grant.
+    let profile_req = ProjectBuildRequest {
+        project_dir: proj.display().to_string(),
+        config_path: Some(cfg.display().to_string()),
+        mode: "profile".into(),
+        profile: Some("draft".into()),
+        inputs: vec![proj.join("chapters/01.md").display().to_string()],
+        output_dir: proj.join("draft-out").display().to_string(),
+        cache_mode: "off".into(),
+        ..Default::default()
+    };
+    let job = manager.submit_project_build(profile_req).unwrap();
+    let done = wait_for_terminal(&db, &job.id, 60);
+    assert_eq!(
+        done.status, "succeeded",
+        "log: {}\nerror: {:?}",
+        done.log, done.error
+    );
+    assert!(proj.join("draft-out/01.html").is_file());
+
+    // Editing the config revokes the grant until re-confirmed.
+    std::fs::write(
+        &cfg,
+        format!(
+            "{}\n",
+            std::fs::read_to_string(&cfg)
+                .unwrap()
+                .replace("Integration Book", "Changed")
+        ),
+    )
+    .unwrap();
+    let info = inspect_project(&db, &proj.display().to_string()).unwrap();
+    assert_eq!(info.trust_state, "changed");
+}

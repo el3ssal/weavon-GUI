@@ -22,6 +22,10 @@ ureq = { version = "3.6.0", default-features = false, features = ["native-tls-no
 # (miniz_oxide, MIT OR Apache-2.0); already in the workspace lockfile
 # as a transitive dependency, now used directly.
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+# SHA-256 binding for weavon.yaml trust grants (item 10): trust is
+# recorded per exact file content. Already in the workspace lockfile
+# as a transitive dependency, now used directly.
+sha2 = "0.11"
 
 [dev-dependencies]
 tempfile = "3"

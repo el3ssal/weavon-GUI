@@ -132,6 +132,20 @@ pub const ALLOWED_LONG_FLAGS: &[&str] = &[
     // category gate refuses it: the app never builds it.
     "data",
     "data-format",
+    // Project build / weavon.yaml profiles (verified v0.3.0 live,
+    // item 10): build --target=pdf,epub --cache-dir=ABS
+    // --clean-output --verbose, and --trust-config. Like --ocr,
+    // `--trust-config` never passes the generic gate: it is legal
+    // only inside the build category AND only when the argv was
+    // built from a recorded, content-bound trust grant
+    // (`project::TrustedConfig`); `--target`/`--profile` likewise
+    // require a trust flag in the same argv (category gate), so a
+    // discovered untrusted config can never drive a build.
+    "target",
+    "cache-dir",
+    "clean-output",
+    "verbose",
+    "trust-config",
     "sheet",
     "range",
     "filename",
@@ -154,13 +168,15 @@ pub const ALLOWED_SHORT_FLAGS: &[char] = &[
 /// Listed explicitly so the rejection message names the reason.
 /// (`--ocr` left this list in item 8 as a documented, shape-locked
 /// exception for the extract category only — see
-/// [`validate_ocr_command`]; every other category still rejects it.)
+/// [`validate_ocr_command`]; `--trust-config` left in item 10 as a
+/// build-category-only flag gated on a recorded, content-bound
+/// trust grant — see `validate_build_category`. Every other
+/// category still rejects both.)
 pub const FORBIDDEN_FLAGS: &[&str] = &[
     "filter",
     "lua-filter",
     "request-header",
     "no-check-certificate",
-    "trust-config",
     "allow-network",
 ];
 
@@ -200,10 +216,54 @@ pub fn validate_flag(flag: &str) -> Result<(), String> {
                 "only --diagnostics=json or --diagnostics=sarif is allowed, got --diagnostics{}",
                 v.map(|v| format!("={v}")).unwrap_or_default()
             )),
-            // `--profile` also accepts a separate value token; that form is
-            // checked in `validate_argv`, which can see the next token.
-            ("profile", Some(v)) if !matches!(v, "pii" | "secrets" | "metadata" | "all") => Err(
-                format!("only --profile pii|secrets|metadata|all is allowed, got --profile={v}"),
+            // `--profile` is shared: redact profiles
+            // (pii|secrets|metadata|all) and weavon.yaml profile
+            // names (item 10). The generic gate accepts only a
+            // bounded safe token; each category narrows it (redact
+            // to its four, build to a declared profile under trust).
+            ("profile", v) => match v {
+                Some(name) => crate::project::validate_profile_name(name),
+                None => Err("--profile requires =NAME".to_string()),
+            },
+            // Book targets: comma list of format tokens (or `all`).
+            ("target", v) => match v {
+                Some(list) if !list.is_empty() => {
+                    for target in list.split(',') {
+                        if target != "all" {
+                            validate_format_token(target)?;
+                        }
+                    }
+                    Ok(())
+                }
+                _ => Err("only --target=pdf,epub,… (or all) is allowed".to_string()),
+            },
+            ("cache-dir", v) => match v {
+                Some(path) if is_absolute_path_value(path) => Ok(()),
+                _ => Err("only --cache-dir=<absolute path> is allowed".to_string()),
+            },
+            // `--config` IS full trust upstream (no --trust-config
+            // needed), so it is an absolute YAML path only here and
+            // build-category + recorded-trust gated in argv shape.
+            ("config", v) => match v {
+                Some(path)
+                    if is_absolute_path_value(path)
+                        && Path::new(path).extension().is_some_and(|e| {
+                            e.eq_ignore_ascii_case("yaml") || e.eq_ignore_ascii_case("yml")
+                        }) =>
+                {
+                    Ok(())
+                }
+                _ => Err("only --config=<absolute .yaml path> is allowed".to_string()),
+            },
+            ("clean-output" | "verbose", Some(v)) => {
+                Err(format!("only bare --{name} is allowed, got --{name}={v}"))
+            }
+            // `--trust-config` never passes the generic gate: the
+            // only legal shape is inside the build category, built
+            // from a recorded trust grant (item 10).
+            ("trust-config", _) => Err(
+                "flag --trust-config is only allowed inside a trusted project build; refusing"
+                    .to_string(),
             ),
             // Font pack: only the Arabic pack and its list probe are
             // exposed; other packs/groups (all/cjk/…) would download
@@ -945,6 +1005,13 @@ fn validate_deep_category(command: &str, argv: &[String]) -> Result<(), String> 
                 }
             };
             match name {
+                // Redact profiles only; weavon.yaml profile names
+                // belong to the build category (item 10).
+                "profile" if command == "redact" => enum_flag(
+                    "profile",
+                    Some(&value),
+                    &["pii", "secrets", "metadata", "all"],
+                )?,
                 "output" => {} // path validated by the op, not here
                 "to" => validate_diff_format(&value)?,
                 "fail-on" => enum_flag("fail-on", Some(&value), &["error", "warning", "never"])?,
@@ -1313,6 +1380,211 @@ pub fn validate_diff_format(format: &str) -> Result<(), String> {
     }
 }
 
+/// Category gate for `build` (item 10). Only the argv shapes this
+/// app builds (`argv::build_argv`, `argv::llms_build_argv`,
+/// `argv::project_build_argv` + hardening):
+///
+/// `build [INPUTS…] --output-dir=ABS [-t FMT] [-f FMT] [-s]
+/// [--target=pdf,epub] [--profile=NAME]
+/// [--trust-config | --config=ABS.yaml] [-j N] [--keep-going]
+/// [--emit-llms-txt] [--clean-markup] [--clean-output]
+/// [--main-content] [--no-cache | --cache-dir=ABS] [--verbose]
+/// [--no-config] [--offline] [--diagnostics=json]
+/// [--data-dir=ABS] --compat=native`
+///
+/// Trust rules enforced by SHAPE here (the recorded-grant check
+/// itself lives in `project::verify_trusted`, the only constructor
+/// of the token the argv builder requires):
+/// - `--target` (book) and `--profile` require `--trust-config` or
+///   `--config=` in the same argv: a discovered untrusted config
+///   can never drive a build, and hardening's `--no-config` (which
+///   would silently kill profiles/book mode) cannot combine with
+///   either trust form or with `--profile`.
+/// - `--trust-config` and `--config=` never combine (one trust
+///   path, stated once); `--config` alone is already full trust
+///   upstream.
+///
+/// Engine-verified combinations refused here instead of exit 6:
+/// book `--target` with inputs / `-t` / `-s` / `--main-content` /
+/// `--emit-llms-txt` / `--clean-markup` / `--data-dir` (book mode
+/// rejects `--data-dir` as unknown — the Arabic font pack cannot
+/// be injected into book PDFs), and `--cache-dir` + `--no-cache`.
+/// The legacy ambiguous `--clean` is refused; builders emit the
+/// explicit `--clean-output` / `--clean-markup`.
+fn validate_build_category(argv: &[String]) -> Result<(), String> {
+    let mut inputs = 0usize;
+    let mut seen: Vec<String> = Vec::new();
+    let mut i = 1;
+    while i < argv.len() {
+        let arg = &argv[i];
+        if !arg.starts_with('-') || arg == "-" {
+            if !is_absolute_path_value(arg) {
+                return Err(format!(
+                    "build input {arg:?} must be an absolute path; refusing"
+                ));
+            }
+            inputs += 1;
+            i += 1;
+            continue;
+        }
+        // Short flags this app builds: -t/-f FORMAT, -j N, -s.
+        if matches!(arg.as_str(), "-t" | "-f" | "-j") {
+            let name = match arg.as_str() {
+                "-t" => "to",
+                "-f" => "from",
+                _ => "jobs",
+            };
+            if seen.iter().any(|s| s == name) {
+                return Err(format!("duplicate flag {arg} for build; refusing"));
+            }
+            let value = argv
+                .get(i + 1)
+                .ok_or_else(|| format!("build {arg} requires a value"))?;
+            if name == "jobs" {
+                validate_jobs_value(value)?;
+            } else {
+                validate_format_token(value)?;
+            }
+            seen.push(name.to_string());
+            i += 2;
+            continue;
+        }
+        if arg == "-s" {
+            if seen.iter().any(|s| s == "standalone") {
+                return Err("duplicate flag -s for build; refusing".to_string());
+            }
+            seen.push("standalone".to_string());
+            i += 1;
+            continue;
+        }
+        let Some(long) = arg.strip_prefix("--") else {
+            return Err(format!("flag {arg} is not allowed for build; refusing"));
+        };
+        let (name, inline) = match long.split_once('=') {
+            Some((n, v)) => (n, Some(v.to_string())),
+            None => (long, None),
+        };
+        if FORBIDDEN_FLAGS.contains(&name) {
+            return validate_flag(arg);
+        }
+        // --target may repeat (engine accepts repeats/commas); every
+        // other flag is single-occurrence in the shapes we build.
+        if name != "target" && seen.iter().any(|s| s == name) {
+            return Err(format!("duplicate flag --{name} for build; refusing"));
+        }
+        match name {
+            // Value flags, =value form only, values checked by the
+            // one definition in validate_flag.
+            "target" | "profile" | "config" | "cache-dir" | "data-dir" | "compat"
+            | "diagnostics" => {
+                let value = inline.ok_or_else(|| {
+                    format!("build --{name} requires the --{name}=value form; refusing")
+                })?;
+                // --trust-config is the one flag validate_flag
+                // rejects generically; it is handled below.
+                validate_flag(&format!("--{name}={value}"))?;
+            }
+            "output-dir" => {
+                let value = match &inline {
+                    Some(v) => v.clone(),
+                    None => argv
+                        .get(i + 1)
+                        .cloned()
+                        .ok_or("build --output-dir requires a value")?,
+                };
+                if !is_absolute_path_value(&value) {
+                    return Err("build --output-dir must be an absolute path; refusing".into());
+                }
+                if inline.is_none() {
+                    i += 1;
+                }
+            }
+            "from" | "to" => {
+                let value = inline
+                    .ok_or_else(|| format!("build --{name} requires the --{name}=value form"))?;
+                validate_format_token(&value)?;
+            }
+            "jobs" => {
+                let value = inline.ok_or("build --jobs requires the --jobs=N form")?;
+                validate_jobs_value(&value)?;
+            }
+            "trust-config" => {
+                if inline.is_some() {
+                    return Err("only bare --trust-config is allowed for build; refusing".into());
+                }
+            }
+            "standalone" | "keep-going" | "emit-llms-txt" | "clean-markup" | "clean-output"
+            | "main-content" | "no-cache" | "verbose" | "no-config" | "offline" => {
+                if inline.is_some() {
+                    return Err(format!("only bare --{name} is allowed for build; refusing"));
+                }
+            }
+            other => {
+                return Err(format!("flag --{other} is not allowed for build; refusing"));
+            }
+        }
+        seen.push(name.to_string());
+        i += 1;
+    }
+    let has = |name: &str| seen.iter().any(|s| s == name);
+    if !has("output-dir") {
+        return Err("build requires --output-dir; refusing".to_string());
+    }
+    let trusted_shape = has("trust-config") || has("config");
+    if has("trust-config") && has("config") {
+        return Err(
+            "build takes one trust path: --trust-config or --config, not both; refusing".into(),
+        );
+    }
+    if has("no-config") && (trusted_shape || has("profile") || has("target")) {
+        return Err(
+            "--no-config cannot combine with --trust-config/--config/--profile/--target; refusing"
+                .into(),
+        );
+    }
+    if (has("target") || has("profile")) && !trusted_shape {
+        return Err(
+            "build --target/--profile requires a trusted config (--trust-config or --config after an explicit trust grant); refusing"
+                .into(),
+        );
+    }
+    if has("target") {
+        if inputs > 0 {
+            return Err(
+                "book build (--target) takes chapters from weavon.yaml, not explicit inputs; refusing"
+                    .into(),
+            );
+        }
+        for incompatible in [
+            "to",
+            "standalone",
+            "main-content",
+            "emit-llms-txt",
+            "clean-markup",
+            "data-dir",
+        ] {
+            if has(incompatible) {
+                return Err(format!(
+                    "book build (--target) cannot combine with --{incompatible} (engine exit 6); refusing"
+                ));
+            }
+        }
+    } else if inputs == 0 {
+        return Err("batch/profile build requires at least one input; refusing".into());
+    }
+    if has("cache-dir") && has("no-cache") {
+        return Err("--cache-dir and --no-cache cannot combine; refusing".into());
+    }
+    Ok(())
+}
+
+fn validate_jobs_value(value: &str) -> Result<(), String> {
+    match value.parse::<u32>() {
+        Ok(n) if (1..=32).contains(&n) => Ok(()),
+        _ => Err(format!("only --jobs=1..32 is allowed, got {value:?}")),
+    }
+}
+
 /// Validate a whole argv slice: every token starting with `-` must pass
 /// [`validate_flag`]. Also rejects a bare `--` separator being smuggled in
 /// as a flag value (positional args after `--` are not used by this app).
@@ -1408,6 +1680,12 @@ pub fn validate_argv(argv: &[String]) -> Result<(), String> {
     // --diagnostics flags the engine rejects with exit 6.
     if argv.first().map(String::as_str) == Some("merge") {
         return validate_mail_merge_category(argv);
+    }
+    // Build category (item 10): strict shapes + trust-by-shape —
+    // --target/--profile only with --trust-config/--config in the
+    // same argv, never with hardening's --no-config.
+    if argv.first().map(String::as_str) == Some("build") {
+        return validate_build_category(argv);
     }
     let mut i = 0;
     while i < argv.len() {
@@ -1629,7 +1907,6 @@ mod tests {
             "--lua-filter",
             "--request-header",
             "--no-check-certificate",
-            "--trust-config",
             "--allow-network",
         ] {
             let err = validate_flag(flag).unwrap_err();
@@ -1641,6 +1918,11 @@ mod tests {
         let err = validate_flag("--ocr").unwrap_err();
         assert!(err.contains("fixed OCR command"), "{err}");
         assert!(validate_flag("--ocr=whatever").is_err());
+        // `--trust-config` (item 10) likewise: generic gate always
+        // rejects it; only the build category may carry it, and
+        // only in argv built from a recorded trust grant.
+        let err = validate_flag("--trust-config").unwrap_err();
+        assert!(err.contains("trusted project build"), "{err}");
     }
 
     #[test]
@@ -2050,9 +2332,11 @@ mod tests {
         // exit-code (each value-restricted + category-restricted)
         // + item 8: clean-markup, no-cache, ocr (shape-locked)
         // + item 9: data, data-format, sheet, range, filename, css,
-        // strict (mail merge; value- + category-restricted).
-        assert_eq!(ALLOWED_LONG_FLAGS.len(), 89);
-        assert_eq!(FORBIDDEN_FLAGS.len(), 6);
+        // strict (mail merge; value- + category-restricted)
+        // + item 10: target, cache-dir, clean-output, verbose,
+        // trust-config (build category + recorded trust only).
+        assert_eq!(ALLOWED_LONG_FLAGS.len(), 94);
+        assert_eq!(FORBIDDEN_FLAGS.len(), 5);
     }
 
     #[test]
@@ -2189,7 +2473,16 @@ mod tests {
             ];
             assert!(validate_argv(&argv).is_ok(), "separate {ok}");
         }
-        assert!(validate_flag("--profile=everything").is_err());
+        // Generic gate: any safe token (weavon.yaml profile names,
+        // item 10); the redact category still narrows to its four.
+        assert!(validate_flag("--profile=everything").is_ok());
+        assert!(validate_flag("--profile=-evil").is_err());
+        assert!(validate_flag("--profile").is_err());
+        let redact_bad: Vec<String> = ["redact", "/tmp/in.md", "--profile=everything"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        assert!(validate_argv(&redact_bad).is_err());
         for bad in [
             vec!["redact", "/tmp/in.md", "--profile", "everything"],
             vec!["redact", "/tmp/in.md", "--profile"],
@@ -2197,6 +2490,144 @@ mod tests {
         ] {
             let argv: Vec<String> = bad.iter().map(|s| s.to_string()).collect();
             assert!(validate_argv(&argv).is_err(), "{argv:?} should be rejected");
+        }
+    }
+
+    #[test]
+    fn build_category_trust_by_shape() {
+        let argv = |parts: &[&str]| parts.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        // Plain batch (existing shapes) passes, hardening included.
+        assert!(
+            validate_argv(&argv(&[
+                "build",
+                "/tmp/a.md",
+                "--output-dir",
+                "/tmp/out",
+                "-t",
+                "html",
+                "--compat=native",
+                "--no-config",
+                "--offline",
+                "--diagnostics=json",
+                "--data-dir=/tmp/data",
+            ]))
+            .is_ok()
+        );
+        // Trusted book + profile shapes pass.
+        assert!(
+            validate_argv(&argv(&[
+                "build",
+                "--target=pdf,epub,docx,html",
+                "--output-dir=/tmp/dist",
+                "--trust-config",
+                "--no-cache",
+                "--clean-output",
+                "--verbose",
+                "--compat=native",
+                "--offline",
+                "--diagnostics=json",
+            ]))
+            .is_ok()
+        );
+        assert!(
+            validate_argv(&argv(&[
+                "build",
+                "/tmp/a.md",
+                "--profile=draft",
+                "-t",
+                "html",
+                "--output-dir=/tmp/dist",
+                "--config=/tmp/proj/weavon.yaml",
+                "--compat=native",
+                "--offline",
+                "--diagnostics=json",
+            ]))
+            .is_ok()
+        );
+        // Book/profile WITHOUT a trust form: a discovered untrusted
+        // config must never drive a build.
+        for bad in [
+            argv(&["build", "--target=pdf", "--output-dir=/tmp/dist"]),
+            argv(&[
+                "build",
+                "/tmp/a.md",
+                "--profile=draft",
+                "--output-dir=/tmp/dist",
+            ]),
+            // Hardening's --no-config cannot combine with trust.
+            argv(&[
+                "build",
+                "--target=pdf",
+                "--output-dir=/tmp/dist",
+                "--trust-config",
+                "--no-config",
+            ]),
+            argv(&[
+                "build",
+                "--target=pdf",
+                "--output-dir=/tmp/dist",
+                "--config=/tmp/proj/weavon.yaml",
+                "--no-config",
+            ]),
+            // One trust path only.
+            argv(&[
+                "build",
+                "--target=pdf",
+                "--output-dir=/tmp/dist",
+                "--trust-config",
+                "--config=/tmp/proj/weavon.yaml",
+            ]),
+            // Engine exit-6 combinations.
+            argv(&[
+                "build",
+                "/tmp/a.md",
+                "--target=pdf",
+                "--output-dir=/tmp/dist",
+                "--trust-config",
+            ]),
+            argv(&[
+                "build",
+                "--target=pdf",
+                "-t",
+                "docx",
+                "--output-dir=/tmp/dist",
+                "--trust-config",
+            ]),
+            argv(&[
+                "build",
+                "--target=pdf",
+                "--output-dir=/tmp/dist",
+                "--trust-config",
+                "--data-dir=/tmp/data",
+            ]),
+            argv(&[
+                "build",
+                "/tmp/a.md",
+                "--output-dir=/tmp/dist",
+                "--cache-dir=/tmp/cache",
+                "--no-cache",
+            ]),
+            // Relative inputs/output, legacy --clean, unknown flags.
+            argv(&["build", "a.md", "--output-dir=/tmp/dist"]),
+            argv(&["build", "/tmp/a.md", "--output-dir=dist"]),
+            argv(&["build", "/tmp/a.md", "--output-dir=/tmp/dist", "--clean"]),
+            argv(&["build", "/tmp/a.md", "--output-dir=/tmp/dist", "--sandbox"]),
+            argv(&[
+                "build",
+                "/tmp/a.md",
+                "--output-dir=/tmp/dist",
+                "--filter=x.lua",
+            ]),
+            argv(&[
+                "build",
+                "--target=bogus fmt",
+                "--output-dir=/tmp/dist",
+                "--trust-config",
+            ]),
+            argv(&["build", "/tmp/a.md", "--output-dir=/tmp/dist", "-j", "0"]),
+            argv(&["build", "/tmp/a.md"]),
+        ] {
+            assert!(validate_argv(&bad).is_err(), "{bad:?} should be rejected");
         }
     }
 
