@@ -63,8 +63,10 @@ Windows CI compiles and tests it, but does not sign in).
     default off), at most once per day, enforced in Rust before
     any network call; a toast appears only when a newer release
     actually exists.
-- **Honest states per target:** `no_release` (the app has published
-  no release yet — reported as such, never as "up to date"),
+- **Honest states per target:** `no_release` (no published release
+  found for that target — reported as such, never as "up to date";
+  since v0.1.0 was published on 2026-12-10, the weavon-GUI check
+  compares against that release),
   `up_to_date`, `update_available`, `newer_than_latest`, and
   `error` (offline / rate-limited / malformed — never dressed up
   as "no update"). The last result is cached locally and shown in
