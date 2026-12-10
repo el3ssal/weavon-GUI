@@ -25,6 +25,7 @@ import { IconClose, IconExternal, IconFolder } from "../components/icons";
 import {
   ConvertOptionsPanel,
   DEFAULT_CONVERT_OPTIONS,
+  MARKDOWN_FAMILY_FORMATS,
   PAGE_NUMBER_STYLES,
   PDF_PRESETS,
   PDF_STANDARDS,
@@ -34,6 +35,7 @@ import {
   type PageNumberStyle,
 } from "../components/ConvertOptionsPanel";
 import { LossReportView, lossReportFromJob } from "../components/LossReportView";
+import { DiagnosticsView, diagnosticsFromJob } from "../components/DiagnosticsView";
 import { CitationsPanel } from "../components/CitationsPanel";
 
 interface FileEntry {
@@ -61,6 +63,9 @@ interface PresetOptions {
   reference_doc?: string | null;
   metadata?: { key: string; value: string }[];
   loss_report?: boolean;
+  diagrams?: boolean;
+  charts?: boolean;
+  chart_external_sources?: boolean;
 }
 
 interface AuditEntry {
@@ -233,6 +238,10 @@ export function Convert() {
           )
         : [];
       patch.lossReport = opts.loss_report !== false;
+      patch.diagrams = opts.diagrams === true;
+      patch.charts = opts.charts === true;
+      patch.chartExternalSources =
+        opts.charts === true && opts.chart_external_sources === true;
       patchOptions(patch);
     } catch {
       // A preset with unparseable options still applies its formats.
@@ -270,6 +279,9 @@ export function Convert() {
         reference_doc: options.referenceDoc,
         metadata: options.metadata,
         loss_report: options.lossReport,
+        diagrams: options.diagrams,
+        charts: options.charts,
+        chart_external_sources: options.charts && options.chartExternalSources,
       };
       await api.savePreset({
         name: presetName.trim(),
@@ -406,6 +418,16 @@ export function Convert() {
                 value: m.value,
               })),
               loss_report: options.lossReport,
+              diagrams:
+                options.diagrams &&
+                (MARKDOWN_FAMILY_FORMATS as readonly string[]).includes(fromFormat),
+              charts:
+                options.charts &&
+                (MARKDOWN_FAMILY_FORMATS as readonly string[]).includes(fromFormat),
+              chart_external_sources:
+                options.charts &&
+                options.chartExternalSources &&
+                (MARKDOWN_FAMILY_FORMATS as readonly string[]).includes(fromFormat),
             });
             jobs.push(job);
             setFiles((prev) => prev.map((e) => (e.path === f.path ? { ...e, job } : e)));
@@ -565,6 +587,17 @@ export function Convert() {
                           </span>
                         ) : null;
                       })()}
+                      {(() => {
+                        const diagnostics = diagnosticsFromJob(f.job.result_json);
+                        return diagnostics.length > 0 ? (
+                          <span
+                            className="pill pill-warning"
+                            style={{ fontVariantNumeric: "tabular-nums" }}
+                          >
+                            {diagnostics.length} {t("engineDiagnostics")}
+                          </span>
+                        ) : null;
+                      })()}
                     </>
                   ) : f.error ? (
                     <span className="error-text">{f.error}</span>
@@ -664,6 +697,14 @@ export function Convert() {
                       </div>
                     ) : null;
                   })()}
+                  {(() => {
+                    const diagnostics = diagnosticsFromJob(f.job.result_json);
+                    return diagnostics.length > 0 ? (
+                      <div style={{ marginBottom: 10 }}>
+                        <DiagnosticsView diagnostics={diagnostics} />
+                      </div>
+                    ) : null;
+                  })()}
                   <pre className="mono-block">{f.job.log || "—"}</pre>
                   {f.job.output_path ? (
                     <p style={{ marginTop: 8, fontSize: 13 }}>
@@ -731,6 +772,7 @@ export function Convert() {
           <ConvertOptionsPanel
             options={options}
             onChange={patchOptions}
+            fromFormat={fromFormat}
             toFormat={toFormat}
             busy={busy}
           />

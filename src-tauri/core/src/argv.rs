@@ -161,7 +161,10 @@ pub fn convert_argv(req: &ConvertRequest, output_path: &str) -> Vec<String> {
     let mut argv: Vec<String> = vec![
         req.input_path.clone(),
         "-f".to_string(),
-        req.from_format.clone(),
+        // Diagrams/charts (item 14): the +x_ suffixes are built
+        // from the request booleans; req.from_format stays a plain
+        // token (validated in security::validate_convert_options).
+        crate::diagrams::format_spec(&req.from_format, req.diagrams, req.charts),
         "-t".to_string(),
         req.to_format.clone(),
     ];
@@ -767,11 +770,19 @@ pub fn preview_argv(input: &str, from_format: Option<&str>, format: &str) -> Vec
 }
 
 /// Render one document to standalone HTML (Reader/Editor preview).
-pub fn render_argv(input: &str, from_format: &str, output: &str) -> Vec<String> {
+/// Diagrams/charts booleans add the `+x_…` reader extensions
+/// (item 14); the HTML goes to the sandboxed preview iframe only.
+pub fn render_argv(
+    input: &str,
+    from_format: &str,
+    output: &str,
+    diagrams: bool,
+    charts: bool,
+) -> Vec<String> {
     vec![
         input.to_string(),
         "-f".to_string(),
-        from_format.to_string(),
+        crate::diagrams::format_spec(from_format, diagrams, charts),
         "-t".to_string(),
         "html".to_string(),
         "--standalone".to_string(),
@@ -896,7 +907,14 @@ mod tests {
             .is_ok()
         );
         assert!(
-            security::validate_argv(&render_argv("/tmp/in.md", "markdown", "/tmp/o.html")).is_ok()
+            security::validate_argv(&render_argv(
+                "/tmp/in.md",
+                "markdown",
+                "/tmp/o.html",
+                true,
+                true
+            ))
+            .is_ok()
         );
         // Font setup builders: fixed argv, hardened with compat only.
         for base in [

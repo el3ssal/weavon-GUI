@@ -100,7 +100,9 @@ pub fn print_preview_html(
     from_format: &str,
 ) -> Result<PrintPreview, String> {
     security::validate_input_path(input)?;
-    let body = render_preview_html(engine, input, from_format)?;
+    // Print preview keeps diagram/chart fences as code blocks;
+    // rendering them is the Convert/Editor opt-in (item 14).
+    let body = render_preview_html(engine, input, from_format, false, false)?.html;
     let html = format!(
         "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><style>{PRINT_CSS}</style></head>\
          <body>\n<!-- Print preview: pagination is approximate; the WebView print engine decides page breaks. -->\n{body}\n</body></html>"

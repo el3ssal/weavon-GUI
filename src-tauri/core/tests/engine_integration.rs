@@ -601,9 +601,78 @@ fn render_preview_html_round_trip() {
     };
     let tmp = tempfile::tempdir().unwrap();
     let input = sample_md(tmp.path());
-    let html = ops::render_preview_html(&engine, &input, "markdown").unwrap();
-    assert!(html.contains("Weavon Test"));
-    assert!(html.contains("اختبار عربي"));
+    let preview = ops::render_preview_html(&engine, &input, "markdown", false, false).unwrap();
+    assert!(preview.html.contains("Weavon Test"));
+    assert!(preview.html.contains("اختبار عربي"));
+}
+
+/// Item 14 acceptance (live engine): Arabic mermaid + inline chart
+/// render to SVG in the preview, unsupported blocks warn through
+/// structured diagnostics, and an external chart source is refused
+/// without the separate consent and embedded with it.
+#[test]
+fn diagrams_and_charts_render_warn_and_gate_external_data() {
+    let Some(engine) = engine_or_skip() else {
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let doc = "# مخطط\n\n```mermaid\nflowchart LR\n  A[البداية] --> B[النهاية]\n```\n\n\
+               ```chart\ntype: bar\ntitle: المبيعات\ndata:\n  - label: الربع الأول\n    value: 10\n```\n\n\
+               ```mermaid\nbogusType\n  A --> B\n```\n\n\
+               ```chart\ntype: pie\ndata: [1]\n```\n";
+    let preview = ops::render_markdown_text_op(&engine, doc, "markdown", true, true).unwrap();
+    assert_eq!(preview.html.matches("<svg").count(), 2, "{}", preview.html);
+    assert!(preview.html.contains("البداية"));
+    assert!(preview.html.contains("الربع الأول"));
+    let codes: Vec<&str> = preview
+        .diagnostics
+        .iter()
+        .map(|d| d.code.as_str())
+        .collect();
+    assert!(codes.contains(&"W_DIAGRAM_UNSUPPORTED"), "{codes:?}");
+    assert!(codes.contains(&"W_CHART_UNSUPPORTED"), "{codes:?}");
+    // Off by default: the same document stays code blocks.
+    let plain = ops::render_markdown_text_op(&engine, doc, "markdown", false, false).unwrap();
+    assert!(!plain.html.contains("<svg"));
+
+    // External chart data: refused without consent, embedded with.
+    std::fs::write(tmp.path().join("data.csv"), "label,value\nAlpha,5\n").unwrap();
+    let ext = tmp.path().join("ext.md");
+    std::fs::write(&ext, "```chart\ntype: bar\nsource: data.csv\n```\n").unwrap();
+    let db = Arc::new(Database::open_in_memory().unwrap());
+    let manager = JobManager::new(engine, Arc::clone(&db));
+    let convert = |consent: bool, out_name: &str| {
+        let out = tmp.path().join(out_name);
+        let job = manager
+            .submit_convert(ConvertRequest {
+                input_path: ext.display().to_string(),
+                from_format: "markdown".to_string(),
+                to_format: "html".to_string(),
+                output_path: Some(out.display().to_string()),
+                overwrite: true,
+                charts: true,
+                chart_external_sources: consent,
+                ..Default::default()
+            })
+            .unwrap();
+        (wait_for_terminal(&db, &job.id, 60), out)
+    };
+    let (refused, refused_out) = convert(false, "refused.html");
+    assert_eq!(refused.status, "failed");
+    assert!(
+        refused
+            .error
+            .as_deref()
+            .unwrap_or("")
+            .contains("external chart data"),
+        "{:?}",
+        refused.error
+    );
+    assert!(!refused_out.exists());
+    let (done, out) = convert(true, "embedded.html");
+    assert_eq!(done.status, "succeeded", "log: {}", done.log);
+    let html = std::fs::read_to_string(&out).unwrap();
+    assert!(html.contains("<svg") && html.contains("Alpha"), "{html}");
 }
 
 #[test]

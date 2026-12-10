@@ -532,12 +532,13 @@ fn render_preview(
     state: tauri::State<'_, AppState>,
     req: RenderPreviewRequest,
 ) -> Result<PreviewResult, String> {
-    let html = jobs::ops::render_preview_html(
+    jobs::ops::render_preview_html(
         state.manager.engine(),
         PathBuf::from(&req.input_path).as_path(),
         &req.from_format,
-    )?;
-    Ok(PreviewResult { html })
+        req.diagrams,
+        req.charts,
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -1007,9 +1008,16 @@ fn render_markdown_text(
     state: tauri::State<'_, AppState>,
     text: String,
     from_format: String,
+    diagrams: Option<bool>,
+    charts: Option<bool>,
 ) -> Result<PreviewResult, String> {
-    let html = jobs::ops::render_markdown_text_op(state.manager.engine(), &text, &from_format)?;
-    Ok(PreviewResult { html })
+    jobs::ops::render_markdown_text_op(
+        state.manager.engine(),
+        &text,
+        &from_format,
+        diagrams.unwrap_or(false),
+        charts.unwrap_or(false),
+    )
 }
 
 #[tauri::command]

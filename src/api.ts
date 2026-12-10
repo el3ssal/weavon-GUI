@@ -400,6 +400,8 @@ export interface TextFile {
 
 export interface RenderPreviewResult {
   html: string;
+  /** Engine diagnostics for the render (e.g. W_DIAGRAM_UNSUPPORTED). */
+  diagnostics: EngineDiagnostic[];
 }
 
 /* Phase 3 types — snake_case exactly as the Tauri contract. */
@@ -704,6 +706,12 @@ export interface ConvertRequest {
   metadata: MetadataEntry[];
   /** Engine loss report on stderr; never blocks the conversion. */
   loss_report: boolean;
+  /** Render mermaid/dot/d2 fences to SVG (x_diagrams, Markdown-family input). */
+  diagrams: boolean;
+  /** Render inline-data chart fences to SVG (x_charts, Markdown-family input). */
+  charts: boolean;
+  /** Separate consent: charts may read source:/file: data beside the document. */
+  chart_external_sources: boolean;
 }
 
 /** One loss event (engine audit / --loss-report=json schema). */
@@ -1182,8 +1190,12 @@ export const api = {
   removeLibraryItem: (id: string) => invoke<boolean>("remove_library_item", { id }),
 
   readTextFile: (path: string) => invoke<TextFile>("read_text_file", { path }),
-  renderPreview: (req: { input_path: string; from_format: string }) =>
-    invoke<RenderPreviewResult>("render_preview", { req }),
+  renderPreview: (req: {
+    input_path: string;
+    from_format: string;
+    diagrams?: boolean;
+    charts?: boolean;
+  }) => invoke<RenderPreviewResult>("render_preview", { req }),
 
   revealInFolder: (path: string) => invoke<void>("reveal_in_folder", { path }),
   openFile: (path: string) => invoke<void>("open_file", { path }),
@@ -1191,8 +1203,18 @@ export const api = {
   /* --- Phase 2: editor --- */
   getDocument: (path: string) => invoke<DocumentContent>("get_document", { path }),
   saveDocument: (path: string, content: string) => invoke<string>("save_document", { path, content }),
-  renderMarkdownText: (text: string, from_format: string) =>
-    invoke<RenderPreviewResult>("render_markdown_text", { text, from_format }),
+  renderMarkdownText: (
+    text: string,
+    from_format: string,
+    diagrams = false,
+    charts = false,
+  ) =>
+    invoke<RenderPreviewResult>("render_markdown_text", {
+      text,
+      from_format,
+      diagrams,
+      charts,
+    }),
   getDocumentOutline: (path: string) => invoke<Heading[]>("get_document_outline", { path }),
   moveHeadingBlock: (path: string, line: number, up: boolean) =>
     invoke<DocumentContent>("move_heading_block", { path, line, up }),

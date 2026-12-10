@@ -229,12 +229,17 @@ fn render_markdown_text_uses_real_engine() {
     let Some(engine) = engine_or_skip() else {
         return;
     };
-    let html =
-        ops::render_markdown_text_op(&engine, "# Hello\n\nSome **bold** text.\n", "markdown")
-            .unwrap();
-    assert!(html.contains("Hello"));
-    assert!(html.contains("<h1"));
-    assert!(html.contains("<strong>bold</strong>"));
+    let preview = ops::render_markdown_text_op(
+        &engine,
+        "# Hello\n\nSome **bold** text.\n",
+        "markdown",
+        false,
+        false,
+    )
+    .unwrap();
+    assert!(preview.html.contains("Hello"));
+    assert!(preview.html.contains("<h1"));
+    assert!(preview.html.contains("<strong>bold</strong>"));
 }
 
 #[test]
