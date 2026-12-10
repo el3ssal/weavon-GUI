@@ -359,8 +359,17 @@ fn run_convert_step(
             .get("loss_report")
             .and_then(|v| v.as_bool())
             .unwrap_or(true),
+        // Diagrams/charts (item 14), absent = off like every other
+        // step option; external chart data needs its own explicit
+        // param, exactly like the Convert consent.
+        diagrams: opt_bool(params, "diagrams"),
+        charts: opt_bool(params, "charts"),
+        chart_external_sources: opt_bool(params, "chart_external_sources"),
     };
     security::validate_convert_options(&req)?;
+    if req.charts && !req.chart_external_sources {
+        crate::diagrams::check_file_chart_external_sources(&input)?;
+    }
     let argv = crate::argv::convert_argv(&req, &output.display().to_string());
     let out = spawn_and_wait(engine, &argv, cancel)?;
     if out.cancelled {

@@ -315,6 +315,16 @@ impl JobManager {
         if let Err(e) = security::validate_convert_options(&req) {
             return fail(&mut job, e);
         }
+        // External chart data (item 14): without the separate
+        // consent, a chart block reading a file beside the document
+        // refuses the conversion up front (re-checked in the worker,
+        // the file may change before it runs).
+        if req.charts
+            && !req.chart_external_sources
+            && let Err(e) = crate::diagrams::check_file_chart_external_sources(&input)
+        {
+            return fail(&mut job, e);
+        }
 
         let output = self.resolve_convert_output(&req, &input);
         let output = match output {
@@ -1080,6 +1090,22 @@ fn run_convert(
     );
     let _ = db.update_job(&job);
 
+    // Re-check external chart data at run time (item 14): submit
+    // checked too, but the document may have changed since, and a
+    // retried job re-enters here directly.
+    if req.charts
+        && !req.chart_external_sources
+        && let Err(e) =
+            crate::diagrams::check_file_chart_external_sources(Path::new(&req.input_path))
+    {
+        job.status = "failed".to_string();
+        job.finished_at = Some(now_iso());
+        job.error = Some(e.clone());
+        append_log(&mut job, &format!("error: {e}"));
+        finish_job(db, &job);
+        return;
+    }
+
     let argv = build_convert_argv(req, &output_path);
 
     if let Err(e) = security::validate_argv(&argv) {
@@ -1107,6 +1133,11 @@ fn run_convert(
             // the structured report lands in result_json as its own
             // warnings section. It never affects success/failure.
             let (loss_report, stderr_rest) = crate::audit::extract_loss_report(&out.stderr);
+            // Structured engine diagnostics (item 14): W_DIAGRAM_*
+            // / W_CHART_* warnings ride here so the UI can show why
+            // a block stayed a code block, not just log text.
+            let diagnostics =
+                crate::engine::parse_engine_diagnostics(stderr_rest.trim()).unwrap_or_default();
             let cleaned = crate::engine::ChildOutcome {
                 stderr: stderr_rest,
                 ..out
@@ -1124,9 +1155,14 @@ fn run_convert(
             if !out.status.success() {
                 job.status = "failed".to_string();
                 job.finished_at = Some(now_iso());
-                if let Some(report) = &loss_report {
-                    job.result_json =
-                        Some(serde_json::json!({ "loss_report": report }).to_string());
+                if loss_report.is_some() || !diagnostics.is_empty() {
+                    job.result_json = Some(
+                        serde_json::json!({
+                            "loss_report": loss_report,
+                            "diagnostics": diagnostics,
+                        })
+                        .to_string(),
+                    );
                 }
                 let detail = out.error_detail();
                 job.error = Some(format!(
@@ -1152,6 +1188,7 @@ fn run_convert(
                             "truncated_stdout": out.truncated_stdout,
                             "truncated_stderr": out.truncated_stderr,
                             "loss_report": loss_report,
+                            "diagnostics": diagnostics,
                         })
                         .to_string(),
                     );
@@ -2270,12 +2307,22 @@ pub mod ops {
 
     /// Convert a document to standalone HTML via the engine into a temp
     /// file, read it back, and delete the temp file. Never serves `file://`.
+    /// Diagrams/charts (item 14) render to generated SVG inside the
+    /// HTML for the sandboxed iframe; external chart data is never
+    /// consented in a preview, so such chart blocks refuse here.
     pub fn render_preview_html(
         engine: &Engine,
         input: &Path,
         from_format: &str,
-    ) -> Result<String, String> {
+        diagrams: bool,
+        charts: bool,
+    ) -> Result<crate::models::PreviewResult, String> {
+        security::validate_format_token(from_format)?;
+        crate::diagrams::validate_options(from_format, diagrams, charts, false)?;
         let input = security::absolutize_input(input)?;
+        if charts {
+            crate::diagrams::check_file_chart_external_sources(&input)?;
+        }
         let dir = std::env::temp_dir().join(format!("weavon-gui-preview-{}", std::process::id()));
         std::fs::create_dir_all(&dir)
             .map_err(|e| format!("cannot create preview temp dir: {e}"))?;
@@ -2284,8 +2331,10 @@ pub mod ops {
             &input.display().to_string(),
             from_format,
             &out_path.display().to_string(),
+            diagrams,
+            charts,
         );
-        let result = (|| -> Result<String, String> {
+        let result = (|| -> Result<crate::models::PreviewResult, String> {
             let out = engine.run(&argv, QUICK_TIMEOUT)?;
             if !out.status.success() {
                 return Err(format!(
@@ -2294,8 +2343,11 @@ pub mod ops {
                     out.error_detail()
                 ));
             }
-            std::fs::read_to_string(&out_path)
-                .map_err(|e| format!("cannot read preview output {}: {e}", out_path.display()))
+            let html = std::fs::read_to_string(&out_path)
+                .map_err(|e| format!("cannot read preview output {}: {e}", out_path.display()))?;
+            let diagnostics =
+                crate::engine::parse_engine_diagnostics(out.stderr.trim()).unwrap_or_default();
+            Ok(crate::models::PreviewResult { html, diagnostics })
         })();
         let _ = std::fs::remove_file(&out_path);
         let _ = std::fs::remove_dir(&dir);
@@ -2416,8 +2468,10 @@ pub mod ops {
         engine: &Engine,
         text: &str,
         from_format: &str,
-    ) -> Result<String, String> {
-        crate::documents::render_markdown_text(engine, text, from_format)
+        diagrams: bool,
+        charts: bool,
+    ) -> Result<crate::models::PreviewResult, String> {
+        crate::documents::render_markdown_text(engine, text, from_format, diagrams, charts)
     }
 
     /// Default job timeout for tests that want a shorter one.

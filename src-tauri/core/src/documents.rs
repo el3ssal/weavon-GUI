@@ -110,22 +110,36 @@ pub fn write_document(path: &Path, content: &str) -> Result<String, String> {
 /// Render Markdown `text` to standalone HTML via the engine.
 /// Writes the text to a temp `.md` file, runs
 /// `weavon <tmp> -f <from_format> -t html --standalone -o <tmp>.html`,
-/// reads the HTML back and deletes both temp files.
+/// reads the HTML back and deletes both temp files. Diagrams/charts
+/// (item 14) render to generated SVG inside that HTML, which the UI
+/// shows only in the sandboxed preview iframe. External chart data
+/// is never consented here: the text is pre-scanned and a
+/// `source:`/`file:` chart is refused (its root would be the temp
+/// dir anyway, never the document's folder).
 pub fn render_markdown_text(
     engine: &Engine,
     text: &str,
     from_format: &str,
-) -> Result<String, String> {
+    diagrams: bool,
+    charts: bool,
+) -> Result<crate::models::PreviewResult, String> {
+    security::validate_format_token(from_format)?;
+    crate::diagrams::validate_options(from_format, diagrams, charts, false)?;
+    if charts {
+        crate::diagrams::check_chart_external_sources(text, false)?;
+    }
     let dir = temp_work_dir("weavon-gui-render")?;
     let in_path = dir.join("input.md");
     let out_path = dir.join("output.html");
-    let result = (|| -> Result<String, String> {
+    let result = (|| -> Result<crate::models::PreviewResult, String> {
         std::fs::write(&in_path, text).map_err(|e| format!("cannot write render input: {e}"))?;
         // Same shared render builder as the Reader preview.
         let argv = crate::argv::render_argv(
             &in_path.display().to_string(),
             from_format,
             &out_path.display().to_string(),
+            diagrams,
+            charts,
         );
         let out = engine.run(&argv, QUICK_TIMEOUT)?;
         if !out.status.success() {
@@ -135,8 +149,11 @@ pub fn render_markdown_text(
                 out.error_detail()
             ));
         }
-        std::fs::read_to_string(&out_path)
-            .map_err(|e| format!("cannot read render output {}: {e}", out_path.display()))
+        let html = std::fs::read_to_string(&out_path)
+            .map_err(|e| format!("cannot read render output {}: {e}", out_path.display()))?;
+        let diagnostics =
+            crate::engine::parse_engine_diagnostics(out.stderr.trim()).unwrap_or_default();
+        Ok(crate::models::PreviewResult { html, diagnostics })
     })();
     let _ = std::fs::remove_file(&in_path);
     let _ = std::fs::remove_file(&out_path);

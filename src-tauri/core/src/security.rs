@@ -722,6 +722,31 @@ pub fn validate_format_token(format: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Input format *spec* as built by the backend (item 14): a valid
+/// base token plus only the `+x_diagrams` / `+x_charts` suffixes
+/// the diagrams/charts booleans add, each at most once, and only on
+/// a Markdown-family base. This is the argv-level gate; the user
+/// token gate above stays `+`-free, so extensions can only ever
+/// come from those booleans, never from a format field.
+pub fn validate_input_format_spec(spec: &str) -> Result<(), String> {
+    let mut parts = spec.split('+');
+    let base = parts.next().unwrap_or("");
+    validate_format_token(base)?;
+    let mut seen: Vec<&str> = Vec::new();
+    for ext in parts {
+        if !matches!(ext, "x_diagrams" | "x_charts") || seen.contains(&ext) {
+            return Err(format!("invalid input format spec: {spec:?}"));
+        }
+        seen.push(ext);
+    }
+    if !seen.is_empty() && !crate::diagrams::supports_diagrams_charts(base) {
+        return Err(format!(
+            "diagrams/charts extensions need a Markdown-family input format, not {base}"
+        ));
+    }
+    Ok(())
+}
+
 /// Metadata key shape: identifier-like (`title`, `author`, `pdf-css`
 /// style keys with `-`/`_` after the first letter).
 pub fn validate_metadata_key(key: &str) -> Result<(), String> {
@@ -774,6 +799,16 @@ pub fn reference_doc_extension(path: &str) -> Option<String> {
 /// wrong format…) fails early with a clear message instead.
 /// Value sets verified live against engine v0.3.0 (2026-12-10).
 pub fn validate_convert_options(req: &crate::models::ConvertRequest) -> Result<(), String> {
+    // Format fields are plain tokens; `+extensions` are built by
+    // the backend from booleans only (item 14), never accepted here.
+    validate_format_token(&req.from_format)?;
+    validate_format_token(&req.to_format)?;
+    crate::diagrams::validate_options(
+        &req.from_format,
+        req.diagrams,
+        req.charts,
+        req.chart_external_sources,
+    )?;
     let pdf_only = |name: &str| -> Result<(), String> {
         if req.to_format != "pdf" {
             return Err(format!(
@@ -2091,6 +2126,36 @@ pub fn validate_argv(argv: &[String]) -> Result<(), String> {
                     ));
                 }
             }
+        }
+        // Format values (item 14): `-f` takes the backend-built
+        // spec (base token + only +x_diagrams/+x_charts), `-t` a
+        // plain token. Glued forms (`-fmarkdown`) are checked the
+        // same way; no other `+extension` can reach the engine.
+        if arg == "-f" || arg == "-t" {
+            let value = argv
+                .get(i + 1)
+                .ok_or_else(|| format!("{arg} requires a format"))?;
+            if arg == "-f" {
+                validate_input_format_spec(value)?;
+            } else {
+                validate_format_token(value)?;
+            }
+            i += 2;
+            continue;
+        }
+        if !arg.starts_with("--")
+            && let Some(value) = arg.strip_prefix("-f").filter(|v| !v.is_empty())
+        {
+            validate_input_format_spec(value)?;
+            i += 1;
+            continue;
+        }
+        if !arg.starts_with("--")
+            && let Some(value) = arg.strip_prefix("-t").filter(|v| !v.is_empty())
+        {
+            validate_format_token(value)?;
+            i += 1;
+            continue;
         }
         if arg.starts_with('-') {
             validate_flag(arg)?;
@@ -3416,6 +3481,73 @@ mod tests {
             ..base
         };
         assert!(validate_convert_options(&req).is_err());
+    }
+    #[test]
+    fn diagram_chart_specs_are_backend_built_only() {
+        // Legal: plain token, and the two backend-built suffixes.
+        for ok in [
+            "markdown",
+            "markdown+x_diagrams",
+            "gfm+x_charts",
+            "commonmark+x_diagrams+x_charts",
+        ] {
+            assert!(validate_input_format_spec(ok).is_ok(), "{ok}");
+        }
+        // No other extension, no duplicates, no non-Markdown base,
+        // and the user token gate still rejects every `+`.
+        for bad in [
+            "markdown+smart",
+            "markdown+x_include",
+            "markdown+x_diagrams+x_diagrams",
+            "docx+x_diagrams",
+            "markdown_strict+x_charts",
+            "markdown+",
+            "+x_diagrams",
+        ] {
+            assert!(validate_input_format_spec(bad).is_err(), "{bad}");
+            assert!(validate_format_token(bad).is_err(), "{bad}");
+        }
+        // Argv gate: -f spec checked, -t stays a plain token.
+        let argv = |parts: &[&str]| parts.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert!(
+            validate_argv(&argv(&[
+                "/tmp/in.md",
+                "-f",
+                "markdown+x_diagrams+x_charts",
+                "-t",
+                "html",
+                "-o",
+                "/tmp/o.html",
+            ]))
+            .is_ok()
+        );
+        assert!(
+            validate_argv(&argv(&[
+                "/tmp/in.md",
+                "-f",
+                "markdown+x_include",
+                "-t",
+                "html",
+            ]))
+            .is_err()
+        );
+        assert!(
+            validate_argv(&argv(&["/tmp/in.md", "-f", "markdown", "-t", "html+smart"])).is_err()
+        );
+        // Long flags starting with -t/-f letters are not glued
+        // short flags (--toc must not parse as -t with value -oc).
+        assert!(
+            validate_argv(&argv(&[
+                "/tmp/in.md",
+                "-f",
+                "markdown+x_diagrams",
+                "-t",
+                "html",
+                "--toc",
+                "--fail-if-warnings",
+            ]))
+            .is_ok()
+        );
     }
     #[test]
     fn citation_lockfile_flags_are_value_and_shape_restricted() {

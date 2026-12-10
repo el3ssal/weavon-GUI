@@ -131,6 +131,24 @@ pub struct ConvertRequest {
     /// defaults ON so every conversion reports what it dropped.
     #[serde(default = "default_loss_report")]
     pub loss_report: bool,
+    /// Render diagram fences (mermaid/dot/d2) to SVG via the
+    /// engine's native `x_diagrams` reader extension (item 14).
+    /// Markdown-family input only; the backend builds the
+    /// `+x_diagrams` spec from this boolean — the user format token
+    /// itself can never carry `+`.
+    #[serde(default)]
+    pub diagrams: bool,
+    /// Render chart fences (inline data) to SVG via `x_charts`.
+    /// Markdown-family input only, same spec construction.
+    #[serde(default)]
+    pub charts: bool,
+    /// Separate explicit consent for chart blocks that read an
+    /// external data file (`source:`/`file:` CSV/TSV/XLSX/JSON
+    /// beside the document). Without it the backend refuses such
+    /// conversions, so an untrusted document cannot silently embed
+    /// local data (see `diagrams` module docs). Needs `charts`.
+    #[serde(default)]
+    pub chart_external_sources: bool,
 }
 
 fn default_loss_report() -> bool {
@@ -164,6 +182,9 @@ impl Default for ConvertRequest {
             reference_doc: None,
             metadata: Vec::new(),
             loss_report: true,
+            diagrams: false,
+            charts: false,
+            chart_external_sources: false,
         }
     }
 }
@@ -715,12 +736,24 @@ pub struct TextFileContent {
 pub struct RenderPreviewRequest {
     pub input_path: String,
     pub from_format: String,
+    /// Render diagram fences in the preview (item 14). External
+    /// chart data is never consented in previews — see `diagrams`.
+    #[serde(default)]
+    pub diagrams: bool,
+    /// Render inline-data chart fences in the preview (item 14).
+    #[serde(default)]
+    pub charts: bool,
 }
 
-/// Result of `render_preview`.
+/// Result of `render_preview` / `render_markdown_text`: the HTML
+/// for the sandboxed preview iframe plus the engine diagnostics
+/// (e.g. `W_DIAGRAM_UNSUPPORTED` / `W_CHART_UNSUPPORTED`) so the UI
+/// can say why a block stayed a code block.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PreviewResult {
     pub html: String,
+    #[serde(default)]
+    pub diagnostics: Vec<EngineDiagnostic>,
 }
 
 /// Options for `format_preview` (phase D): `--wrap`

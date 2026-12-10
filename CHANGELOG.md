@@ -10,6 +10,28 @@ All notable changes to weavon-GUI are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added — Diagrams & charts (2026-12-10)
+
+- Convert and the Editor preview can draw **diagram fences**
+  (Mermaid / Graphviz DOT / D2) and **chart fences** (bar, line,
+  scatter, area; inline data) to generated SVG via the engine's
+  native `x_diagrams`/`x_charts` extensions — opt-in per
+  conversion, Markdown-family input only, Arabic labels verified
+  in SVG/PDF. Unsupported blocks stay code blocks and their
+  `W_DIAGRAM_UNSUPPORTED`/`W_CHART_UNSUPPORTED` warnings surface
+  as structured diagnostics (file-row pill + job log; list above
+  the Editor preview), never just raw stderr.
+- **External chart data is a separate explicit consent**: a chart
+  reading `source:`/`file:` CSV/TSV/XLSX/JSON beside the document
+  is refused by a fail-closed backend pre-scan unless the user
+  turns on "Allow charts to read data files beside the document"
+  for that conversion, so an untrusted document cannot silently
+  embed local data. (`--sandbox` was measured to also break local
+  resource embedding, so it is not used for this.) Previews never
+  consent. The `+x_…` reader suffixes are backend-built from
+  booleans; format tokens still reject `+`, allowlist unchanged
+  (98). See `docs/DIAGRAMS_CHARTS.md`.
+
 ### Added — Deep citeproc: bib library + citations lockfile (2026-12-10)
 
 - Convert → Render with citations now takes a **bibliography

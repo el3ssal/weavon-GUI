@@ -120,6 +120,14 @@ hotkey, real-key AI).
   reports itself unavailable and shows the setup steps instead of dead
   controls. Verified on the owner's Windows PC on 2026-12-08 (Tesseract
   detected; Arabic tessdata still to install there).
+- **Diagrams & charts** — opt-in rendering of Mermaid / Graphviz /
+  D2 diagram fences and inline-data chart fences (bar/line/scatter/
+  area) to generated SVG in Convert and the Editor preview
+  (Markdown-family input, Arabic labels included); unsupported
+  blocks warn through structured diagnostics. Charts reading
+  external data files beside the document need a separate explicit
+  consent, enforced by a fail-closed pre-scan. See
+  `docs/DIAGRAMS_CHARTS.md`.
 - **Deep citeproc** — a multi-file `.bib` library with a local
   missing/duplicate/unused check, optional `.csl`, and the citations
   lockfile for DOI/arXiv/PMID/ISBN keys: read-only offline lockfile

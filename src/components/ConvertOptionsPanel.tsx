@@ -14,6 +14,18 @@ export const PDF_PRESETS = ["article", "report", "book", "letter", "resume", "sl
 export const PDF_STANDARDS = ["a-2b", "a-2u", "ua-1"] as const;
 export const REFERENCE_DOC_FORMATS = ["docx", "pptx", "odt"] as const;
 
+/** Reader formats where diagrams/charts render (item 14; mirrors
+ * the backend's verified set — markdown_strict/markdown_phpextra
+ * accept the extension but draw nothing, so they are excluded). */
+export const MARKDOWN_FAMILY_FORMATS = [
+  "markdown",
+  "commonmark",
+  "commonmark_x",
+  "gfm",
+  "markdown_mmd",
+  "markdown_github",
+] as const;
+
 /** All convert options in one object (C). Empty string / null =
  * engine default; the request builder maps these to the API shape. */
 export interface ConvertOptionsState {
@@ -38,6 +50,9 @@ export interface ConvertOptionsState {
   referenceDoc: string | null;
   metadata: MetadataEntry[];
   lossReport: boolean;
+  diagrams: boolean;
+  charts: boolean;
+  chartExternalSources: boolean;
 }
 
 export const DEFAULT_CONVERT_OPTIONS: ConvertOptionsState = {
@@ -62,6 +77,9 @@ export const DEFAULT_CONVERT_OPTIONS: ConvertOptionsState = {
   referenceDoc: null,
   metadata: [],
   lossReport: true,
+  diagrams: false,
+  charts: false,
+  chartExternalSources: false,
 };
 
 /** Preview text for a page-number style/start (mirrors the engine spec). */
@@ -143,6 +161,9 @@ export function nonDefaultOptionCount(options: ConvertOptionsState): number {
   if (options.referenceDoc !== d.referenceDoc) n++;
   if (options.metadata.length > 0) n++;
   if (options.lossReport !== d.lossReport) n++;
+  if (options.diagrams !== d.diagrams) n++;
+  if (options.charts !== d.charts) n++;
+  if (options.charts && options.chartExternalSources !== d.chartExternalSources) n++;
   return n;
 }
 
@@ -161,16 +182,21 @@ function advancedActiveCount(options: ConvertOptionsState): number {
 export function ConvertOptionsPanel({
   options,
   onChange,
+  fromFormat,
   toFormat,
   busy,
 }: {
   options: ConvertOptionsState;
   onChange: (patch: Partial<ConvertOptionsState>) => void;
+  fromFormat: string;
   toFormat: string;
   busy: boolean;
 }) {
   const { t } = useI18n();
   const isPdf = toFormat === "pdf";
+  const isMarkdownFamily = (MARKDOWN_FAMILY_FORMATS as readonly string[]).includes(
+    fromFormat,
+  );
   const isHtml = toFormat === "html" || toFormat === "html5";
   const isReferenceFormat = (REFERENCE_DOC_FORMATS as readonly string[]).includes(toFormat);
   const problems = convertOptionsProblems(options, toFormat);
@@ -244,6 +270,37 @@ export function ConvertOptionsPanel({
         onChange={(v) => onChange({ numberSections: v })}
         disabled={busy}
       />
+
+      {/* Diagrams & charts (item 14): opt-in per conversion. The
+          external-data consent is a separate, nested opt-in with
+          its warning always visible while charts are on. */}
+      <Checkbox
+        label={t("convertDiagrams")}
+        hint={isMarkdownFamily ? t("convertDiagramsHint") : t("convertDiagramsMarkdownOnly")}
+        checked={options.diagrams && isMarkdownFamily}
+        onChange={(v) => onChange({ diagrams: v })}
+        disabled={busy || !isMarkdownFamily}
+      />
+      <Checkbox
+        label={t("convertCharts")}
+        hint={isMarkdownFamily ? t("convertChartsHint") : t("convertDiagramsMarkdownOnly")}
+        checked={options.charts && isMarkdownFamily}
+        onChange={(v) =>
+          onChange(v ? { charts: true } : { charts: false, chartExternalSources: false })
+        }
+        disabled={busy || !isMarkdownFamily}
+      />
+      {options.charts && isMarkdownFamily ? (
+        <div style={{ marginInlineStart: 26 }}>
+          <Checkbox
+            label={t("convertChartExternal")}
+            hint={t("convertChartExternalHint")}
+            checked={options.chartExternalSources}
+            onChange={(v) => onChange({ chartExternalSources: v })}
+            disabled={busy}
+          />
+        </div>
+      ) : null}
 
       {/* PDF group: preset/standard beside engine-driven stamps. */}
       <div className="form-grid">

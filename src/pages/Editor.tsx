@@ -7,6 +7,7 @@ import {
   wordCount,
   type CitationKey,
   type DocumentContent,
+  type EngineDiagnostic,
   type FrontmatterField,
   type Heading,
   type Job,
@@ -18,7 +19,8 @@ import { pickFile, pickFiles, pickFolder, pickSaveFile } from "../dialog";
 import { useI18n } from "../i18n";
 import { Button } from "../components/Button";
 import { EmptyState } from "../components/EmptyState";
-import { Input, TextArea } from "../components/Input";
+import { Checkbox, Input, TextArea } from "../components/Input";
+import { DiagnosticsView } from "../components/DiagnosticsView";
 import { Modal } from "../components/Modal";
 import { Spinner } from "../components/Spinner";
 import { SplitPane } from "../components/SplitPane";
@@ -39,6 +41,11 @@ export function Editor() {
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [previewHtml, setPreviewHtml] = useState<string | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
+  /* Diagrams/charts in the preview (item 14), opt-in; external
+   * chart data is refused by the backend here (Convert consent). */
+  const [previewDiagrams, setPreviewDiagrams] = useState(false);
+  const [previewCharts, setPreviewCharts] = useState(false);
+  const [previewDiagnostics, setPreviewDiagnostics] = useState<EngineDiagnostic[]>([]);
   const [outline, setOutline] = useState<Heading[]>([]);
   const [outlineError, setOutlineError] = useState<string | null>(null);
   const [fmFields, setFmFields] = useState<FrontmatterField[]>([]);
@@ -254,20 +261,32 @@ export function Editor() {
       if (!content.trim()) {
         setPreviewHtml(null);
         setPreviewError(null);
+        setPreviewDiagnostics([]);
         return;
       }
+      /* The `md` alias draws no diagrams/charts (verified live
+       * v0.3.0), so the opt-in preview renders as `markdown`;
+       * with both off the render is exactly as before. */
+      const draw = previewDiagrams || previewCharts;
       api
-        .renderMarkdownText(content, "md")
+        .renderMarkdownText(
+          content,
+          draw ? "markdown" : "md",
+          previewDiagrams,
+          previewCharts,
+        )
         .then((r) => {
           setPreviewHtml(r.html);
+          setPreviewDiagnostics(r.diagnostics ?? []);
           setPreviewError(null);
         })
         .catch((err: unknown) => {
           setPreviewError(errMessage(err));
+          setPreviewDiagnostics([]);
         });
     }, 800);
     return () => window.clearTimeout(timer);
-  }, [content, path]);
+  }, [content, path, previewDiagrams, previewCharts]);
 
   const runningJobs = (mergeRunning ? 1 : 0) + (splitRunning ? 1 : 0);
   useEffect(() => {
@@ -531,7 +550,30 @@ export function Editor() {
               }
               second={
                 <div className="card reader-doc" style={{ height: "100%", display: "flex", flexDirection: "column" }}>
-                  <h2 className="card-title">{t("editorPreview")}</h2>
+                  <div className="row-wrap" style={{ alignItems: "center" }}>
+                    <h2 className="card-title" style={{ margin: 0 }}>{t("editorPreview")}</h2>
+                    <span style={{ flex: 1 }} />
+                    <Checkbox
+                      label={t("editorDiagrams")}
+                      checked={previewDiagrams}
+                      onChange={setPreviewDiagrams}
+                    />
+                    <Checkbox
+                      label={t("editorCharts")}
+                      checked={previewCharts}
+                      onChange={setPreviewCharts}
+                    />
+                  </div>
+                  {previewDiagrams || previewCharts ? (
+                    <p className="field-hint" role="note" style={{ marginTop: 6 }}>
+                      {t("editorDiagramsHint")}
+                    </p>
+                  ) : null}
+                  {previewDiagnostics.length > 0 ? (
+                    <div style={{ marginTop: 8 }}>
+                      <DiagnosticsView diagnostics={previewDiagnostics} />
+                    </div>
+                  ) : null}
                   {previewError ? (
                     <div style={{ padding: 12 }}>
                       <p className="error-text">{t("editorPreviewError")}</p>
