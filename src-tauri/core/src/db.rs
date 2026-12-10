@@ -1587,6 +1587,12 @@ mod tests {
         // until the user turns these on.
         assert!(!defaults.close_to_tray);
         assert!(!defaults.minimize_to_tray);
+        // Autostart, start-hidden and periodic update checks are all
+        // opt-in (item 15): nothing registers with Windows and no
+        // network check happens until the user turns them on.
+        assert!(!defaults.autostart_enabled);
+        assert!(!defaults.autostart_minimized);
+        assert!(!defaults.periodic_update_check);
         let mut custom = defaults.clone();
         custom.theme = "dark".to_string();
         custom.confirm_overwrite = false;
@@ -1594,6 +1600,9 @@ mod tests {
         custom.global_hotkey = "Ctrl+Shift+K".to_string();
         custom.close_to_tray = true;
         custom.minimize_to_tray = true;
+        custom.autostart_enabled = true;
+        custom.autostart_minimized = true;
+        custom.periodic_update_check = true;
         db.save_settings(&custom).unwrap();
         let back = db.get_settings().unwrap();
         assert_eq!(back.theme, "dark");
@@ -1602,6 +1611,9 @@ mod tests {
         assert_eq!(back.global_hotkey, "Ctrl+Shift+K");
         assert!(back.close_to_tray);
         assert!(back.minimize_to_tray);
+        assert!(back.autostart_enabled);
+        assert!(back.autostart_minimized);
+        assert!(back.periodic_update_check);
         // The optional AMOLED theme persists through the same settings
         // value as every other theme (theme is a free string here).
         custom.theme = "amoled".to_string();
@@ -1630,6 +1642,10 @@ mod tests {
         // Pre-tray settings load with tray hiding off (opt-in).
         assert!(!loaded.close_to_tray);
         assert!(!loaded.minimize_to_tray);
+        // Pre-item-15 settings load with autostart/update checks off.
+        assert!(!loaded.autostart_enabled);
+        assert!(!loaded.autostart_minimized);
+        assert!(!loaded.periodic_update_check);
     }
 
     #[test]

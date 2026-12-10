@@ -55,6 +55,7 @@ Versions below are the exact resolved versions from `package-lock.json` /
 - **tauri-plugin-dialog** 2.9.0 (Apache-2.0 OR MIT) — Tauri dialog plugin
 - **tauri-plugin-global-shortcut** 2.4.1 (Apache-2.0 OR MIT) — Tauri global-shortcut plugin (desktop only; registered from Rust, no JS bindings, no frontend permissions granted)
 - **tauri-plugin-single-instance** 2.5.5 (Apache-2.0 OR MIT) — Tauri single-instance plugin (desktop only; registered from Rust, no JS bindings, no frontend permissions granted; adds no new transitive crates — its dependencies were already in the tree)
+- **tauri-plugin-autostart** 2.7.0 (Apache-2.0 OR MIT) — Tauri autostart plugin (desktop only; registered from Rust, no JS bindings, no frontend permissions granted; opt-in start-with-Windows, item 15). Transitive: `auto-launch` 0.6.1 (MIT), `dirs` 6.0.0 (MIT OR Apache-2.0), `os_info` 3.15.0 (MIT), `windows-registry` 0.6.1 (MIT OR Apache-2.0), `cfg_aliases` 0.2.2 (MIT), `nix` 0.31.4 (MIT), `smappservice-rs` 0.1.3 (MIT), `objc2-security` / `objc2-service-management` 0.3.2 (Zlib OR Apache-2.0 OR MIT) — all permissive, verified by `cargo deny check licenses`.
 - **global-hotkey** 0.8.0 (Apache-2.0 OR MIT) — global hotkey registration (transitive, via the plugin; Windows `RegisterHotKey`)
 - **tauri-plugin-fs** 2.8.0 (Apache-2.0 OR MIT) — Tauri filesystem plugin (transitive, used by the plugins)
 - **serde** 1.0.229 (MIT OR Apache-2.0) — Serialization

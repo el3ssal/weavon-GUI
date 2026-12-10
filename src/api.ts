@@ -240,6 +240,42 @@ export interface Settings {
    * Default false: conversions/builds run with --offline where accepted.
    */
   allow_engine_network: boolean;
+  /** Start with Windows (opt-in). Mirror of the OS registration;
+   *  the live status from getAutostartStatus is the truth. */
+  autostart_enabled: boolean;
+  /** Autostart launches start hidden in the tray (opt-in). */
+  autostart_minimized: boolean;
+  /** Periodic (daily) update checks (opt-in, notify only). */
+  periodic_update_check: boolean;
+}
+
+/** Live start-with-Windows state (OS registration, not the mirror). */
+export interface AutostartStatus {
+  supported: boolean;
+  enabled: boolean;
+  /** Portable run: enabling is refused, disabling still works. */
+  portable: boolean;
+  error: string | null;
+}
+
+/** One target's latest-release comparison (notify only). */
+export interface ReleaseCheck {
+  target: "app" | "engine";
+  repo: string;
+  current_version: string;
+  latest_version: string | null;
+  state: "no_release" | "up_to_date" | "update_available" | "newer_than_latest" | "error";
+  update_available: boolean;
+  release_url: string | null;
+  published_at: string | null;
+  error: string | null;
+}
+
+/** Result of one update check (app + pinned engine). */
+export interface UpdateCheckResult {
+  checked_at: string;
+  app: ReleaseCheck;
+  engine: ReleaseCheck;
 }
 
 /** Live registration state of the global show/hide hotkey. */
@@ -1176,6 +1212,17 @@ export const api = {
   saveSettings: (settings: Settings) => invoke<void>("save_settings", { settings }),
   getHotkeyStatus: () => invoke<HotkeyStatus>("get_hotkey_status"),
   getPortableStatus: () => invoke<PortableStatus>("get_portable_status"),
+  getAutostartStatus: () => invoke<AutostartStatus>("get_autostart_status"),
+  setAutostart: (enabled: boolean) =>
+    invoke<AutostartStatus>("set_autostart", { enabled }),
+  /** Manual (periodic=false, consented by the press) or periodic
+   *  (opt-in + daily interval enforced in Rust) update check. */
+  checkForUpdates: (periodic: boolean) =>
+    invoke<UpdateCheckResult>("check_for_updates", { periodic }),
+  getLastUpdateCheck: () =>
+    invoke<UpdateCheckResult | null>("get_last_update_check"),
+  openReleasesPage: (target: "app" | "engine") =>
+    invoke<void>("open_releases_page", { target }),
   /** Drain file paths queued from launch args / a second launch. */
   takePendingOpenFiles: () => invoke<string[]>("take_pending_open_files"),
 

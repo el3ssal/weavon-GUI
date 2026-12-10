@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   api,
   errMessage,
+  type AutostartStatus,
   type BackupSummary,
   type Density,
   type HotkeyStatus,
@@ -10,7 +11,9 @@ import {
   type PluginInfo,
   type PortableStatus,
   type Theme,
+  type ReleaseCheck,
   type TtsDiagnostics,
+  type UpdateCheckResult,
 } from "../api";
 import { resolveAccent, useApp } from "../app-context";
 import { pickFile, pickFolder, pickSaveFile } from "../dialog";
@@ -50,6 +53,12 @@ export function Settings() {
   const [pluginsError, setPluginsError] = useState<string | null>(null);
   const [pluginBusy, setPluginBusy] = useState<string | null>(null);
   const [portable, setPortable] = useState<PortableStatus | null>(null);
+  const [autostart, setAutostart] = useState<AutostartStatus | null>(null);
+  const [autostartBusy, setAutostartBusy] = useState(false);
+  const [autostartError, setAutostartError] = useState<string | null>(null);
+  const [updateCheck, setUpdateCheck] = useState<UpdateCheckResult | null>(null);
+  const [updateChecking, setUpdateChecking] = useState(false);
+  const [updateError, setUpdateError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -101,6 +110,11 @@ export function Settings() {
   useEffect(() => {
     void refreshHotkeyStatus();
     api.getPortableStatus().then(setPortable).catch(() => setPortable(null));
+    // Autostart truth comes from the OS registration, and the last
+    // update-check result is read from local storage — neither
+    // touches the network.
+    api.getAutostartStatus().then(setAutostart).catch(() => setAutostart(null));
+    api.getLastUpdateCheck().then(setUpdateCheck).catch(() => setUpdateCheck(null));
   }, []);
 
   const applyHotkey = async (patch: Partial<typeof settings>) => {
@@ -176,6 +190,39 @@ export function Settings() {
       setBackupError(errMessage(err));
     } finally {
       setBackupBusy(null);
+    }
+  };
+
+  const toggleAutostart = async (enabled: boolean) => {
+    setAutostartBusy(true);
+    setAutostartError(null);
+    try {
+      // Dedicated command: OS registration first, mirror persisted
+      // by the backend. Then sync local settings state.
+      const status = await api.setAutostart(enabled);
+      setAutostart(status);
+      await updateSettings({ autostart_enabled: status.enabled });
+      pushToast(t("settingsSaved"), "success");
+    } catch (err) {
+      const message = errMessage(err);
+      setAutostartError(message);
+      pushToast(message, "error");
+      api.getAutostartStatus().then(setAutostart).catch(() => undefined);
+    } finally {
+      setAutostartBusy(false);
+    }
+  };
+
+  const runUpdateCheck = async () => {
+    setUpdateChecking(true);
+    setUpdateError(null);
+    try {
+      // Manual check: this button press is the explicit consent.
+      setUpdateCheck(await api.checkForUpdates(false));
+    } catch (err) {
+      setUpdateError(errMessage(err));
+    } finally {
+      setUpdateChecking(false);
     }
   };
 
@@ -391,6 +438,109 @@ export function Settings() {
           />
         </div>
         <p className="card-sub" style={{ marginTop: 8 }}>{t("settingsTrayNote")}</p>
+      </section>
+
+      <section className="card">
+        <h2 className="card-title">{t("settingsStartup")}</h2>
+        <p className="card-sub" style={{ marginTop: 6 }}>{t("settingsStartupHint")}</p>
+        <div style={{ marginTop: 12 }}>
+          <Checkbox
+            label={t("settingsAutostart")}
+            checked={autostart?.enabled ?? settings.autostart_enabled}
+            disabled={
+              autostartBusy ||
+              autostart === null ||
+              !autostart.supported ||
+              (autostart.portable && !autostart.enabled)
+            }
+            onChange={(v) => void toggleAutostart(v)}
+          />
+        </div>
+        <div style={{ marginTop: 8 }}>
+          <Checkbox
+            label={t("settingsAutostartMinimized")}
+            checked={settings.autostart_minimized}
+            disabled={saving || !(autostart?.enabled ?? settings.autostart_enabled)}
+            onChange={(v) => void save({ autostart_minimized: v })}
+          />
+        </div>
+        <p className="card-sub" style={{ marginTop: 8 }}>
+          {t("settingsAutostartMinimizedHint")}
+        </p>
+        <div className="row-wrap" style={{ marginTop: 12 }}>
+          {autostart === null ? null : !autostart.supported ? (
+            <span className="pill pill-muted">{t("settingsAutostartUnsupported")}</span>
+          ) : autostart.enabled ? (
+            <span className="pill pill-success">{t("settingsAutostartOn")}</span>
+          ) : (
+            <span className="pill pill-muted">{t("settingsAutostartOff")}</span>
+          )}
+        </div>
+        {autostart?.portable ? (
+          <p className="card-sub" style={{ marginTop: 8 }}>{t("settingsAutostartPortable")}</p>
+        ) : null}
+        {autostartError ? (
+          <p className="error-text" style={{ marginTop: 8 }}>{autostartError}</p>
+        ) : autostart?.error ? (
+          <p className="error-text" style={{ marginTop: 8 }}>{autostart.error}</p>
+        ) : null}
+
+        <h3 className="card-title" style={{ marginTop: 20 }}>{t("settingsUpdates")}</h3>
+        <p className="card-sub" style={{ marginTop: 6 }}>{t("settingsUpdatesHint")}</p>
+        <div style={{ marginTop: 12 }}>
+          <Checkbox
+            label={t("settingsUpdatePeriodic")}
+            checked={settings.periodic_update_check}
+            disabled={saving}
+            onChange={(v) => void save({ periodic_update_check: v })}
+          />
+        </div>
+        <p className="card-sub" style={{ marginTop: 8 }}>{t("settingsUpdatePeriodicHint")}</p>
+        <div className="row-wrap" style={{ marginTop: 12 }}>
+          <Button onClick={() => void runUpdateCheck()} disabled={updateChecking}>
+            {updateChecking ? <Spinner /> : null}
+            {updateChecking ? t("settingsUpdateChecking") : t("settingsUpdateCheckNow")}
+          </Button>
+        </div>
+        {updateError ? <p className="error-text" style={{ marginTop: 8 }}>{updateError}</p> : null}
+        {updateCheck === null ? (
+          <p className="card-sub" style={{ marginTop: 8 }}>{t("settingsUpdateNeverChecked")}</p>
+        ) : (
+          <>
+            <p className="card-sub" style={{ marginTop: 8 }}>
+              {t("settingsUpdateLastChecked")}:{" "}
+              <span dir="ltr">{updateCheck.checked_at}</span>
+            </p>
+            {[updateCheck.app, updateCheck.engine].map((check) => (
+              <UpdateCheckRow
+                key={check.target}
+                check={check}
+                label={
+                  check.target === "app" ? t("settingsUpdateApp") : t("settingsUpdateEngine")
+                }
+                stateLabel={
+                  check.state === "no_release"
+                    ? t("settingsUpdateNoRelease")
+                    : check.state === "up_to_date"
+                      ? t("settingsUpdateUpToDate")
+                      : check.state === "update_available"
+                        ? t("settingsUpdateAvailable")
+                        : check.state === "newer_than_latest"
+                          ? t("settingsUpdateNewer")
+                          : t("settingsUpdateError")
+                }
+                currentLabel={t("settingsUpdateCurrent")}
+                latestLabel={t("settingsUpdateLatest")}
+                openLabel={t("settingsUpdateOpenReleases")}
+                onOpen={() =>
+                  void api
+                    .openReleasesPage(check.target)
+                    .catch((err) => pushToast(errMessage(err), "error"))
+                }
+              />
+            ))}
+          </>
+        )}
       </section>
 
       <section className="card">
@@ -631,6 +781,53 @@ export function Settings() {
           {t("settingsAboutText")}
         </p>
       </section>
+    </div>
+  );
+}
+
+function UpdateCheckRow({
+  check,
+  label,
+  stateLabel,
+  currentLabel,
+  latestLabel,
+  openLabel,
+  onOpen,
+}: {
+  check: ReleaseCheck;
+  label: string;
+  stateLabel: string;
+  currentLabel: string;
+  latestLabel: string;
+  openLabel: string;
+  onOpen: () => void;
+}) {
+  return (
+    <div style={{ marginTop: 12 }}>
+      <div className="row-wrap" style={{ alignItems: "center" }}>
+        <strong>{label}</strong>
+        <span
+          className={
+            check.state === "update_available"
+              ? "pill pill-success"
+              : check.state === "error"
+                ? "pill pill-danger"
+                : "pill pill-muted"
+          }
+        >
+          {stateLabel}
+        </span>
+        <span className="card-sub" dir="ltr">
+          {currentLabel} {check.current_version}
+          {check.latest_version ? ` · ${latestLabel} ${check.latest_version}` : ""}
+        </span>
+        <Button variant="ghost" onClick={onOpen}>
+          {openLabel}
+        </Button>
+      </div>
+      {check.error ? (
+        <p className="error-text" style={{ marginTop: 6 }}>{check.error}</p>
+      ) : null}
     </div>
   );
 }

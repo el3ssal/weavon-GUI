@@ -40,10 +40,13 @@
 //! - [`hotkey`] — global show/hide shortcut parsing/validation (pure).
 //! - [`portable`] — portable-mode detection + data-dir resolution (pure).
 //! - [`tray`] — tray/close/minimize decisions, tray labels, launch file args (pure).
+//! - [`autostart`] — start-with-Windows decisions: opt-in, portable gate, start-hidden (pure).
+//! - [`updates`] — lightweight app/engine update *check* (GitHub latest release, notify only).
 
 pub mod ai;
 pub mod argv;
 pub mod audit;
+pub mod autostart;
 pub mod backup;
 pub mod capabilities;
 pub mod citations;
@@ -77,6 +80,7 @@ pub mod security;
 pub mod templates;
 pub mod tray;
 pub mod tts;
+pub mod updates;
 pub mod watch;
 pub mod workflows;
 

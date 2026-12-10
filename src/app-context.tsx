@@ -59,6 +59,9 @@ export const DEFAULT_SETTINGS: Settings = {
   close_to_tray: false,
   minimize_to_tray: false,
   allow_engine_network: false,
+  autostart_enabled: false,
+  autostart_minimized: false,
+  periodic_update_check: false,
 };
 
 /**
@@ -199,8 +202,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     (async () => {
+      let periodicUpdateCheck = false;
       try {
         const s = await api.getSettings();
+        periodicUpdateCheck = s.periodic_update_check === true;
         if (!cancelled) {
           // Merge over defaults so fields added in newer versions
           // (e.g. the global hotkey) always have a value.
@@ -222,6 +227,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }
       } catch {
         // Status is also shown in Settings; nothing else to do here.
+      }
+      // Periodic update check (item 15): only when the user opted
+      // in; Rust enforces the opt-in and the once-a-day interval, so
+      // this call is a cached no-op most launches. Notify only —
+      // nothing is downloaded or installed. A failed check is shown
+      // in Settings, not toasted on every launch.
+      try {
+        if (!cancelled && periodicUpdateCheck) {
+          const result = await api.checkForUpdates(true);
+          if (!cancelled && (result.app.update_available || result.engine.update_available)) {
+            const which = result.app.update_available
+              ? `${tRef.current("settingsUpdateApp")} ${result.app.latest_version ?? ""}`
+              : `${tRef.current("settingsUpdateEngine")} ${result.engine.latest_version ?? ""}`;
+            pushToast(`${tRef.current("settingsUpdateToast")}: ${which}`, "info");
+          }
+        }
+      } catch {
+        // Opt-in off / offline: Settings shows the last result.
       }
       await Promise.all([reloadCapabilities(), reloadEngine(), reloadArabicFont()]);
     })();

@@ -152,7 +152,12 @@ hotkey, real-key AI).
   opt-in close-to-tray and minimize-to-tray (both off by default —
   closing quits normally; tray Quit always exits); single instance
   (a second launch focuses the running window and forwards file
-  arguments, e.g. from Explorer "Open with"); dark / light / system
+  arguments, e.g. from Explorer "Open with"); opt-in start with
+  Windows (default off, state read back from Windows, unavailable in
+  portable mode) with an optional start-hidden-in-tray, and a
+  notify-only update check for the app and the pinned engine
+  (manual, or opt-in once a day; nothing downloads or installs
+  automatically — see `docs/AUTOSTART_UPDATES.md`); dark / light / system
   themes; English + Arabic with full RTL. The global hotkey was verified
   active on the owner's Windows PC on 2026-12-08; tray and
   single-instance behaviour still await a dedicated check there. The OS icon is the solid logo mark large inside a
