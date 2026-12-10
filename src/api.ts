@@ -70,6 +70,11 @@ export interface ArabicFontInstall {
 
 export interface DiffResult {
   output: string;
+  /** True when the documents differ (engine --exit-code 1; not an error). */
+  differs: boolean;
+  exit_code: number | null;
+  /** File written when the diff was exported through the engine. */
+  output_path: string | null;
   /** Blocks added / removed (engine --stats; CriticMarkup spans as fallback). */
   added: number;
   removed: number;
@@ -84,16 +89,44 @@ export interface DiffResult {
   truncated_stderr?: boolean;
 }
 
+export interface DiagnosticSpan {
+  file: string | null;
+  start_line: number | null;
+  start_col: number | null;
+  end_line: number | null;
+  end_col: number | null;
+}
+
+/** Structured engine diagnostic (--diagnostics=json entry). */
+export interface EngineDiagnostic {
+  code: string;
+  severity: string;
+  message: string;
+  span: DiagnosticSpan | null;
+  help: string | null;
+  suggestion: string | null;
+}
+
 export interface LintDiagnostic {
   rule: string;
   message: string;
   line: number | null;
   severity: string;
+  span: DiagnosticSpan | null;
+  help: string | null;
+  suggestion: string | null;
+}
+
+export interface LintOptions {
+  disabled_rules: string[];
+  fail_on: string | null;
 }
 
 export interface LintResult {
   diagnostics: LintDiagnostic[];
   raw: string;
+  /** 1 = findings at/above fail-on (a successful lint), 0 = clean/below. */
+  exit_code: number | null;
   /** Engine stdout hit the 8 MiB capture cap. */
   truncated_stdout?: boolean;
   /** Engine stderr hit the 8 MiB capture cap; warnings may be incomplete. */
@@ -167,9 +200,17 @@ export interface ExtractAssetsResult {
   truncated_stderr?: boolean;
 }
 
+export interface FormatOptions {
+  wrap: string | null;
+  columns: number | null;
+}
+
 export interface FormatPreviewResult {
   formatted: string;
   changed: boolean;
+  /** From `fmt --check` (exit 1 = would reformat). Status only, no write. */
+  needs_format: boolean;
+  check_raw: string;
   /** Engine stdout hit the 8 MiB capture cap. */
   truncated_stdout?: boolean;
   /** Engine stderr hit the 8 MiB capture cap; warnings may be incomplete. */
@@ -668,6 +709,79 @@ export interface DiffRequest {
   a_path: string;
   b_path: string;
   format: string;
+  /** Default true; false sends --no-word-level. */
+  word_level?: boolean | null;
+  author?: string | null;
+  date?: string | null;
+  /** Engine export target (required for docx/pdf). */
+  output_path?: string | null;
+}
+
+export interface RedactRequest {
+  input_path: string;
+  profile: string;
+  terms: string[];
+  patterns: string[];
+  ignore_case: boolean;
+  scrub_metadata: boolean;
+  verify: boolean;
+  /** Null = preview (dry-run, writes nothing). */
+  output_path: string | null;
+}
+
+export interface RedactLeak {
+  location: string;
+  category: string;
+  detail: string;
+}
+
+export interface RedactVerification {
+  passed: boolean;
+  format: string | null;
+  checks: string[];
+  leaks: RedactLeak[];
+}
+
+/** Counts only + metadata key names — never matched values. */
+export interface RedactReport {
+  counts: Record<string, number>;
+  metadata_keys: string[];
+  exif_images: number;
+  other_scrubbed_images: number;
+  skipped_images: number;
+  comments: number;
+  verification: RedactVerification | null;
+}
+
+export interface RedactResult {
+  report: RedactReport | null;
+  raw: string;
+  output_path: string | null;
+  exit_code: number | null;
+  truncated_stdout: boolean;
+  truncated_stderr: boolean;
+}
+
+export interface SarifExportResult {
+  output_path: string;
+  exit_code: number | null;
+  bytes: number;
+  truncated_stdout: boolean;
+  truncated_stderr: boolean;
+}
+
+export interface AstLine {
+  depth: number;
+  label: string;
+}
+
+export interface InspectSectionResult {
+  section: string;
+  items: string[];
+  ast: AstLine[];
+  raw: string;
+  truncated_stdout: boolean;
+  truncated_stderr: boolean;
 }
 
 /* ------------------------------------------------------------------ */
@@ -691,12 +805,19 @@ export const api = {
   auditDocument: (req: AuditRequest) => invoke<AuditResult>("audit_document", { req }),
   submitChunk: (req: ChunkRequest) => invoke<Job>("submit_chunk", { req }),
   runDiff: (req: DiffRequest) => invoke<DiffResult>("run_diff", { req }),
-  lintDocument: (path: string) => invoke<LintResult>("lint_document", { path }),
+  redactDocument: (req: RedactRequest) => invoke<RedactResult>("redact_document", { req }),
+  lintDocument: (path: string, options?: LintOptions) =>
+    invoke<LintResult>("lint_document", { path, options: options ?? null }),
+  lintSarifExport: (path: string, options: LintOptions, output_path: string) =>
+    invoke<SarifExportResult>("lint_sarif_export", { path, options, output_path }),
+  inspectSection: (path: string, section: string) =>
+    invoke<InspectSectionResult>("inspect_section", { path, section }),
   inspectDocument: (path: string) => invoke<InspectResult>("inspect_document", { path }),
   documentLinks: (path: string) => invoke<DocumentLinksResult>("document_links", { path }),
   extractAssets: (path: string, output_dir: string) =>
     invoke<ExtractAssetsResult>("extract_assets", { path, output_dir }),
-  formatPreview: (path: string) => invoke<FormatPreviewResult>("format_preview", { path }),
+  formatPreview: (path: string, options?: FormatOptions) =>
+    invoke<FormatPreviewResult>("format_preview", { path, options: options ?? null }),
 
   getJob: (id: string) => invoke<Job | null>("get_job", { id }),
   listJobs: (limit: number) => invoke<Job[]>("list_jobs", { limit }),

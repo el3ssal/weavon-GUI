@@ -1652,59 +1652,33 @@ pub mod ops {
     };
     use std::io::Write;
 
-    /// Run `weavon diff A B -t FORMAT --stats`; counts come from the
-    /// `--stats` line on stderr (`Blocks: 6 unchanged, 1 added, 0 removed…`).
-    /// Falls back to counting CriticMarkup `{++…++}` / `{--…--}` markers.
+    /// Run `weavon diff A B -t FORMAT --stats --exit-code` with the
+    /// default options (word-level on). Phase-D options live in
+    /// [`crate::deep_tools::run_diff_request`]; differing documents
+    /// are a result (`differs: true`), never an error.
     pub fn run_diff(
         engine: &Engine,
         a: &Path,
         b: &Path,
         format: &str,
     ) -> Result<DiffResult, String> {
-        let a = security::absolutize_input(a)?;
-        let b = security::absolutize_input(b)?;
         let format = if format.is_empty() {
             "criticmarkup".to_string()
         } else {
             format.to_string()
         };
-        let argv: Vec<String> = vec![
-            "diff".to_string(),
-            a.display().to_string(),
-            b.display().to_string(),
-            "-t".to_string(),
-            format.clone(),
-            "--stats".to_string(),
-        ];
-        let out = engine.run(&argv, QUICK_TIMEOUT)?;
-        if !out.status.success() {
-            return Err(format!(
-                "diff failed (exit {}): {}",
-                out.status,
-                out.error_detail()
-            ));
-        }
-        out.ensure_stdout_complete("diff")?;
-        let stats = parse_diff_stats(&out.stderr).unwrap_or_else(|| {
-            let (added, removed) = count_critic_markup(&out.stdout);
-            DiffStats {
-                added,
-                removed,
-                ..DiffStats::default()
-            }
-        });
-        Ok(DiffResult {
-            output: out.stdout,
-            added: stats.added,
-            removed: stats.removed,
-            unchanged: stats.unchanged,
-            modified: stats.modified,
-            words_added: stats.words_added,
-            words_removed: stats.words_removed,
-            format,
-            truncated_stdout: out.truncated_stdout,
-            truncated_stderr: out.truncated_stderr,
-        })
+        crate::deep_tools::run_diff_request(
+            engine,
+            &crate::models::DiffRequest {
+                a_path: a.display().to_string(),
+                b_path: b.display().to_string(),
+                format,
+                word_level: None,
+                author: None,
+                date: None,
+                output_path: None,
+            },
+        )
     }
 
     /// Counts from the engine `--stats` line.
@@ -1782,81 +1756,24 @@ pub mod ops {
         )
     }
 
-    /// Run `weavon lint PATH --diagnostics=json`. Note: lint exits 1 when
-    /// findings reach the fail-on level (default: warning), so exit code 1
-    /// with valid JSON is a *successful* lint, not an engine failure.
+    /// Run `weavon lint PATH --diagnostics=json` with default
+    /// options. Note: lint exits 1 when findings reach the fail-on
+    /// level (default: warning), so exit code 1 with valid JSON is a
+    /// *successful* lint, not an engine failure. Options (disable
+    /// rules / fail-on / SARIF) live in [`crate::deep_tools`].
     pub fn lint_document(engine: &Engine, path: &Path) -> Result<LintResult, String> {
-        let path = security::absolutize_input(path)?;
-        let argv: Vec<String> = vec![
-            "lint".to_string(),
-            path.display().to_string(),
-            "--diagnostics=json".to_string(),
-        ];
-        let out = engine.run(&argv, QUICK_TIMEOUT)?;
-        let raw = if out.stdout.is_empty() {
-            out.stderr.clone()
-        } else {
-            out.stdout.clone()
-        };
-        // Exit 0 (clean) or 1 (findings) are both fine; anything else, or
-        // unparsable output, is a real failure.
-        if !out.status.success() && out.status.code() != Some(1) {
-            return Err(format!(
-                "lint failed (exit {}): {}",
-                out.status,
-                out.error_detail()
-            ));
-        }
-        out.ensure_stdout_complete("lint")?;
-        let diagnostics = parse_lint_json(&out.stdout).unwrap_or_else(|| {
-            // Tolerant fallback: keep the raw output, no structured items.
-            Vec::new()
-        });
-        Ok(LintResult {
-            diagnostics,
-            raw,
-            truncated_stdout: out.truncated_stdout,
-            truncated_stderr: out.truncated_stderr,
-        })
+        crate::deep_tools::lint_document_with_options(
+            engine,
+            path,
+            &crate::models::LintOptions::default(),
+        )
     }
 
-    /// Parse `weavon lint --diagnostics=json` output. Real shape (v0.3.0):
-    /// `[{"code":"W001","severity":"warning","message":"…",
-    ///   "location":{"start_line":3,…},…}]`.
-    /// Unknown shapes yield `None` (caller falls back to raw text).
+    /// Parse `weavon lint --diagnostics=json` output (full span +
+    /// help via the EngineDiagnostic DTO). Unknown shapes yield
+    /// `None` (caller falls back to raw text).
     pub fn parse_lint_json(stdout: &str) -> Option<Vec<LintDiagnostic>> {
-        let value: serde_json::Value = serde_json::from_str(stdout.trim()).ok()?;
-        let arr = value.as_array()?;
-        let mut out = Vec::new();
-        for item in arr {
-            let code = item
-                .get("code")
-                .and_then(|v| v.as_str())
-                .unwrap_or("unknown")
-                .to_string();
-            let message = item
-                .get("message")
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .to_string();
-            let severity = item
-                .get("severity")
-                .and_then(|v| v.as_str())
-                .unwrap_or("warning")
-                .to_string();
-            let line = item
-                .get("location")
-                .and_then(|l| l.get("start_line"))
-                .and_then(|v| v.as_u64())
-                .map(|v| v as u32);
-            out.push(LintDiagnostic {
-                rule: code,
-                message,
-                line,
-                severity,
-            });
-        }
-        Some(out)
+        crate::deep_tools::parse_lint_diagnostics(stdout)
     }
 
     /// Run `weavon inspect PATH --json` and parse format + headings.
@@ -1994,30 +1911,15 @@ pub mod ops {
         result
     }
 
-    /// Run `weavon fmt PATH` and compare with the file on disk.
-    /// Returns the formatted text and whether it differs.
+    /// Run `weavon fmt PATH` (default options) plus `fmt --check`
+    /// for the needs-format pill. Neither run writes. Options live
+    /// in [`crate::deep_tools::format_preview_with_options`].
     pub fn format_preview(engine: &Engine, path: &Path) -> Result<FormatPreviewResult, String> {
-        let path = security::absolutize_input(path)?;
-        let original = std::fs::read_to_string(&path)
-            .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
-        let argv: Vec<String> = vec!["fmt".to_string(), path.display().to_string()];
-        let out = engine.run(&argv, QUICK_TIMEOUT)?;
-        if !out.status.success() {
-            return Err(format!(
-                "fmt failed (exit {}): {}",
-                out.status,
-                out.error_detail()
-            ));
-        }
-        // Truncated formatted text must never be offered as the document.
-        out.ensure_stdout_complete("fmt")?;
-        let changed = out.stdout != original;
-        Ok(FormatPreviewResult {
-            formatted: out.stdout,
-            changed,
-            truncated_stdout: out.truncated_stdout,
-            truncated_stderr: out.truncated_stderr,
-        })
+        crate::deep_tools::format_preview_with_options(
+            engine,
+            path,
+            &crate::models::FormatOptions::default(),
+        )
     }
 
     /// Convert a document to standalone HTML via the engine into a temp

@@ -26,11 +26,12 @@ use weavon_gui_core::models::{
     AuditResult, BackupSummary, BuildRequest, Capabilities, ChunkRequest, CitationInsertResult,
     CitationKey, Collection, ConvertRequest, DiffRequest, DiffResult, DoctorResult,
     DocumentContent, DocumentLinksResult, EngineStatus, EngineTemplate, ExtractAssetsResult,
-    FormatPreviewResult, Frontmatter, FrontmatterField, Heading, HotkeyStatus, InspectResult, Job,
-    LibraryItem, LintResult, LlmsTxtResult, MergeRequest, MetadataPreview, MetadataStripResult,
-    OcrDiagnostics, OcrRequest, PackageRepoRequest, PdfDiagnostics, Preset, PreviewResult,
-    PrintPreview, PublishExportRequest, PublishTarget, RecentFile, RegexApplyResult,
-    RegexPreviewResult, RenderCitationsResult, RenderPreviewRequest, SanitizeResult,
+    FormatOptions, FormatPreviewResult, Frontmatter, FrontmatterField, Heading, HotkeyStatus,
+    InspectResult, InspectSectionResult, Job, LibraryItem, LintOptions, LintResult, LlmsTxtResult,
+    MergeRequest, MetadataPreview, MetadataStripResult, OcrDiagnostics, OcrRequest,
+    PackageRepoRequest, PdfDiagnostics, Preset, PreviewResult, PrintPreview, PublishExportRequest,
+    PublishTarget, RecentFile, RedactRequest, RedactResult, RegexApplyResult, RegexPreviewResult,
+    RenderCitationsResult, RenderPreviewRequest, SanitizeResult, SarifExportResult,
     SavePresetRequest, ScaffoldResult, SearchIndexStats, SearchResult, Settings, SnapshotInfo,
     SplitRequest, TextFileContent, TtsDiagnostics, UserTemplate, WatchEvent, WatchFolder,
     WorkflowDef,
@@ -181,19 +182,78 @@ fn retry_job(state: tauri::State<'_, AppState>, id: String) -> Result<Job, Strin
 // One-shot engine operations (synchronous, quick)
 // ---------------------------------------------------------------------------
 
+/// Diff with phase-D options (word-level toggle, author/date,
+/// engine export to a file for docx/pdf). Async: exporting a PDF
+/// diff renders through the embedded engine.
 #[tauri::command]
-fn run_diff(state: tauri::State<'_, AppState>, req: DiffRequest) -> Result<DiffResult, String> {
-    jobs::ops::run_diff(
-        state.manager.engine(),
-        PathBuf::from(&req.a_path).as_path(),
-        PathBuf::from(&req.b_path).as_path(),
-        &req.format,
-    )
+async fn run_diff(
+    state: tauri::State<'_, AppState>,
+    req: DiffRequest,
+) -> Result<DiffResult, String> {
+    let engine = state.manager.engine().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        weavon_gui_core::deep_tools::run_diff_request(&engine, &req)
+    })
+    .await
+    .map_err(|e| format!("diff task failed: {e}"))?
+}
+
+/// Deep redact (phase D): preview counts or write + optional
+/// verify. Async like audit — it reads/converts the whole document.
+#[tauri::command]
+async fn redact_document(
+    state: tauri::State<'_, AppState>,
+    req: RedactRequest,
+) -> Result<RedactResult, String> {
+    let engine = state.manager.engine().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        weavon_gui_core::deep_tools::redact_document(&engine, &req)
+    })
+    .await
+    .map_err(|e| format!("redact task failed: {e}"))?
 }
 
 #[tauri::command]
-fn lint_document(state: tauri::State<'_, AppState>, path: String) -> Result<LintResult, String> {
-    jobs::ops::lint_document(state.manager.engine(), PathBuf::from(&path).as_path())
+fn lint_document(
+    state: tauri::State<'_, AppState>,
+    path: String,
+    options: Option<LintOptions>,
+) -> Result<LintResult, String> {
+    weavon_gui_core::deep_tools::lint_document_with_options(
+        state.manager.engine(),
+        PathBuf::from(&path).as_path(),
+        &options.unwrap_or_default(),
+    )
+}
+
+/// Export lint findings as SARIF 2.1.0 to a user-chosen file.
+#[tauri::command]
+fn lint_sarif_export(
+    state: tauri::State<'_, AppState>,
+    path: String,
+    options: Option<LintOptions>,
+    output_path: String,
+) -> Result<SarifExportResult, String> {
+    weavon_gui_core::deep_tools::lint_sarif_export(
+        state.manager.engine(),
+        PathBuf::from(&path).as_path(),
+        &options.unwrap_or_default(),
+        PathBuf::from(&output_path).as_path(),
+    )
+}
+
+/// One inspect section tab: `meta` | `ast` | `extensions`.
+#[tauri::command]
+fn inspect_section(
+    state: tauri::State<'_, AppState>,
+    path: String,
+    section: String,
+) -> Result<InspectSectionResult, String> {
+    weavon_gui_core::deep_tools::inspect_section(
+        state.manager.engine(),
+        PathBuf::from(&path).as_path(),
+        &section,
+    )
 }
 
 /// Conversion loss audit (`weavon audit`): what converting to the
@@ -249,8 +309,13 @@ fn extract_assets(
 fn format_preview(
     state: tauri::State<'_, AppState>,
     path: String,
+    options: Option<FormatOptions>,
 ) -> Result<FormatPreviewResult, String> {
-    jobs::ops::format_preview(state.manager.engine(), PathBuf::from(&path).as_path())
+    weavon_gui_core::deep_tools::format_preview_with_options(
+        state.manager.engine(),
+        PathBuf::from(&path).as_path(),
+        &options.unwrap_or_default(),
+    )
 }
 
 #[tauri::command]
@@ -1694,7 +1759,10 @@ pub fn run() {
             submit_convert,
             submit_chunk,
             run_diff,
+            redact_document,
             lint_document,
+            lint_sarif_export,
+            inspect_section,
             audit_document,
             inspect_document,
             document_links,

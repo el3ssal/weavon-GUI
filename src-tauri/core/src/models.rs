@@ -304,12 +304,25 @@ pub struct ChunkRequest {
     pub output_path: Option<String>,
 }
 
-/// Request body for `run_diff`.
+/// Request body for `run_diff`. Phase D options are optional so older
+/// callers (and stored payloads) keep working: `word_level` defaults
+/// to true (the engine default; `--no-word-level` is sent only when
+/// explicitly false), `author`/`date` annotate tracked changes, and
+/// `output_path` exports through the engine to a file (required for
+/// the binary `docx`/`pdf` formats, allowed for text formats too).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DiffRequest {
     pub a_path: String,
     pub b_path: String,
     pub format: String,
+    #[serde(default)]
+    pub word_level: Option<bool>,
+    #[serde(default)]
+    pub author: Option<String>,
+    #[serde(default)]
+    pub date: Option<String>,
+    #[serde(default)]
+    pub output_path: Option<String>,
 }
 
 // ---------------------------------------------------------------------------
@@ -354,6 +367,16 @@ pub struct DiffResult {
     #[serde(default)]
     pub words_removed: u32,
     pub format: String,
+    /// True when the documents differ (engine `--exit-code` semantics:
+    /// exit 1 = differ, 0 = identical; differing is NOT an error).
+    #[serde(default)]
+    pub differs: bool,
+    /// Engine exit code (0 identical / 1 differ under `--exit-code`).
+    #[serde(default)]
+    pub exit_code: Option<i32>,
+    /// File the engine wrote when `output_path` was requested.
+    #[serde(default)]
+    pub output_path: Option<String>,
     /// Engine stdout hit the capture cap (parser paths fail instead of
     /// returning partial data, so this is normally false there).
     #[serde(default)]
@@ -363,20 +386,78 @@ pub struct DiffResult {
     pub truncated_stderr: bool,
 }
 
-/// One lint diagnostic.
+/// Source span of one engine diagnostic (`location` in the engine's
+/// diagnostics JSON; verified live v0.3.0). Lines/columns are 1-based.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DiagnosticSpan {
+    #[serde(default)]
+    pub file: Option<String>,
+    #[serde(default)]
+    pub start_line: Option<u32>,
+    #[serde(default)]
+    pub start_col: Option<u32>,
+    #[serde(default)]
+    pub end_line: Option<u32>,
+    #[serde(default)]
+    pub end_col: Option<u32>,
+}
+
+/// Structured engine diagnostic (the deferred A1 DTO): one entry of
+/// the engine's `--diagnostics=json` array — lint stdout and
+/// convert/build stderr share this schema (verified live v0.3.0):
+/// `{code, severity, message, location|null, secondary[], help,
+/// suggestion}`. `help`/`suggestion` are null when the engine has
+/// none; the raw message is never rewritten.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EngineDiagnostic {
+    pub code: String,
+    pub severity: String,
+    pub message: String,
+    #[serde(default)]
+    pub span: Option<DiagnosticSpan>,
+    #[serde(default)]
+    pub help: Option<String>,
+    #[serde(default)]
+    pub suggestion: Option<String>,
+}
+
+/// One lint diagnostic. `rule`/`line` are kept for older UI code;
+/// `span` carries the full location and `help`/`suggestion` the
+/// engine's own guidance (phase D).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LintDiagnostic {
     pub rule: String,
     pub message: String,
     pub line: Option<u32>,
     pub severity: String,
+    #[serde(default)]
+    pub span: Option<DiagnosticSpan>,
+    #[serde(default)]
+    pub help: Option<String>,
+    #[serde(default)]
+    pub suggestion: Option<String>,
+}
+
+/// Options for `lint_document` / `lint_sarif_export` (phase D):
+/// disabled rule codes (`W001`..`W010`) and the `--fail-on` level
+/// (`error` | `warning` | `never`; engine default `warning`).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct LintOptions {
+    #[serde(default)]
+    pub disabled_rules: Vec<String>,
+    #[serde(default)]
+    pub fail_on: Option<String>,
 }
 
 /// Result of `lint_document`. `raw` always keeps the engine's own output.
+/// Exit 1 with findings at/above the fail-on level is a successful
+/// lint (verified v0.3.0), surfaced via `exit_code`, never an error.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LintResult {
     pub diagnostics: Vec<LintDiagnostic>,
     pub raw: String,
+    #[serde(default)]
+    pub exit_code: Option<i32>,
     /// Engine stdout hit the capture cap (parser paths fail instead of
     /// returning partial data, so this is normally false there).
     #[serde(default)]
@@ -642,11 +723,29 @@ pub struct PreviewResult {
     pub html: String,
 }
 
-/// Result of `format_preview`.
+/// Options for `format_preview` (phase D): `--wrap`
+/// (`preserve`|`auto`|`none`, engine default `preserve`) and
+/// `--columns` (line width for wrap=auto; engine default 80).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct FormatOptions {
+    #[serde(default)]
+    pub wrap: Option<String>,
+    #[serde(default)]
+    pub columns: Option<u32>,
+}
+
+/// Result of `format_preview`. `needs_format` comes from a separate
+/// `fmt --check` run with the same options (exit 1 = would reformat,
+/// verified v0.3.0); it is a status pill only — this app never runs
+/// `fmt --write` from the preview.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FormatPreviewResult {
     pub formatted: String,
     pub changed: bool,
+    #[serde(default)]
+    pub needs_format: bool,
+    #[serde(default)]
+    pub check_raw: String,
     /// Engine stdout hit the capture cap (parser paths fail instead of
     /// returning partial data, so this is normally false there).
     #[serde(default)]
@@ -660,6 +759,134 @@ pub struct FormatPreviewResult {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DoctorResult {
     pub raw: String,
+}
+
+// ---------------------------------------------------------------------------
+// Phase D: redact / SARIF export / inspect sections
+// ---------------------------------------------------------------------------
+
+/// Request body for `redact_document`. With `output_path: None` this
+/// is a preview (`--dry-run --report=json`, writes nothing); with a
+/// path the engine writes the redacted document there (never the
+/// input file itself) and `--verify` may re-read it for leaks.
+/// `profile`: `pii` | `secrets` | `metadata` | `all` (engine default
+/// `all`). `terms` are literal strings, `patterns` engine globs
+/// (`*`, `?`, `\d`, `\w`, `[a-z]` — verified live v0.3.0).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RedactRequest {
+    pub input_path: String,
+    pub profile: String,
+    #[serde(default)]
+    pub terms: Vec<String>,
+    #[serde(default)]
+    pub patterns: Vec<String>,
+    #[serde(default)]
+    pub ignore_case: bool,
+    #[serde(default)]
+    pub scrub_metadata: bool,
+    #[serde(default)]
+    pub verify: bool,
+    #[serde(default)]
+    pub output_path: Option<String>,
+}
+
+/// One leak found by `redact --verify`. Category + location only —
+/// the engine never echoes the matched value (verified live v0.3.0),
+/// and neither does this DTO.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RedactLeak {
+    pub location: String,
+    pub category: String,
+    pub detail: String,
+}
+
+/// `verification` object of the redact report (present only with
+/// `--verify`): pass/fail, output format, checks run, leaks found.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RedactVerification {
+    pub passed: bool,
+    #[serde(default)]
+    pub format: Option<String>,
+    #[serde(default)]
+    pub checks: Vec<String>,
+    #[serde(default)]
+    pub leaks: Vec<RedactLeak>,
+}
+
+/// Parsed `redact --report=json` (verified live v0.3.0): COUNTS ONLY
+/// per category (`email`, `card`, `secret`, `term`, `pattern`, …)
+/// plus metadata KEY NAMES — never matched values. The UI shows
+/// counts; there is nothing sensitive in this shape to display.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RedactReport {
+    #[serde(default)]
+    pub counts: std::collections::BTreeMap<String, u64>,
+    #[serde(default)]
+    pub metadata_keys: Vec<String>,
+    #[serde(default)]
+    pub exif_images: u64,
+    #[serde(default)]
+    pub other_scrubbed_images: u64,
+    #[serde(default)]
+    pub skipped_images: u64,
+    #[serde(default)]
+    pub comments: u64,
+    #[serde(default)]
+    pub verification: Option<RedactVerification>,
+}
+
+/// Result of `redact_document`. A failed `--verify` (exit 1, output
+/// NOT published by the engine — verified live v0.3.0) is returned
+/// as a result with `report.verification.passed == false`, not an
+/// error, so the UI can show the explicit failure banner.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RedactResult {
+    pub report: Option<RedactReport>,
+    pub raw: String,
+    pub output_path: Option<String>,
+    pub exit_code: Option<i32>,
+    #[serde(default)]
+    pub truncated_stdout: bool,
+    #[serde(default)]
+    pub truncated_stderr: bool,
+}
+
+/// Result of `lint_sarif_export`: the SARIF 2.1.0 document the
+/// engine printed to stdout, written by the backend to the chosen
+/// file (never the input document).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SarifExportResult {
+    pub output_path: String,
+    pub exit_code: Option<i32>,
+    pub bytes: u64,
+    #[serde(default)]
+    pub truncated_stdout: bool,
+    #[serde(default)]
+    pub truncated_stderr: bool,
+}
+
+/// One line of an `inspect --ast` block tree (indent depth + block
+/// type name, e.g. depth 1 `Plain` under `BulletList`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AstLine {
+    pub depth: u32,
+    pub label: String,
+}
+
+/// Result of `inspect_section` (`meta` | `ast` | `extensions`).
+/// `items` holds metadata key names / extension names; `ast` holds
+/// the block tree for the `ast` section. `raw` always keeps the
+/// engine's own output as the fallback view.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct InspectSectionResult {
+    pub section: String,
+    pub items: Vec<String>,
+    pub ast: Vec<AstLine>,
+    pub raw: String,
+    #[serde(default)]
+    pub truncated_stdout: bool,
+    #[serde(default)]
+    pub truncated_stderr: bool,
 }
 
 // ---------------------------------------------------------------------------

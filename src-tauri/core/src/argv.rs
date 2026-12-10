@@ -297,6 +297,147 @@ pub fn font_install_argv(fonts_dir: &str, from_dir: Option<&str>) -> Vec<String>
     argv
 }
 
+// Deep-tool argv builders (phase D). Shapes verified live against
+// engine v0.3.0 (2026-12-10): value flags accept `--name=value`;
+// boolean flags are bare only (`--verify=true` exits 6). Every
+// builder's output must pass the category gate in
+// `security::validate_argv` after hardening appends
+// `--compat=native` (lint also `--no-config` + diagnostics).
+
+/// `weavon redact INPUT --profile=P [--term=T]… [--pattern=G]…
+/// [--ignore-case] [--scrub-metadata] --report=json
+/// (--dry-run | -o OUTPUT [--verify])`.
+/// Preview and write are mutually exclusive shapes: `--verify`
+/// cannot combine with `--dry-run` (engine exit 6, verified).
+#[allow(clippy::too_many_arguments)] // one parameter per engine flag, by design
+pub fn redact_argv(
+    input: &str,
+    profile: &str,
+    terms: &[String],
+    patterns: &[String],
+    ignore_case: bool,
+    scrub_metadata: bool,
+    output: Option<&str>,
+    verify: bool,
+) -> Vec<String> {
+    let mut argv = vec![
+        "redact".to_string(),
+        input.to_string(),
+        format!("--profile={profile}"),
+    ];
+    for term in terms {
+        argv.push(format!("--term={term}"));
+    }
+    for pattern in patterns {
+        argv.push(format!("--pattern={pattern}"));
+    }
+    if ignore_case {
+        argv.push("--ignore-case".to_string());
+    }
+    if scrub_metadata {
+        argv.push("--scrub-metadata".to_string());
+    }
+    argv.push("--report=json".to_string());
+    match output {
+        Some(path) => {
+            argv.push("-o".to_string());
+            argv.push(path.to_string());
+            if verify {
+                argv.push("--verify".to_string());
+            }
+        }
+        None => argv.push("--dry-run".to_string()),
+    }
+    argv
+}
+
+/// `weavon diff A B -t FORMAT --stats --exit-code
+/// [--no-word-level] [--author=NAME] [--date=ISO] [-o OUTPUT]`.
+/// `--no-word-level` is sent ONLY when word-level is off (the engine
+/// default is word-level; there is no `--word-level` flag).
+/// `--exit-code` makes exit 1 mean "documents differ" (verified).
+pub fn diff_argv(
+    a: &str,
+    b: &str,
+    format: &str,
+    word_level: bool,
+    author: Option<&str>,
+    date: Option<&str>,
+    output: Option<&str>,
+) -> Vec<String> {
+    let mut argv = vec![
+        "diff".to_string(),
+        a.to_string(),
+        b.to_string(),
+        "-t".to_string(),
+        format.to_string(),
+        "--stats".to_string(),
+        "--exit-code".to_string(),
+    ];
+    if !word_level {
+        argv.push("--no-word-level".to_string());
+    }
+    if let Some(author) = author {
+        argv.push(format!("--author={author}"));
+    }
+    if let Some(date) = date {
+        argv.push(format!("--date={date}"));
+    }
+    if let Some(path) = output {
+        argv.push("-o".to_string());
+        argv.push(path.to_string());
+    }
+    argv
+}
+
+/// `weavon lint INPUT --diagnostics=json|sarif
+/// [--disable=W001,W002] [--fail-on=LEVEL]`. Hardening appends
+/// `--compat=native --no-config` (never `--offline`: exit 6).
+pub fn lint_argv(
+    input: &str,
+    diagnostics: &str,
+    disabled_rules: &[String],
+    fail_on: Option<&str>,
+) -> Vec<String> {
+    let mut argv = vec![
+        "lint".to_string(),
+        input.to_string(),
+        format!("--diagnostics={diagnostics}"),
+    ];
+    if !disabled_rules.is_empty() {
+        argv.push(format!("--disable={}", disabled_rules.join(",")));
+    }
+    if let Some(level) = fail_on {
+        argv.push(format!("--fail-on={level}"));
+    }
+    argv
+}
+
+/// `weavon fmt INPUT [--check] [--wrap=MODE] [--columns=N]`.
+/// Never `--write`: the preview/check shapes write nothing.
+pub fn fmt_argv(input: &str, check: bool, wrap: Option<&str>, columns: Option<u32>) -> Vec<String> {
+    let mut argv = vec!["fmt".to_string(), input.to_string()];
+    if check {
+        argv.push("--check".to_string());
+    }
+    if let Some(wrap) = wrap {
+        argv.push(format!("--wrap={wrap}"));
+    }
+    if let Some(columns) = columns {
+        argv.push(format!("--columns={columns}"));
+    }
+    argv
+}
+
+/// `weavon inspect INPUT --meta|--ast|--extensions|--json`.
+pub fn inspect_argv(input: &str, section: &str) -> Vec<String> {
+    vec![
+        "inspect".to_string(),
+        input.to_string(),
+        format!("--{section}"),
+    ]
+}
+
 /// Render one document to standalone HTML (Reader/Editor preview).
 pub fn render_argv(input: &str, from_format: &str, output: &str) -> Vec<String> {
     vec![
@@ -430,6 +571,108 @@ mod tests {
             }
             assert!(security::validate_argv(&out).is_ok(), "{out:?}");
         }
+    }
+
+    #[test]
+    fn deep_tool_builders_snapshot_and_validate() {
+        // Redact preview: dry-run, never verify; write: -o + verify.
+        let preview = redact_argv(
+            "/tmp/in.md",
+            "all",
+            &["Falcon".to_string()],
+            &["EMP-\\d\\d\\d".to_string()],
+            true,
+            true,
+            None,
+            false,
+        );
+        assert_eq!(
+            preview,
+            vec![
+                "redact",
+                "/tmp/in.md",
+                "--profile=all",
+                "--term=Falcon",
+                "--pattern=EMP-\\d\\d\\d",
+                "--ignore-case",
+                "--scrub-metadata",
+                "--report=json",
+                "--dry-run",
+            ]
+        );
+        let write = redact_argv(
+            "/tmp/in.md",
+            "pii",
+            &[],
+            &[],
+            false,
+            false,
+            Some("/tmp/out.md"),
+            true,
+        );
+        assert!(write.contains(&"--verify".to_string()));
+        assert!(!write.contains(&"--dry-run".to_string()));
+        // Diff: --no-word-level ONLY when word-level is off.
+        let word = diff_argv(
+            "/tmp/a.md",
+            "/tmp/b.md",
+            "criticmarkup",
+            true,
+            None,
+            None,
+            None,
+        );
+        assert!(!word.contains(&"--no-word-level".to_string()));
+        assert!(word.contains(&"--exit-code".to_string()));
+        let block = diff_argv(
+            "/tmp/a.md",
+            "/tmp/b.md",
+            "docx",
+            false,
+            Some("Fake Author"),
+            Some("2026-01-02"),
+            Some("/tmp/d.docx"),
+        );
+        assert!(block.contains(&"--no-word-level".to_string()));
+        assert!(block.contains(&"--author=Fake Author".to_string()));
+        // Lint / fmt / inspect shapes.
+        let lint = lint_argv(
+            "/tmp/in.md",
+            "sarif",
+            &["W001".to_string(), "W002".to_string()],
+            Some("never"),
+        );
+        assert!(lint.contains(&"--disable=W001,W002".to_string()));
+        let fmt = fmt_argv("/tmp/in.md", true, Some("auto"), Some(80));
+        assert_eq!(
+            fmt,
+            vec![
+                "fmt",
+                "/tmp/in.md",
+                "--check",
+                "--wrap=auto",
+                "--columns=80"
+            ]
+        );
+        assert_eq!(
+            inspect_argv("/tmp/in.md", "ast"),
+            vec!["inspect", "/tmp/in.md", "--ast"]
+        );
+        // Every builder output passes hardening + category gate.
+        for base in [preview, write, word, block, lint, fmt] {
+            let out = hardened(&base, false);
+            assert!(security::validate_argv(&out).is_ok(), "{out:?}");
+        }
+        // Lint hardening: compat + no-config, diagnostics not duplicated.
+        let out = hardened(&lint_argv("/tmp/in.md", "json", &[], None), false);
+        assert!(out.contains(&"--no-config".to_string()));
+        assert_eq!(
+            out.iter()
+                .filter(|a| a.starts_with("--diagnostics"))
+                .count(),
+            1
+        );
+        assert!(security::validate_argv(&out).is_ok());
     }
 
     #[test]

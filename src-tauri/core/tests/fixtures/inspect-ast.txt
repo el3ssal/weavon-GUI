@@ -1,0 +1,18 @@
+format: markdown
+mode: native
+config: none
+extensions: pipe_tables smart yaml_metadata_block
+metadata: author, tags, title
+counts: blocks 12, inlines 26, headings 2, tables 1, code blocks 1, images 1, links 1
+outline:
+  # Head One
+    ## Sub
+ast:
+  Header
+  Para
+  Header
+  BulletList
+    Plain
+    Plain
+  CodeBlock
+  Table

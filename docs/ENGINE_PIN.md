@@ -51,14 +51,17 @@ setup, not committed) has SHA-256
   `--list-output-formats`: **83** formats (unchanged).
 - All allowlisted flags from the v0.2.0 pin are still present in the
   v0.3.0 `--help-all` / subcommand help surface. The allowlist is now
-  **73 long flags + 7 short flags + 7 forbidden**: 66 long flags as of
+  **79 long flags + 7 short flags + 7 forbidden**: 66 long flags as of
   the v0.3.0 bump, plus `--dry-run` and `--scrub-metadata` added
   2026-12-10 (A1) after live verification — `metadata.rs` had been
   running them outside the allowlist — plus `--fonts`,
   `--data-dir` and `--fail-if-warnings` added 2026-12-10 (B, guided
   Arabic font setup), plus `--loss-report` and `--format` added
   2026-12-10 (C, advanced convert options + audit/loss-report),
-  all after live verification (see below).
+  plus `--report`, `--verify`, `--term`, `--pattern`,
+  `--ignore-case` and `--exit-code` added 2026-12-10 (D, deep
+  redact/diff/lint/fmt/inspect), all after live verification
+  (see below).
   Value-bearing flags are restricted: `--compat=native` only,
   `--pdf-engine=embedded` only, `--diagnostics=json|sarif` only (the
   `=value` form is required), `--profile` only
@@ -104,8 +107,8 @@ setup, not committed) has SHA-256
 - New flags verified present in `--help-all` but **NOT** allowlisted or
   exposed in the UI yet (follow-up):
   `--pdf-prepend=FILE`, `--pdf-append=FILE`,
-  `--loss-report-file=PATH`, and `redact --verify` (help-verified
-  only). `--loss-report=json` and the `audit` subcommand were
+  `--loss-report-file=PATH`. (`redact --verify` was allowlisted
+  and exposed 2026-12-10 (D) after live verification.) `--loss-report=json` and the `audit` subcommand were
   allowlisted and exposed 2026-12-10 (C) after live verification:
   audit writes one JSON object to stdout (`summary` + `events`,
   fidelity score), `--fail-on` defaults to `dropped` (exit 1) and
@@ -169,7 +172,19 @@ Subcommands: `--max-tokens`, `--overlap`, `--dir`, `--check`, `--write`,
 `--extensions`, `--meta`, `--ast`, `--json`, `--jobs`, `--base-url`,
 `--pdf-fallback`, `--bibliography`, `--csl`.
 Redact: `--dry-run`, `--scrub-metadata` (with `--profile
-pii|secrets|metadata|all` only).
+pii|secrets|metadata|all` only), plus (D) `--report=json` only
+(counts + metadata key names, never matched values), `--verify`
+(bare only; cannot combine with `--dry-run`, exit 6; a failed
+verify exits 1 and the output is not published), `--term=WORD` /
+`--pattern=GLOB` (bounded, no control characters), `--ignore-case`
+(bare only). Diff (D): `--exit-code` (bare only; exit 1 = differ),
+`--author=NAME` / `--date=YYYY-MM-DD`, six `-t` formats only.
+Lint (D): `--disable=W001..W010` list, `--fail-on=error|warning|never`,
+`--diagnostics=json|sarif` to stdout. Fmt (D): `--check`,
+`--wrap=preserve|auto|none`, `--columns=20..500`; the app never
+runs `fmt --write` (the fmt argv category rejects it). Each of
+redact/diff/lint/fmt/inspect has an argv category gate (like
+audit) accepting only the shapes the app builds.
 Font setup / PDF guard: `--fonts list|arabic` (only values allowed;
 `setup --from <absolute DIR>` / `--dir <absolute DIR>` paths are
 backend-built), `--data-dir=<absolute path>` (backend-built from the
@@ -180,7 +195,7 @@ Loss reporting: `--loss-report=json` (convert only), audit
 category: `--to` required, every other flag rejected).
 Informational: `--list-input-formats`, `--list-output-formats`,
 `--version`, `--help`. Short: `-f -t -o -s -w -j -h`.
-Total: 73 long + 7 short; source of truth is `ALLOWED_LONG_FLAGS` /
+Total: 79 long + 7 short; source of truth is `ALLOWED_LONG_FLAGS` /
 `ALLOWED_SHORT_FLAGS` / `FORBIDDEN_FLAGS` in
 `src-tauri/core/src/security.rs`.
 **Forbidden:** `--filter`, `--lua-filter` (no auto-run of untrusted code),
@@ -226,7 +241,7 @@ then re-verify; a partial bump breaks CI or the version gate:
 4. This file, `README.md` (engine pin + hashes), and
    `THIRD_PARTY_NOTICES.md` (version, hashes, Pandoc-compat note).
 5. Re-verify against the new binary, live: `--version` shape, format
-   list counts, every allowlisted flag still exists (73 long + 7 short),
+   list counts, every allowlisted flag still exists (79 long + 7 short),
    the hardening matrix above per command, diagnostics JSON shape and
    stream, exit codes the parsers rely on (lint 0/1, usage errors),
    and the parsers (inspect `--json`, lint diagnostics, diff `--stats`,

@@ -4,6 +4,9 @@ import { pickFile, pickSaveFile } from "../dialog";
 import { useI18n } from "../i18n";
 import { useApp } from "../app-context";
 import { Button } from "../components/Button";
+import { Checkbox, Input } from "../components/Input";
+import { Modal } from "../components/Modal";
+import { Select } from "../components/Select";
 import { EmptyState } from "../components/EmptyState";
 import { SplitPane } from "../components/SplitPane";
 import { Spinner } from "../components/Spinner";
@@ -66,6 +69,12 @@ export function Compare() {
   const [result, setResult] = useState<DiffResult | null>(null);
   const [running, setRunning] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [wordLevel, setWordLevel] = useState(true);
+  const [author, setAuthor] = useState("");
+  const [date, setDate] = useState("");
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exportFormat, setExportFormat] = useState("docx");
+  const [exportDone, setExportDone] = useState<string | null>(null);
   const [activeChange, setActiveChange] = useState(-1);
   const [error, setError] = useState<string | null>(null);
   const mergedRef = useRef<HTMLDivElement>(null);
@@ -117,7 +126,14 @@ export function Compare() {
     try {
       // The engine's diff output is CriticMarkup, which this page renders
       // with added/removed highlighting below.
-      const res = await api.runDiff({ a_path: aPath, b_path: bPath, format: "criticmarkup" });
+      const res = await api.runDiff({
+        a_path: aPath,
+        b_path: bPath,
+        format: "criticmarkup",
+        word_level: wordLevel,
+        author: author.trim() || null,
+        date: date || null,
+      });
       setResult(res);
     } catch (err) {
       setError(errMessage(err));
@@ -211,6 +227,47 @@ export function Compare() {
     }
   };
 
+  const exportViaEngine = async () => {
+    if (!aPath || !bPath) return;
+    const extensions: Record<string, string[]> = {
+      criticmarkup: ["md", "txt"],
+      html: ["html"],
+      markdown: ["md"],
+      docx: ["docx"],
+      json: ["json"],
+      pdf: ["pdf"],
+    };
+    try {
+      const target = await pickSaveFile(`diff.${extensions[exportFormat][0]}`, [
+        { name: exportFormat, extensions: extensions[exportFormat] },
+      ]);
+      if (!target) return;
+      const normalize = (p: string) => p.replace(/\\/g, "/").toLowerCase();
+      if (normalize(target) === normalize(aPath) || normalize(target) === normalize(bPath)) {
+        setError(t("compareExportSameFile"));
+        return;
+      }
+      setExporting(true);
+      setError(null);
+      const res = await api.runDiff({
+        a_path: aPath,
+        b_path: bPath,
+        format: exportFormat,
+        word_level: wordLevel,
+        author: author.trim() || null,
+        date: date || null,
+        output_path: target,
+      });
+      setExportDone(res.output_path ?? target);
+      setExportOpen(false);
+      pushToast(t("compareExportDone"), "success");
+    } catch (err) {
+      setError(errMessage(err));
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const summaryCards: { value: string; label: string; color?: string }[] = result
     ? [
         { value: String(summary.changes), label: t("compareChanges") },
@@ -269,7 +326,56 @@ export function Compare() {
             {t("compareExport")}
           </Button>
         ) : null}
+        <Button
+          onClick={() => setExportOpen(true)}
+          disabled={!aPath || !bPath || exporting}
+          reason={!aPath || !bPath ? t("compareRunHint") : undefined}
+        >
+          {t("compareExportEngine")}
+        </Button>
       </div>
+
+      <section className="card">
+        <div className="row-wrap" style={{ alignItems: "end" }}>
+          <Checkbox
+            label={t("compareWordLevel")}
+            hint={t("compareWordLevelHint")}
+            checked={wordLevel}
+            onChange={setWordLevel}
+          />
+          <Input
+            label={t("compareAuthor")}
+            hint={t("compareAuthorHint")}
+            value={author}
+            onChange={(e) => setAuthor(e.currentTarget.value)}
+          />
+          <Input
+            label={t("compareDate")}
+            hint={t("compareDateHint")}
+            type="date"
+            value={date}
+            onChange={(e) => setDate(e.currentTarget.value)}
+            style={{ fontVariantNumeric: "tabular-nums" }}
+          />
+          {result ? (
+            <span
+              className={result.differs ? "pill pill-warning" : "pill pill-success"}
+              aria-live="polite"
+              style={{ fontVariantNumeric: "tabular-nums" }}
+            >
+              {result.differs ? t("compareDiffers") : t("compareIdentical")}
+              {result.exit_code !== null
+                ? ` · ${t("compareExitCode")}: ${result.exit_code}`
+                : ""}
+            </span>
+          ) : null}
+        </div>
+        {exportDone ? (
+          <p className="muted" style={{ fontSize: 13, marginTop: 10 }} aria-live="polite">
+            {t("compareExportDone")} <span className="path">{exportDone}</span>
+          </p>
+        ) : null}
+      </section>
 
       {error ? (
         <div className="banner banner-error" role="alert">
@@ -382,6 +488,55 @@ export function Compare() {
           </div>
         </section>
       ) : null}
+
+      <Modal
+        open={exportOpen}
+        title={t("compareExportEngineTitle")}
+        onClose={() => setExportOpen(false)}
+        footer={
+          <>
+            <Button onClick={() => setExportOpen(false)}>{t("commonCancel")}</Button>
+            <Button
+              variant="primary"
+              onClick={() => void exportViaEngine()}
+              disabled={!aPath || !bPath || exporting}
+              reason={!aPath || !bPath ? t("compareRunHint") : undefined}
+            >
+              {exporting ? <Spinner /> : null} {t("compareExportRun")}
+            </Button>
+          </>
+        }
+      >
+        <Select
+          label={t("compareExportFormat")}
+          hint={t("compareExportFormatHint")}
+          value={exportFormat}
+          onChange={(e) => setExportFormat(e.currentTarget.value)}
+          options={[
+            { value: "criticmarkup", label: "CriticMarkup" },
+            { value: "html", label: "HTML" },
+            { value: "markdown", label: "Markdown" },
+            { value: "docx", label: "DOCX (tracked changes)" },
+            { value: "json", label: "JSON" },
+            { value: "pdf", label: "PDF" },
+          ]}
+        />
+        <p className="muted" style={{ fontSize: 13, marginTop: 10 }}>
+          {t("compareWordLevel")}: {wordLevel ? "✓" : "—"}
+          {author.trim() ? (
+            <>
+              {" · "}
+              {t("compareAuthor")}: {author.trim()}
+            </>
+          ) : null}
+          {date ? (
+            <>
+              {" · "}
+              {t("compareDate")}: <span dir="ltr">{date}</span>
+            </>
+          ) : null}
+        </p>
+      </Modal>
     </div>
   );
 }

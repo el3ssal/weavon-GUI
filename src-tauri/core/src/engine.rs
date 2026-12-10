@@ -97,50 +97,82 @@ pub fn last_lines(text: &str, n: usize) -> String {
     lines[start..].join("\n").trim().to_string()
 }
 
+/// Parse the engine's `--diagnostics=json` array into structured
+/// DTOs (the deferred A1 diagnostics DTO, phase D). One schema for
+/// lint stdout and convert/build stderr, verified live v0.3.0:
+/// `[{"code":"W001","severity":"warning","message":"…",
+/// "location":{"file":"a.md","start_line":3,"start_col":1,
+/// "end_line":3,"end_col":18}|null,"secondary":[],"help":"…"|null,
+/// "suggestion":null}]`. Returns `None` for anything that is not
+/// exactly that shape (every entry needs string `code`+`message`),
+/// so callers keep the raw text as fallback instead of inventing
+/// structure. An empty array is `Some(vec![])` (clean).
+pub fn parse_engine_diagnostics(text: &str) -> Option<Vec<crate::models::EngineDiagnostic>> {
+    use crate::models::{DiagnosticSpan, EngineDiagnostic};
+    let value: serde_json::Value = serde_json::from_str(text.trim()).ok()?;
+    let items = value.as_array()?;
+    let mut out = Vec::with_capacity(items.len());
+    for item in items {
+        let code = item.get("code").and_then(|v| v.as_str())?.to_string();
+        let message = item.get("message").and_then(|v| v.as_str())?.to_string();
+        let severity = item
+            .get("severity")
+            .and_then(|v| v.as_str())
+            .unwrap_or("error")
+            .to_string();
+        let span = item.get("location").and_then(|l| {
+            if l.is_null() {
+                return None;
+            }
+            let n = |k: &str| l.get(k).and_then(|v| v.as_u64()).map(|v| v as u32);
+            Some(DiagnosticSpan {
+                file: l.get("file").and_then(|v| v.as_str()).map(str::to_string),
+                start_line: n("start_line"),
+                start_col: n("start_col"),
+                end_line: n("end_line"),
+                end_col: n("end_col"),
+            })
+        });
+        let opt_str = |k: &str| item.get(k).and_then(|v| v.as_str()).map(str::to_string);
+        out.push(EngineDiagnostic {
+            code,
+            severity,
+            message,
+            span,
+            help: opt_str("help"),
+            suggestion: opt_str("suggestion"),
+        });
+    }
+    Some(out)
+}
+
 /// Render engine stderr for humans. With `--diagnostics=json` the engine
 /// writes a JSON array to stderr (verified v0.3.0: `[]` on clean success,
 /// `[{"code":"W_PDF_IMAGE_FALLBACK","severity":"warning","message":"…",
 /// "location":null,…}]` on warnings/errors). Render each entry as
 /// `severity[CODE]: message (file:line:col)`; non-diagnostics stderr is
-/// returned trimmed, unchanged.
+/// returned trimmed, unchanged (the raw fallback).
 pub fn format_engine_stderr(stderr: &str) -> String {
     let trimmed = stderr.trim();
     if trimmed.is_empty() {
         return String::new();
     }
-    let Ok(value) = serde_json::from_str::<serde_json::Value>(trimmed) else {
+    let Some(diagnostics) = parse_engine_diagnostics(trimmed) else {
         return trimmed.to_string();
     };
-    let Some(items) = value.as_array() else {
-        return trimmed.to_string();
-    };
-    if items.is_empty() {
-        return String::new();
-    }
-    // Only treat it as diagnostics when every entry has the shape.
-    if !items
+    diagnostics
         .iter()
-        .all(|i| i.get("code").is_some() && i.get("message").is_some())
-    {
-        return trimmed.to_string();
-    }
-    items
-        .iter()
-        .map(|item| {
-            let code = item.get("code").and_then(|v| v.as_str()).unwrap_or("?");
-            let severity = item
-                .get("severity")
-                .and_then(|v| v.as_str())
-                .unwrap_or("error");
-            let message = item.get("message").and_then(|v| v.as_str()).unwrap_or("");
-            let location = item.get("location").and_then(|l| {
-                let file = l.get("file")?.as_str()?;
-                let line = l.get("start_line")?.as_u64()?;
-                let col = l.get("start_col").and_then(|v| v.as_u64()).unwrap_or(0);
-                Some(format!(" ({file}:{line}:{col})"))
+        .map(|d| {
+            let location = d.span.as_ref().and_then(|s| {
+                let file = s.file.as_deref()?;
+                let line = s.start_line?;
+                Some(format!(" ({file}:{line}:{})", s.start_col.unwrap_or(0)))
             });
             format!(
-                "{severity}[{code}]: {message}{}",
+                "{}[{}]: {}{}",
+                d.severity,
+                d.code,
+                d.message,
                 location.unwrap_or_default()
             )
         })

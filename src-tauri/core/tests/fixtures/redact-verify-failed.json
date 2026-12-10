@@ -1,0 +1,1 @@
+{"comments":0,"counts":{"card":1,"email":1},"exif_images":0,"metadata_keys":[],"other_scrubbed_images":0,"skipped_images":0,"verification":{"checks":["markdown.text_scan","markdown.embedded_data_uris"],"format":"markdown","leaks":[{"category":"EMAIL","detail":"Detected unredacted EMAIL match in output.","location":"markdown:output"}],"passed":false}}

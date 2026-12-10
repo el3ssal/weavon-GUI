@@ -81,6 +81,16 @@ pub const ALLOWED_LONG_FLAGS: &[&str] = &[
     // Redact (metadata preview/strip; verified v0.3.0 live, A1).
     "dry-run",
     "scrub-metadata",
+    // Deep redact/diff (verified v0.3.0 live, D): redact
+    // --report=json / --verify / --term=WORD / --pattern=GLOB /
+    // --ignore-case, diff --exit-code. All value-restricted below
+    // and category-restricted in validate_argv.
+    "report",
+    "verify",
+    "term",
+    "pattern",
+    "ignore-case",
+    "exit-code",
     // Arabic font setup + PDF glyph guard (verified v0.3.0 live, B):
     // setup --fonts list|arabic [--from DIR] --dir DIR, and
     // convert/build --data-dir=<abs> --fail-if-warnings.
@@ -225,6 +235,54 @@ pub fn validate_flag(flag: &str) -> Result<(), String> {
                 "only --format=json is allowed, got --format{}",
                 v.map(|v| format!("={v}")).unwrap_or_default()
             )),
+            // Deep tools (D): only the JSON redact report is exposed
+            // (counts only, verified live — no matched values).
+            ("report", v) if v != Some("json") => Err(format!(
+                "only --report=json is allowed, got --report{}",
+                v.map(|v| format!("={v}")).unwrap_or_default()
+            )),
+            // Boolean deep-tool flags: bare only — the engine rejects
+            // `=true` for these (exit 6, verified live v0.3.0), and a
+            // `=false` form must never silently disable a guard.
+            (
+                "verify" | "exit-code" | "ignore-case" | "dry-run" | "scrub-metadata"
+                | "no-word-level" | "stats" | "check" | "meta" | "ast" | "extensions" | "json"
+                | "no-check-files",
+                Some(v),
+            ) => Err(format!("only bare --{name} is allowed, got --{name}={v}")),
+            // Redact terms/patterns: `=value` form only, bounded, no
+            // control characters. The value is user-chosen text to
+            // REMOVE from a document; it is never logged by this app.
+            ("term" | "pattern", v) => match v {
+                Some(text) => validate_redact_needle(name, text),
+                None => Err(format!("--{name} requires ={name} text")),
+            },
+            // lint --disable: comma list of W001..W010 only (the
+            // engine exits 6 on unknown rules, verified live).
+            ("disable", v) => match v {
+                Some(list) => validate_disable_list(list),
+                None => Err("--disable requires =W001,W002 form".to_string()),
+            },
+            // fmt --columns: bounded width (engine accepts 0..huge;
+            // the app exposes a sane document range).
+            ("columns", v) => match v.and_then(|s| s.parse::<u32>().ok()) {
+                Some(n) if (20..=500).contains(&n) => Ok(()),
+                _ => Err("only --columns=<integer 20..500> is allowed".to_string()),
+            },
+            // diff --author/--date: `=value` form, bounded, no
+            // control characters; date shape checked in deep_tools.
+            ("author" | "date", v) => match v {
+                Some(text)
+                    if !text.trim().is_empty()
+                        && text.chars().count() <= 120
+                        && !text.chars().any(|c| c.is_control()) =>
+                {
+                    Ok(())
+                }
+                _ => Err(format!(
+                    "--{name} requires a non-empty ={name} value of at most 120 characters"
+                )),
+            },
             // audit --fail-on (dropped|degraded|any|never) shares the
             // flag name with lint (error|warning|never); the union is
             // allowed here and the audit category check in
@@ -286,6 +344,46 @@ fn enum_flag(name: &str, value: Option<&str>, allowed: &[&str]) -> Result<(), St
             other.map(|v| format!("={v}")).unwrap_or_default()
         )),
     }
+}
+
+/// One redact `--term=` / `--pattern=` needle: non-empty, bounded,
+/// no control characters (a newline can never match inside a block
+/// and would only hide a mistake).
+pub fn validate_redact_needle(kind: &str, text: &str) -> Result<(), String> {
+    if text.is_empty() || text.chars().count() > 200 || text.chars().any(|c| c.is_control()) {
+        return Err(format!(
+            "redact {kind} must be 1–200 characters with no control characters"
+        ));
+    }
+    Ok(())
+}
+
+/// lint `--disable` list: comma-separated rule codes `W001`..`W010`,
+/// no duplicates, at most all ten. The engine rejects unknown rules
+/// with exit 6 (verified live v0.3.0); rejecting here keeps the
+/// error in the app's own words.
+pub fn validate_disable_list(list: &str) -> Result<(), String> {
+    let mut seen: Vec<&str> = Vec::new();
+    for code in list.split(',') {
+        let valid = code.len() == 4
+            && code.starts_with('W')
+            && code[1..]
+                .parse::<u32>()
+                .is_ok_and(|n| (1..=10).contains(&n) && code[1..] == format!("{n:03}"));
+        if !valid {
+            return Err(format!(
+                "invalid lint rule {code:?} in --disable: known rules are W001..W010"
+            ));
+        }
+        if seen.contains(&code) {
+            return Err(format!("duplicate lint rule {code} in --disable"));
+        }
+        seen.push(code);
+    }
+    if seen.is_empty() {
+        return Err("--disable needs at least one rule code".to_string());
+    }
+    Ok(())
 }
 
 /// Format token shape (`markdown`, `html5`, `docx`…): lowercase
@@ -523,6 +621,155 @@ pub fn is_absolute_path_value(value: &str) -> bool {
         && (bytes[2] == b'\\' || bytes[2] == b'/')
 }
 
+/// Category gate for the deep-tool subcommands (D). `argv[0]` is the
+/// subcommand; positional paths are skipped (path checks live in the
+/// ops), every flag must be in the command's set with a valid value.
+/// Value rules reuse [`validate_flag`] on the `--name=value` form so
+/// there is one definition per flag.
+fn validate_deep_category(command: &str, argv: &[String]) -> Result<(), String> {
+    // (flag name, takes a value)
+    let allowed: &[(&str, bool)] = match command {
+        "redact" => &[
+            ("profile", true),
+            ("scrub-metadata", false),
+            ("term", true),
+            ("pattern", true),
+            ("ignore-case", false),
+            ("report", true),
+            ("dry-run", false),
+            ("verify", false),
+            ("output", true),
+            ("compat", true),
+        ],
+        "diff" => &[
+            ("to", true),
+            ("author", true),
+            ("date", true),
+            ("no-word-level", false),
+            ("stats", false),
+            ("exit-code", false),
+            ("output", true),
+            ("compat", true),
+        ],
+        "lint" => &[
+            ("diagnostics", true),
+            ("disable", true),
+            ("fail-on", true),
+            ("no-config", false),
+            ("compat", true),
+        ],
+        "fmt" => &[
+            ("check", false),
+            ("columns", true),
+            ("wrap", true),
+            ("compat", true),
+        ],
+        // inspect
+        _ => &[
+            ("extensions", false),
+            ("meta", false),
+            ("ast", false),
+            ("json", false),
+            ("compat", true),
+        ],
+    };
+    let mut i = 1;
+    while i < argv.len() {
+        let arg = &argv[i];
+        // Short flags this app builds: -o PATH (redact/diff), -t FMT (diff).
+        if arg == "-o" || arg == "-t" {
+            let name = if arg == "-o" { "output" } else { "to" };
+            if !allowed.iter().any(|(n, _)| *n == name) {
+                return Err(format!("flag {arg} is not allowed for {command}; refusing"));
+            }
+            let value = argv
+                .get(i + 1)
+                .ok_or_else(|| format!("{command} {arg} requires a value"))?;
+            if name == "to" {
+                validate_diff_format(value)?;
+            }
+            i += 2;
+            continue;
+        }
+        if !arg.starts_with('-') || arg == "-" {
+            i += 1; // positional path
+            continue;
+        }
+        let Some(long) = arg.strip_prefix("--") else {
+            return Err(format!("flag {arg} is not allowed for {command}; refusing"));
+        };
+        let (name, inline) = match long.split_once('=') {
+            Some((n, v)) => (n, Some(v.to_string())),
+            None => (long, None),
+        };
+        if FORBIDDEN_FLAGS.contains(&name) {
+            // Keep the named-reason rejection (A1 regression test):
+            // a forbidden flag is forbidden in every category.
+            return validate_flag(arg);
+        }
+        let Some((_, takes_value)) = allowed.iter().find(|(n, _)| *n == name) else {
+            return Err(format!(
+                "flag --{name} is not allowed for {command}; refusing"
+            ));
+        };
+        if *takes_value {
+            // Inline =value, or the separate-token form the older
+            // metadata argv uses (--profile metadata). The value
+            // token is consumed so a value starting with '-' (a
+            // redact term like "-secret") is not read as a flag.
+            let (value, advance) = match &inline {
+                Some(v) => (v.clone(), 1),
+                // Only the legacy `--profile metadata` separate form
+                // is accepted; every other value flag must use
+                // `--name=value`, so a missing value can never
+                // swallow the next flag as its value.
+                None if name == "profile" => (
+                    argv.get(i + 1)
+                        .cloned()
+                        .ok_or_else(|| format!("{command} --{name} requires a value"))?,
+                    2,
+                ),
+                None => {
+                    return Err(format!(
+                        "{command} --{name} requires the --{name}=value form; refusing"
+                    ));
+                }
+            };
+            match name {
+                "output" => {} // path validated by the op, not here
+                "to" => validate_diff_format(&value)?,
+                "fail-on" => enum_flag("fail-on", Some(&value), &["error", "warning", "never"])?,
+                _ => validate_flag(&format!("--{name}={value}"))?,
+            }
+            i += advance;
+        } else {
+            if inline.is_some() {
+                return Err(format!(
+                    "only bare --{name} is allowed for {command}; refusing"
+                ));
+            }
+            validate_flag(arg)?;
+            i += 1;
+        }
+    }
+    Ok(())
+}
+
+/// diff output formats (verified live v0.3.0): exactly the six the
+/// engine documents for `diff -t`.
+pub fn validate_diff_format(format: &str) -> Result<(), String> {
+    if matches!(
+        format,
+        "criticmarkup" | "html" | "markdown" | "docx" | "json" | "pdf"
+    ) {
+        Ok(())
+    } else {
+        Err(format!(
+            "diff format must be criticmarkup, html, markdown, docx, json or pdf, got {format}"
+        ))
+    }
+}
+
 /// Validate a whole argv slice: every token starting with `-` must pass
 /// [`validate_flag`]. Also rejects a bare `--` separator being smuggled in
 /// as a flag value (positional args after `--` are not used by this app).
@@ -595,6 +842,16 @@ pub fn validate_argv(argv: &[String]) -> Result<(), String> {
             return Err("audit requires --to FORMAT".to_string());
         }
         return Ok(());
+    }
+    // Deep-tool categories (D), same pattern as audit: each of
+    // redact/diff/lint/fmt/inspect accepts ONLY the flag shapes this
+    // app actually builds (verified live v0.3.0), even when a flag
+    // is generally allowlisted for conversion. In particular
+    // `fmt --write`/`-w` is refused here: the preview never writes.
+    if let Some(command) = argv.first().map(String::as_str)
+        && matches!(command, "redact" | "diff" | "lint" | "fmt" | "inspect")
+    {
+        return validate_deep_category(command, argv);
     }
     let mut i = 0;
     while i < argv.len() {
@@ -904,7 +1161,106 @@ mod tests {
         .map(|s| s.to_string())
         .collect();
         assert!(validate_argv(&argv).is_ok());
-        assert_eq!(ALLOWED_LONG_FLAGS.len(), 73);
+        // 73 + phase D: report, verify, term, pattern, ignore-case,
+        // exit-code (each value-restricted + category-restricted).
+        assert_eq!(ALLOWED_LONG_FLAGS.len(), 79);
+    }
+
+    #[test]
+    fn deep_tool_categories_reject_out_of_shape_flags() {
+        let argv = |parts: &[&str]| parts.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        // Shapes the app builds pass (hardening flags included).
+        for ok in [
+            argv(&[
+                "redact",
+                "/tmp/in.md",
+                "--profile=all",
+                "--term=Falcon",
+                "--pattern=EMP-\\d\\d\\d",
+                "--ignore-case",
+                "--scrub-metadata",
+                "--report=json",
+                "--dry-run",
+                "--compat=native",
+            ]),
+            argv(&[
+                "redact",
+                "/tmp/in.md",
+                "--profile=pii",
+                "--report=json",
+                "-o",
+                "/tmp/out.md",
+                "--verify",
+                "--compat=native",
+            ]),
+            argv(&[
+                "diff",
+                "/tmp/a.md",
+                "/tmp/b.md",
+                "-t",
+                "docx",
+                "--stats",
+                "--exit-code",
+                "--no-word-level",
+                "--author=Fake Author",
+                "--date=2026-01-02",
+                "-o",
+                "/tmp/d.docx",
+                "--compat=native",
+            ]),
+            argv(&[
+                "lint",
+                "/tmp/in.md",
+                "--diagnostics=sarif",
+                "--disable=W001,W010",
+                "--fail-on=never",
+                "--compat=native",
+                "--no-config",
+            ]),
+            argv(&[
+                "fmt",
+                "/tmp/in.md",
+                "--check",
+                "--wrap=auto",
+                "--columns=80",
+                "--compat=native",
+            ]),
+            argv(&["inspect", "/tmp/in.md", "--ast", "--compat=native"]),
+        ] {
+            assert!(validate_argv(&ok).is_ok(), "{ok:?}");
+        }
+        // Out-of-shape / dangerous / value-abusing argv is refused.
+        for bad in [
+            // fmt must never write from the preview.
+            argv(&["fmt", "/tmp/in.md", "--write"]),
+            argv(&["fmt", "/tmp/in.md", "-w"]),
+            argv(&["fmt", "/tmp/in.md", "--columns=0"]),
+            argv(&["fmt", "/tmp/in.md", "--wrap=bogus"]),
+            // Redact: only the JSON counts report; bare booleans.
+            argv(&["redact", "/tmp/in.md", "--report=text", "--dry-run"]),
+            argv(&["redact", "/tmp/in.md", "--verify=true", "-o", "/tmp/o.md"]),
+            argv(&["redact", "/tmp/in.md", "--term", "--dry-run"]),
+            argv(&["redact", "/tmp/in.md", "--profile=everything", "--dry-run"]),
+            argv(&["redact", "/tmp/in.md", "--offline", "--dry-run"]),
+            // Diff: six formats only, bare exit-code.
+            argv(&["diff", "/tmp/a.md", "/tmp/b.md", "-t", "latex"]),
+            argv(&["diff", "/tmp/a.md", "/tmp/b.md", "--exit-code=true"]),
+            argv(&["diff", "/tmp/a.md", "/tmp/b.md", "--standalone"]),
+            // Lint: rule codes and levels are narrowed to lint's own.
+            argv(&["lint", "/tmp/in.md", "--disable=W999"]),
+            argv(&["lint", "/tmp/in.md", "--disable=W001,W001"]),
+            argv(&["lint", "/tmp/in.md", "--fail-on=dropped"]),
+            argv(&["lint", "/tmp/in.md", "--offline"]),
+            argv(&["lint", "/tmp/in.md", "--diagnostics=human"]),
+            // Inspect: section flags only.
+            argv(&["inspect", "/tmp/in.md", "--meta=true"]),
+            argv(&["inspect", "/tmp/in.md", "--output=/tmp/o.txt"]),
+            // Forbidden stays forbidden in every category.
+            argv(&["lint", "/tmp/in.md", "--allow-network"]),
+            argv(&["diff", "/tmp/a.md", "/tmp/b.md", "--lua-filter=x.lua"]),
+        ] {
+            assert!(validate_argv(&bad).is_err(), "{bad:?} should be rejected");
+        }
     }
 
     #[test]
