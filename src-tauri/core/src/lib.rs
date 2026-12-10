@@ -43,6 +43,7 @@ pub mod backup;
 pub mod capabilities;
 pub mod citations;
 pub mod db;
+pub mod deep_tools;
 pub mod documents;
 pub mod engine;
 pub mod fonts;

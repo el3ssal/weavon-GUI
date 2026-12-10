@@ -1142,3 +1142,254 @@ fn convert_loss_report_never_blocks_and_invalid_options_fail_early() {
         job.error
     );
 }
+
+// ---------------------------------------------------------------------------
+// Phase D: deep redact / diff / lint / fmt / inspect (real engine)
+// ---------------------------------------------------------------------------
+
+#[test]
+fn redact_preview_counts_and_write_with_verify() {
+    use weavon_gui_core::deep_tools::redact_document;
+    use weavon_gui_core::models::RedactRequest;
+    let Some(engine) = engine_or_skip() else {
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let input = tmp.path().join("doc.md");
+    std::fs::write(
+        &input,
+        "---\ntitle: Fake Title\nauthor: Fake Person\n---\n# Heading\n\n\
+         Contact fake.user@example.com. Project Falcon, ID EMP-12345.\n",
+    )
+    .unwrap();
+    let base = RedactRequest {
+        input_path: input.display().to_string(),
+        profile: "all".to_string(),
+        terms: vec!["Falcon".to_string()],
+        patterns: vec!["EMP-\\d\\d\\d\\d\\d".to_string()],
+        ignore_case: false,
+        scrub_metadata: false,
+        verify: false,
+        output_path: None,
+    };
+    // Preview: counts only, writes nothing, no matched values anywhere.
+    let preview = redact_document(&engine, &base).unwrap();
+    let report = preview.report.expect("report parsed");
+    assert_eq!(report.counts.get("email"), Some(&1));
+    assert_eq!(report.counts.get("term"), Some(&1));
+    assert_eq!(report.counts.get("pattern"), Some(&1));
+    assert!(report.metadata_keys.contains(&"title".to_string()));
+    assert!(!preview.raw.contains("fake.user@example.com"));
+    assert!(preview.output_path.is_none());
+    // Write + verify: file published, verification passed, values gone.
+    let output = tmp.path().join("redacted.md");
+    let written = redact_document(
+        &engine,
+        &RedactRequest {
+            verify: true,
+            output_path: Some(output.display().to_string()),
+            ..base.clone()
+        },
+    )
+    .unwrap();
+    assert_eq!(written.exit_code, Some(0));
+    let verification = written
+        .report
+        .expect("report")
+        .verification
+        .expect("verification present");
+    assert!(verification.passed, "leaks: {:?}", verification.leaks);
+    let text = std::fs::read_to_string(&output).unwrap();
+    assert!(!text.contains("fake.user@example.com"));
+    assert!(!text.contains("Falcon"));
+    assert!(!text.contains("EMP-12345"));
+    // Output == input is refused before spawning (engine would obey).
+    let err = redact_document(
+        &engine,
+        &RedactRequest {
+            output_path: Some(input.display().to_string()),
+            ..base
+        },
+    )
+    .unwrap_err();
+    assert!(err.contains("same file"), "{err}");
+}
+
+#[test]
+fn diff_docx_export_and_differs_flag() {
+    use weavon_gui_core::deep_tools::run_diff_request;
+    use weavon_gui_core::models::DiffRequest;
+    let Some(engine) = engine_or_skip() else {
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let a = tmp.path().join("a.md");
+    let b = tmp.path().join("b.md");
+    std::fs::write(&a, "# Title\n\nThe quick brown fox jumps.\n").unwrap();
+    std::fs::write(&b, "# Title\n\nThe quick red fox leaps high.\n").unwrap();
+    let base = DiffRequest {
+        a_path: a.display().to_string(),
+        b_path: b.display().to_string(),
+        format: "criticmarkup".to_string(),
+        word_level: None,
+        author: None,
+        date: None,
+        output_path: None,
+    };
+    // Differing is a result, not an error; identical differs=false.
+    let result = run_diff_request(&engine, &base).unwrap();
+    assert!(result.differs);
+    assert_eq!(result.exit_code, Some(1));
+    assert!(result.output.contains("{~~brown~>red~~}"));
+    let same = run_diff_request(
+        &engine,
+        &DiffRequest {
+            b_path: a.display().to_string(),
+            ..base.clone()
+        },
+    )
+    .unwrap();
+    assert!(!same.differs);
+    assert_eq!(same.exit_code, Some(0));
+    // Word-level off: whole-block markers, no substitution spans.
+    let block = run_diff_request(
+        &engine,
+        &DiffRequest {
+            word_level: Some(false),
+            ..base.clone()
+        },
+    )
+    .unwrap();
+    assert!(block.output.contains("{--The quick brown fox jumps.--}"));
+    // docx tracked-changes export through the engine to a file.
+    let docx = tmp.path().join("diff.docx");
+    let exported = run_diff_request(
+        &engine,
+        &DiffRequest {
+            format: "docx".to_string(),
+            author: Some("Fake Author".to_string()),
+            date: Some("2026-01-02".to_string()),
+            output_path: Some(docx.display().to_string()),
+            ..base.clone()
+        },
+    )
+    .unwrap();
+    assert!(exported.differs);
+    assert_eq!(
+        exported.output_path.as_deref(),
+        Some(docx.display().to_string().as_str())
+    );
+    let bytes = std::fs::read(&docx).unwrap();
+    assert!(bytes.starts_with(b"PK"), "docx is a zip package");
+    // Exporting over an input is refused.
+    let err = run_diff_request(
+        &engine,
+        &DiffRequest {
+            format: "markdown".to_string(),
+            output_path: Some(b.display().to_string()),
+            ..base
+        },
+    )
+    .unwrap_err();
+    assert!(err.contains("same file"), "{err}");
+}
+
+#[test]
+fn lint_options_and_sarif_export() {
+    use weavon_gui_core::deep_tools::{lint_document_with_options, lint_sarif_export};
+    use weavon_gui_core::models::LintOptions;
+    let Some(engine) = engine_or_skip() else {
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let dirty = tmp.path().join("dirty.md");
+    std::fs::write(
+        &dirty,
+        "# Top\n\n### Skipped\n\n![](image.png)\n\n[click here](https://example.com)\n",
+    )
+    .unwrap();
+    let result = lint_document_with_options(&engine, &dirty, &LintOptions::default()).unwrap();
+    assert_eq!(result.exit_code, Some(1), "findings = exit 1, not an error");
+    let w001 = result
+        .diagnostics
+        .iter()
+        .find(|d| d.rule == "W001")
+        .expect("W001 present");
+    assert_eq!(w001.span.as_ref().and_then(|s| s.start_line), Some(3));
+    assert!(w001.help.is_some());
+    // Disabling W001 removes exactly that rule; fail-on never exits 0.
+    let filtered = lint_document_with_options(
+        &engine,
+        &dirty,
+        &LintOptions {
+            disabled_rules: vec!["W001".to_string()],
+            fail_on: Some("never".to_string()),
+        },
+    )
+    .unwrap();
+    assert_eq!(filtered.exit_code, Some(0));
+    assert!(filtered.diagnostics.iter().all(|d| d.rule != "W001"));
+    assert!(!filtered.diagnostics.is_empty());
+    // SARIF export writes a real SARIF 2.1.0 file.
+    let sarif_path = tmp.path().join("lint.sarif");
+    let exported =
+        lint_sarif_export(&engine, &dirty, &LintOptions::default(), &sarif_path).unwrap();
+    assert_eq!(exported.exit_code, Some(1));
+    let sarif: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&sarif_path).unwrap()).unwrap();
+    assert_eq!(sarif["version"], "2.1.0");
+    assert!(!sarif["runs"][0]["results"].as_array().unwrap().is_empty());
+}
+
+#[test]
+fn fmt_check_and_inspect_ast_sections() {
+    use weavon_gui_core::deep_tools::{format_preview_with_options, inspect_section};
+    use weavon_gui_core::models::FormatOptions;
+    let Some(engine) = engine_or_skip() else {
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let messy = tmp.path().join("messy.md");
+    std::fs::write(
+        &messy,
+        "#  Title\n\nSome text here that is quite long and should wrap around \
+         when columns are small enough yes indeed.\n",
+    )
+    .unwrap();
+    let preview = format_preview_with_options(&engine, &messy, &FormatOptions::default()).unwrap();
+    assert!(preview.changed);
+    assert!(preview.needs_format, "check_raw: {}", preview.check_raw);
+    // wrap=auto with narrow columns rewraps; check agrees it differs.
+    let wrapped = format_preview_with_options(
+        &engine,
+        &messy,
+        &FormatOptions {
+            wrap: Some("auto".to_string()),
+            columns: Some(40),
+        },
+    )
+    .unwrap();
+    assert!(wrapped.formatted.lines().all(|l| l.len() <= 44));
+    // A canonical file needs no formatting.
+    let clean = tmp.path().join("clean.md");
+    std::fs::write(&clean, &preview.formatted).unwrap();
+    let again = format_preview_with_options(&engine, &clean, &FormatOptions::default()).unwrap();
+    assert!(!again.changed);
+    assert!(!again.needs_format);
+    // Inspect sections: meta keys only, extensions, AST block tree.
+    let doc = tmp.path().join("doc.md");
+    std::fs::write(
+        &doc,
+        "---\ntitle: T\nauthor: A\n---\n# Head\n\nPara.\n\n- one\n- two\n",
+    )
+    .unwrap();
+    let meta = inspect_section(&engine, &doc, "meta").unwrap();
+    assert_eq!(meta.items, vec!["author", "title"]);
+    let extensions = inspect_section(&engine, &doc, "extensions").unwrap();
+    assert!(extensions.items.iter().any(|e| e == "pipe_tables"));
+    let ast = inspect_section(&engine, &doc, "ast").unwrap();
+    let labels: Vec<&str> = ast.ast.iter().map(|l| l.label.as_str()).collect();
+    assert!(labels.contains(&"Header"), "{labels:?}");
+    assert!(labels.contains(&"BulletList"), "{labels:?}");
+    assert!(ast.ast.iter().any(|l| l.label == "Plain" && l.depth == 1));
+}
