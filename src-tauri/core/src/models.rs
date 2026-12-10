@@ -1521,6 +1521,100 @@ pub struct RenderCitationsResult {
     pub truncated_stderr: bool,
 }
 
+/// One `.bib` file in the citation library (item 13): its parsed keys
+/// and the keys defined more than once inside this one file.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CitationLibraryFile {
+    pub path: String,
+    pub keys: Vec<CitationKey>,
+    pub duplicate_keys: Vec<String>,
+}
+
+/// An external-identifier citation (`@doi:…`, `@arxiv:…`, `@pmid:…`,
+/// `@isbn:…`) the engine can resolve through its citations lockfile.
+/// `service_host` is the ONLY host the identifier is sent to, and only
+/// during a consented `--resolve-citations=update` run.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExternalCitation {
+    /// Full key as written, e.g. `doi:10.1000/xyz123`.
+    pub key: String,
+    /// `doi` | `arxiv` | `pmid` | `isbn`.
+    pub kind: String,
+    pub identifier: String,
+    pub service_host: String,
+    pub in_lockfile: bool,
+}
+
+/// Cross-check of a document against the `.bib` library (item 13).
+/// Purely local: nothing is fetched and nothing is written.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CitationCheck {
+    pub library: Vec<CitationLibraryFile>,
+    /// Every distinct key cited in the document, in first-use order.
+    pub document_keys: Vec<String>,
+    /// Cited keys no library file defines (external keys excluded —
+    /// those resolve through the lockfile, not a `.bib`).
+    pub missing_keys: Vec<String>,
+    /// Keys defined more than once across the whole library.
+    pub duplicate_keys: Vec<String>,
+    /// Library keys the document never cites.
+    pub unused_keys: Vec<String>,
+    pub external: Vec<ExternalCitation>,
+}
+
+/// One entry of the engine citations lockfile, for display. Fields are
+/// best-effort: the lockfile stores bounded CSL fields, not full CSL.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CitationLockfileEntry {
+    pub key: String,
+    pub kind: Option<String>,
+    pub entry_type: Option<String>,
+    pub title: Option<String>,
+    pub author: Option<String>,
+    pub year: Option<String>,
+}
+
+/// The citations lockfile as read from disk (item 13). `exists` is
+/// false for a path the engine has not created yet (an update run
+/// creates it); reading never creates or modifies the file.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CitationLockfile {
+    pub path: String,
+    pub exists: bool,
+    pub version: Option<u64>,
+    pub entries: Vec<CitationLockfileEntry>,
+}
+
+/// What a consented update WOULD do, shown before any network use:
+/// which identifiers would be sent to which service, and which file
+/// would be written. Building the plan touches neither network nor disk.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CitationUpdatePlan {
+    pub input_path: String,
+    pub lockfile_path: String,
+    pub lockfile_exists: bool,
+    /// External citations missing from the lockfile — exactly the
+    /// identifiers an update run would send out, one request each.
+    pub to_fetch: Vec<ExternalCitation>,
+    /// External citations already locked; an update never re-fetches them.
+    pub already_locked: Vec<ExternalCitation>,
+}
+
+/// Deep citeproc render request (item 13). `resolve_mode` is
+/// `off` | `lockfile` (read-only, offline) | `update` (network, only
+/// with `network_confirmed` — explicit per-operation consent).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RenderCitationsRequest {
+    pub input_path: String,
+    pub bib_paths: Vec<String>,
+    pub csl_path: Option<String>,
+    pub lockfile_path: Option<String>,
+    pub resolve_mode: String,
+    pub network_confirmed: bool,
+    pub to_format: String,
+    pub output_path: String,
+}
+
 /// One regex match with line/column context (line and column are 1-based).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RegexMatch {

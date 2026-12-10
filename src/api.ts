@@ -446,6 +446,66 @@ export interface RenderCitationsResult {
   truncated_stderr?: boolean;
 }
 
+export interface CitationLibraryFile {
+  path: string;
+  keys: CitationKey[];
+  duplicate_keys: string[];
+}
+
+export interface ExternalCitation {
+  key: string;
+  kind: string;
+  identifier: string;
+  service_host: string;
+  in_lockfile: boolean;
+}
+
+export interface CitationCheck {
+  library: CitationLibraryFile[];
+  document_keys: string[];
+  missing_keys: string[];
+  duplicate_keys: string[];
+  unused_keys: string[];
+  external: ExternalCitation[];
+}
+
+export interface CitationLockfileEntry {
+  key: string;
+  kind: string | null;
+  entry_type: string | null;
+  title: string | null;
+  author: string | null;
+  year: string | null;
+}
+
+export interface CitationLockfile {
+  path: string;
+  exists: boolean;
+  version: number | null;
+  entries: CitationLockfileEntry[];
+}
+
+export interface CitationUpdatePlan {
+  input_path: string;
+  lockfile_path: string;
+  lockfile_exists: boolean;
+  to_fetch: ExternalCitation[];
+  already_locked: ExternalCitation[];
+}
+
+export type CitationResolveMode = "off" | "lockfile" | "update";
+
+export interface RenderCitationsRequest {
+  input_path: string;
+  bib_paths: string[];
+  csl_path: string | null;
+  lockfile_path: string | null;
+  resolve_mode: CitationResolveMode;
+  network_confirmed: boolean;
+  to_format: string;
+  output_path: string;
+}
+
 export interface RegexMatch {
   line: number;
   column: number;
@@ -1210,6 +1270,18 @@ export const api = {
       to_format,
       output_path,
     }),
+
+  citationCheck: (
+    input_path: string,
+    bib_paths: string[],
+    lockfile_path: string | null,
+  ) => invoke<CitationCheck>("citation_check", { input_path, bib_paths, lockfile_path }),
+  citationLockfile: (lockfile_path: string) =>
+    invoke<CitationLockfile>("citation_lockfile", { lockfile_path }),
+  citationUpdatePlan: (input_path: string, lockfile_path: string) =>
+    invoke<CitationUpdatePlan>("citation_update_plan", { input_path, lockfile_path }),
+  renderCitationsDeep: (req: RenderCitationsRequest) =>
+    invoke<RenderCitationsResult>("render_citations_deep", { req }),
 
   /* --- Phase 3: regex / metadata / sanitize --- */
   regexPreview: (path: string, pattern: string, replacement: string) =>

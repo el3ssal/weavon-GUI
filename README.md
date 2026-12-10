@@ -120,7 +120,13 @@ hotkey, real-key AI).
   reports itself unavailable and shows the setup steps instead of dead
   controls. Verified on the owner's Windows PC on 2026-12-08 (Tesseract
   detected; Arabic tessdata still to install there).
-- **Citations, regex tools, metadata stripping, sanitization, repo-to-document
+- **Deep citeproc** — a multi-file `.bib` library with a local
+  missing/duplicate/unused check, optional `.csl`, and the citations
+  lockfile for DOI/arXiv/PMID/ISBN keys: read-only offline lockfile
+  mode, and updates that fetch only missing identifiers after a
+  consent dialog naming each identifier and its service. See
+  `docs/CITEPROC.md`.
+- **Regex tools, metadata stripping, sanitization, repo-to-document
   packaging, publishing / print preview** — implemented with documented limits.
 - **AI review** — real OpenAI-compatible providers (OpenAI, OpenRouter,
   Groq, Together, or a local Ollama/LM Studio endpoint) with your own API

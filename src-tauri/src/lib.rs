@@ -26,20 +26,20 @@ use weavon_gui_core::live::{
 use weavon_gui_core::mobile::plugins::{Permission, PluginManifest, PolicyDecision, PolicyStore};
 use weavon_gui_core::models::{
     AiDiagnostics, AiEditDecision, AiEditPreview, AiKeyStatus, AiProvider, AuditRequest,
-    AuditResult, BackupSummary, BuildRequest, Capabilities, ChunkRequest, CitationInsertResult,
-    CitationKey, Collection, ConvertRequest, DiffRequest, DiffResult, DoctorResult,
-    DocumentContent, DocumentLinksResult, EmitLlmsTxtRequest, EmitLlmsTxtResult, EngineStatus,
-    EngineTemplate, ExtractAssetsResult, ExtractRequest, ExtractResult, FormatOptions,
-    FormatPreviewResult, Frontmatter, FrontmatterField, Heading, HotkeyStatus, InspectResult,
-    InspectSectionResult, Job, LibraryItem, LintOptions, LintResult, LlmsTxtResult,
-    MailMergeRequest, MailMergeResult, MergeRequest, MetadataPreview, MetadataStripResult,
-    OcrDiagnostics, OcrRequest, PackageRepoRequest, PdfDiagnostics, Preset, PreviewResult,
-    PrintPreview, ProjectBuildRequest, ProjectInfo, PublishExportRequest, PublishTarget,
-    RecentFile, RedactRequest, RedactResult, RegexApplyResult, RegexPreviewResult,
-    RenderCitationsResult, RenderPreviewRequest, SanitizeResult, SarifExportResult,
-    SavePresetRequest, ScaffoldResult, SearchIndexStats, SearchResult, Settings, SnapshotInfo,
-    SplitRequest, TextFileContent, TtsDiagnostics, UserTemplate, WatchEvent, WatchFolder,
-    WorkflowDef,
+    AuditResult, BackupSummary, BuildRequest, Capabilities, ChunkRequest, CitationCheck,
+    CitationInsertResult, CitationKey, CitationLockfile, CitationUpdatePlan, Collection,
+    ConvertRequest, DiffRequest, DiffResult, DoctorResult, DocumentContent, DocumentLinksResult,
+    EmitLlmsTxtRequest, EmitLlmsTxtResult, EngineStatus, EngineTemplate, ExtractAssetsResult,
+    ExtractRequest, ExtractResult, FormatOptions, FormatPreviewResult, Frontmatter,
+    FrontmatterField, Heading, HotkeyStatus, InspectResult, InspectSectionResult, Job, LibraryItem,
+    LintOptions, LintResult, LlmsTxtResult, MailMergeRequest, MailMergeResult, MergeRequest,
+    MetadataPreview, MetadataStripResult, OcrDiagnostics, OcrRequest, PackageRepoRequest,
+    PdfDiagnostics, Preset, PreviewResult, PrintPreview, ProjectBuildRequest, ProjectInfo,
+    PublishExportRequest, PublishTarget, RecentFile, RedactRequest, RedactResult, RegexApplyResult,
+    RegexPreviewResult, RenderCitationsRequest, RenderCitationsResult, RenderPreviewRequest,
+    SanitizeResult, SarifExportResult, SavePresetRequest, ScaffoldResult, SearchIndexStats,
+    SearchResult, Settings, SnapshotInfo, SplitRequest, TextFileContent, TtsDiagnostics,
+    UserTemplate, WatchEvent, WatchFolder, WorkflowDef,
 };
 use weavon_gui_core::now_iso;
 use weavon_gui_core::portable::PortableStatus;
@@ -1409,6 +1409,48 @@ fn render_with_citations(
     )
 }
 
+/// Deep citeproc (item 13): local cross-check, lockfile display,
+/// update plan for the consent dialog, and the deep render. The
+/// check/plan/lockfile reads touch neither network nor writes; the
+/// render's update mode refuses without per-operation consent.
+#[tauri::command]
+fn citation_check(
+    input_path: String,
+    bib_paths: Vec<String>,
+    lockfile_path: Option<String>,
+) -> Result<CitationCheck, String> {
+    let bibs: Vec<PathBuf> = bib_paths.iter().map(PathBuf::from).collect();
+    weavon_gui_core::citations::check_citations(
+        PathBuf::from(&input_path).as_path(),
+        &bibs,
+        lockfile_path.as_deref().map(PathBuf::from).as_deref(),
+    )
+}
+
+#[tauri::command]
+fn citation_lockfile(lockfile_path: String) -> Result<CitationLockfile, String> {
+    weavon_gui_core::citations::read_lockfile(PathBuf::from(&lockfile_path).as_path())
+}
+
+#[tauri::command]
+fn citation_update_plan(
+    input_path: String,
+    lockfile_path: String,
+) -> Result<CitationUpdatePlan, String> {
+    weavon_gui_core::citations::citation_update_plan(
+        PathBuf::from(&input_path).as_path(),
+        PathBuf::from(&lockfile_path).as_path(),
+    )
+}
+
+#[tauri::command]
+fn render_citations_deep(
+    state: tauri::State<'_, AppState>,
+    req: RenderCitationsRequest,
+) -> Result<RenderCitationsResult, String> {
+    weavon_gui_core::citations::render_citations_deep(state.manager.engine(), &req)
+}
+
 #[tauri::command]
 fn regex_preview(
     path: String,
@@ -2059,6 +2101,10 @@ pub fn run() {
             citation_keys,
             insert_citation,
             render_with_citations,
+            citation_check,
+            citation_lockfile,
+            citation_update_plan,
+            render_citations_deep,
             regex_preview,
             regex_apply,
             metadata_preview,

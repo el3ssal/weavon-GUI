@@ -158,6 +158,15 @@ pub const ALLOWED_LONG_FLAGS: &[&str] = &[
     // itself, so those flags can never reach the engine.
     "interval",
     "port",
+    // Deep citeproc (verified v0.3.0 live, item 13):
+    // --resolve-citations=lockfile|update with
+    // --citations-lockfile=<absolute .json>. `off` is the engine
+    // default and is never built, so it is refused below; `update`
+    // is the only network path and additionally requires the
+    // consented-citation-update spawn policy (engine.rs) — the
+    // allowlist alone can never turn the network on.
+    "resolve-citations",
+    "citations-lockfile",
 ];
 
 /// Allowed single-dash short flags.
@@ -474,6 +483,29 @@ pub fn validate_flag(flag: &str) -> Result<(), String> {
             ("strict" | "sandbox" | "keep-going", Some(v)) => {
                 Err(format!("only bare --{name} is allowed, got --{name}={v}"))
             }
+            // Deep citeproc (item 13): =value form only. `off` is
+            // refused — it is the engine default, and building it
+            // would only hide which mode a render actually used.
+            ("resolve-citations", v) => enum_flag("resolve-citations", v, &["lockfile", "update"]),
+            // Absolute .json only: the engine default lockfile path
+            // is cwd-relative, which must never decide where citation
+            // data is read from or written to.
+            ("citations-lockfile", v) => match v {
+                Some(path)
+                    if is_absolute_path_value(path)
+                        && Path::new(path)
+                            .extension()
+                            .is_some_and(|e| e.eq_ignore_ascii_case("json")) =>
+                {
+                    Ok(())
+                }
+                _ => Err("only --citations-lockfile=<absolute .json path> is allowed".to_string()),
+            },
+            // citeproc is a bare boolean; =false would silently
+            // disable the rendering the user asked for.
+            ("citeproc", Some(v)) => Err(format!(
+                "only bare --citeproc is allowed, got --citeproc={v}"
+            )),
             // `--ocr` never passes the generic gate: the only legal
             // shape is the backend-built fixed command inside the
             // extract category, checked by `validate_ocr_command`.
@@ -1769,6 +1801,129 @@ fn validate_preview_category(argv: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// Cross-flag rules for deep citeproc (item 13), checked on the
+/// default-conversion path (the only argv shape that may carry these
+/// flags — category gates reject them everywhere else, and this
+/// helper rejects them for the remaining subcommands):
+/// - `--resolve-citations` and `--citations-lockfile` only together,
+///   and only with `--citeproc` (the app always pairs them; resolving
+///   without rendering would fetch/write for nothing).
+/// - No duplicates except `--bibliography`, which the engine merges
+///   across repeats (verified live v0.3.0: two .bib files both
+///   resolve) — capped at 16 files.
+/// - Bibliography/CSL values are absolute local paths with the
+///   expected extension, in separate or `=` form. A URL bibliography
+///   is refused here even though the engine could fetch one.
+fn validate_citation_flags(argv: &[String]) -> Result<(), String> {
+    let first = argv.first().map(String::as_str).unwrap_or("");
+    let mut citeproc = 0usize;
+    let mut resolve = 0usize;
+    let mut lockfile = 0usize;
+    let mut bibliography = 0usize;
+    let mut csl = 0usize;
+    let mut i = 0;
+    while i < argv.len() {
+        let arg = &argv[i];
+        let Some(long) = arg.strip_prefix("--") else {
+            i += 1;
+            continue;
+        };
+        let (name, inline) = match long.split_once('=') {
+            Some((n, v)) => (n, Some(v.to_string())),
+            None => (long, None),
+        };
+        match name {
+            "citeproc" | "resolve-citations" | "citations-lockfile" | "bibliography" | "csl" => {
+                if first != "convert"
+                    && matches!(
+                        first,
+                        "chunk"
+                            | "diff"
+                            | "lint"
+                            | "fmt"
+                            | "inspect"
+                            | "init"
+                            | "redact"
+                            | "doctor"
+                            | "setup"
+                            | "audit"
+                            | "extract"
+                            | "merge"
+                            | "build"
+                            | "watch"
+                            | "preview"
+                    )
+                {
+                    return Err(format!(
+                        "flag --{name} is only allowed for conversion; refusing"
+                    ));
+                }
+                match name {
+                    "citeproc" => citeproc += 1,
+                    "resolve-citations" => resolve += 1,
+                    "citations-lockfile" => lockfile += 1,
+                    "csl" => csl += 1,
+                    _ => bibliography += 1,
+                }
+                if matches!(name, "bibliography" | "csl") {
+                    let value = match &inline {
+                        Some(v) => v.clone(),
+                        None => argv
+                            .get(i + 1)
+                            .cloned()
+                            .ok_or_else(|| format!("--{name} requires a path value"))?,
+                    };
+                    let extensions: &[&str] = if name == "csl" {
+                        &["csl"]
+                    } else {
+                        &["bib", "bibtex", "json", "yaml", "yml"]
+                    };
+                    let ok = is_absolute_path_value(&value)
+                        && Path::new(&value)
+                            .extension()
+                            .is_some_and(|e| extensions.iter().any(|x| e.eq_ignore_ascii_case(x)));
+                    if !ok {
+                        return Err(format!(
+                            "only --{name}=<absolute local .{} path> is allowed; URLs are refused",
+                            extensions.join("/.")
+                        ));
+                    }
+                    if inline.is_none() {
+                        i += 1;
+                    }
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    if citeproc > 1 || resolve > 1 || lockfile > 1 || csl > 1 {
+        return Err(
+            "duplicate --citeproc/--resolve-citations/--citations-lockfile/--csl; refusing"
+                .to_string(),
+        );
+    }
+    if bibliography > 16 {
+        return Err("at most 16 --bibliography files are allowed; refusing".to_string());
+    }
+    if resolve > 0 && lockfile == 0 {
+        return Err(
+            "--resolve-citations requires --citations-lockfile=<absolute .json path>; refusing"
+                .to_string(),
+        );
+    }
+    if lockfile > 0 && resolve == 0 {
+        return Err(
+            "--citations-lockfile requires --resolve-citations=lockfile|update; refusing"
+                .to_string(),
+        );
+    }
+    if resolve > 0 && citeproc == 0 {
+        return Err("--resolve-citations requires --citeproc; refusing".to_string());
+    }
+    Ok(())
+}
+
 /// Validate a whole argv slice: every token starting with `-` must pass
 /// [`validate_flag`]. Also rejects a bare `--` separator being smuggled in
 /// as a flag value (positional args after `--` are not used by this app).
@@ -1882,6 +2037,7 @@ pub fn validate_argv(argv: &[String]) -> Result<(), String> {
     if argv.first().map(String::as_str) == Some("preview") {
         return validate_preview_category(argv);
     }
+    validate_citation_flags(argv)?;
     let mut i = 0;
     while i < argv.len() {
         let arg = &argv[i];
@@ -2531,8 +2687,10 @@ mod tests {
         // + item 10: target, cache-dir, clean-output, verbose,
         // trust-config (build category + recorded trust only)
         // + item 11: interval, port (live watch/preview;
-        // --open/--once/--max-rebuilds stay off the list).
-        assert_eq!(ALLOWED_LONG_FLAGS.len(), 96);
+        // --open/--once/--max-rebuilds stay off the list)
+        // + item 13: resolve-citations, citations-lockfile
+        // (value-restricted; update additionally policy-gated).
+        assert_eq!(ALLOWED_LONG_FLAGS.len(), 98);
         assert_eq!(FORBIDDEN_FLAGS.len(), 5);
     }
 
@@ -3258,5 +3416,113 @@ mod tests {
             ..base
         };
         assert!(validate_convert_options(&req).is_err());
+    }
+    #[test]
+    fn citation_lockfile_flags_are_value_and_shape_restricted() {
+        let argv = |parts: &[&str]| parts.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        // Legal shapes: repeated bibliography merges (verified live),
+        // lockfile read-only and update, absolute paths only.
+        for ok in [
+            argv(&[
+                "/tmp/in.md",
+                "--citeproc",
+                "--bibliography",
+                "/tmp/a.bib",
+                "--bibliography=/tmp/b.bib",
+                "--csl",
+                "/tmp/s.csl",
+                "--resolve-citations=lockfile",
+                "--citations-lockfile=/tmp/weavon-citations.lock.json",
+                "-t",
+                "html",
+                "-o",
+                "/tmp/out.html",
+            ]),
+            argv(&[
+                "/tmp/in.md",
+                "--citeproc",
+                "--resolve-citations=update",
+                "--citations-lockfile=/tmp/lock.json",
+                "-t",
+                "html",
+                "-o",
+                "/tmp/out.html",
+            ]),
+        ] {
+            assert!(validate_argv(&ok).is_ok(), "{ok:?}");
+        }
+        for bad in [
+            // off is the engine default; never built, refused.
+            argv(&[
+                "/tmp/in.md",
+                "--citeproc",
+                "--resolve-citations=off",
+                "--citations-lockfile=/tmp/lock.json",
+            ]),
+            // Bare / separate-value resolve form.
+            argv(&[
+                "/tmp/in.md",
+                "--citeproc",
+                "--resolve-citations",
+                "update",
+                "--citations-lockfile=/tmp/lock.json",
+            ]),
+            // Resolve without lockfile (cwd-relative default) refused.
+            argv(&["/tmp/in.md", "--citeproc", "--resolve-citations=update"]),
+            // Lockfile without resolve refused.
+            argv(&[
+                "/tmp/in.md",
+                "--citeproc",
+                "--citations-lockfile=/tmp/lock.json",
+            ]),
+            // Resolve without citeproc refused (app always pairs them).
+            argv(&[
+                "/tmp/in.md",
+                "--resolve-citations=lockfile",
+                "--citations-lockfile=/tmp/lock.json",
+            ]),
+            // Relative lockfile / wrong extension refused.
+            argv(&[
+                "/tmp/in.md",
+                "--citeproc",
+                "--resolve-citations=lockfile",
+                "--citations-lockfile=lock.json",
+            ]),
+            argv(&[
+                "/tmp/in.md",
+                "--citeproc",
+                "--resolve-citations=lockfile",
+                "--citations-lockfile=/tmp/lock.yaml",
+            ]),
+            // URL bibliography refused (engine could fetch it).
+            argv(&[
+                "/tmp/in.md",
+                "--citeproc",
+                "--bibliography",
+                "https://example.com/refs.bib",
+            ]),
+            // Relative bibliography / CSL refused.
+            argv(&["/tmp/in.md", "--citeproc", "--bibliography", "refs.bib"]),
+            argv(&["/tmp/in.md", "--citeproc", "--csl=/tmp/style.txt"]),
+            // Duplicates refused.
+            argv(&["/tmp/in.md", "--citeproc", "--citeproc"]),
+            argv(&[
+                "/tmp/in.md",
+                "--citeproc",
+                "--resolve-citations=lockfile",
+                "--resolve-citations=update",
+                "--citations-lockfile=/tmp/lock.json",
+            ]),
+            // Not on subcommands.
+            argv(&[
+                "setup",
+                "--citeproc",
+                "--resolve-citations=update",
+                "--citations-lockfile=/tmp/lock.json",
+            ]),
+            argv(&["chunk", "/tmp/in.md", "--citeproc"]),
+        ] {
+            assert!(validate_argv(&bad).is_err(), "{bad:?} should be refused");
+        }
     }
 }

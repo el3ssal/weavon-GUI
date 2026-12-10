@@ -357,6 +357,13 @@ pub enum NetworkPolicy {
     /// download. Only valid for `setup`; rejected for any other
     /// command so it can never become a general network bypass.
     ConsentedDownload,
+    /// Explicit per-operation user consent for a citation lockfile
+    /// update (item 13). Only valid for a conversion argv carrying
+    /// `--resolve-citations=update`; rejected for anything else so
+    /// it can never become a general network bypass. The consent
+    /// dialog lists every identifier and the service it goes to;
+    /// the standing Settings policy is untouched.
+    ConsentedCitationUpdate,
 }
 
 /// A resolved Weavon engine binary. Clones share the network policy
@@ -483,10 +490,18 @@ impl Engine {
                 "consented-download network policy is only valid for engine setup".to_string(),
             );
         }
+        if policy == NetworkPolicy::ConsentedCitationUpdate
+            && !args.iter().any(|a| a == "--resolve-citations=update")
+        {
+            return Err(
+                "consented citation-update network policy is only valid with                  --resolve-citations=update"
+                    .to_string(),
+            );
+        }
         let allow_network = match policy {
             NetworkPolicy::Inherit => self.allow_network(),
             NetworkPolicy::ForceOffline => false,
-            NetworkPolicy::ConsentedDownload => true,
+            NetworkPolicy::ConsentedDownload | NetworkPolicy::ConsentedCitationUpdate => true,
         };
         let mut argv = crate::argv::hardened(args, allow_network);
         // Font packs live under <data_dir>/fonts; convert/build (and
@@ -519,7 +534,10 @@ impl Engine {
             }
         }
         if allow_network {
-            if policy == NetworkPolicy::ConsentedDownload {
+            if matches!(
+                policy,
+                NetworkPolicy::ConsentedDownload | NetworkPolicy::ConsentedCitationUpdate
+            ) {
                 cmd.env_remove("WEAVON_OFFLINE");
             }
         } else {
@@ -998,5 +1016,42 @@ mod tests {
             .command_with_policy(&setup, NetworkPolicy::ForceOffline)
             .unwrap();
         assert!(env_of(&cmd).contains(&("WEAVON_OFFLINE".to_string(), Some("1".to_string()))));
+    }
+    #[test]
+    fn citation_update_policy_only_valid_with_update_flag() {
+        // The consented network policy can never become a general
+        // bypass: without --resolve-citations=update it is refused
+        // before spawn, exactly like the font-download policy.
+        let engine = Engine::from_path(PathBuf::from("/nonexistent/weavon"));
+        let err = engine
+            .run_with_policy(
+                &[
+                    "/tmp/in.md".to_string(),
+                    "-t".to_string(),
+                    "html".to_string(),
+                ],
+                QUICK_TIMEOUT,
+                NetworkPolicy::ConsentedCitationUpdate,
+            )
+            .unwrap_err();
+        assert!(err.contains("only valid with"), "{err}");
+        // With the flag, the gate passes and only the spawn fails.
+        let err = engine
+            .run_with_policy(
+                &[
+                    "/tmp/in.md".to_string(),
+                    "--citeproc".to_string(),
+                    "--resolve-citations=update".to_string(),
+                    "--citations-lockfile=/tmp/lock.json".to_string(),
+                    "-t".to_string(),
+                    "html".to_string(),
+                    "-o".to_string(),
+                    "/tmp/out.html".to_string(),
+                ],
+                QUICK_TIMEOUT,
+                NetworkPolicy::ConsentedCitationUpdate,
+            )
+            .unwrap_err();
+        assert!(err.contains("failed to start engine"), "{err}");
     }
 }
