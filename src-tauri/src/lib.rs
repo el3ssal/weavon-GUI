@@ -23,17 +23,17 @@ use weavon_gui_core::jobs::{self, JobManager};
 use weavon_gui_core::mobile::plugins::{Permission, PluginManifest, PolicyDecision, PolicyStore};
 use weavon_gui_core::models::{
     AiDiagnostics, AiEditDecision, AiEditPreview, AiKeyStatus, AiProvider, AuditRequest,
-    AuditResult, BackupSummary,
-    BuildRequest, Capabilities, ChunkRequest, CitationInsertResult, CitationKey, Collection,
-    ConvertRequest, DiffRequest, DiffResult, DoctorResult, DocumentContent, DocumentLinksResult,
-    EngineStatus, EngineTemplate, ExtractAssetsResult, FormatPreviewResult, Frontmatter,
-    FrontmatterField, Heading, HotkeyStatus, InspectResult, Job, LibraryItem, LintResult,
-    LlmsTxtResult, MergeRequest, MetadataPreview, MetadataStripResult, OcrDiagnostics, OcrRequest,
-    PackageRepoRequest, PdfDiagnostics, Preset, PreviewResult, PrintPreview, PublishExportRequest,
-    PublishTarget, RecentFile, RegexApplyResult, RegexPreviewResult, RenderCitationsResult,
-    RenderPreviewRequest, SanitizeResult, SavePresetRequest, ScaffoldResult, SearchIndexStats,
-    SearchResult, Settings, SnapshotInfo, SplitRequest, TextFileContent, TtsDiagnostics,
-    UserTemplate, WatchEvent, WatchFolder, WorkflowDef,
+    AuditResult, BackupSummary, BuildRequest, Capabilities, ChunkRequest, CitationInsertResult,
+    CitationKey, Collection, ConvertRequest, DiffRequest, DiffResult, DoctorResult,
+    DocumentContent, DocumentLinksResult, EngineStatus, EngineTemplate, ExtractAssetsResult,
+    FormatPreviewResult, Frontmatter, FrontmatterField, Heading, HotkeyStatus, InspectResult, Job,
+    LibraryItem, LintResult, LlmsTxtResult, MergeRequest, MetadataPreview, MetadataStripResult,
+    OcrDiagnostics, OcrRequest, PackageRepoRequest, PdfDiagnostics, Preset, PreviewResult,
+    PrintPreview, PublishExportRequest, PublishTarget, RecentFile, RegexApplyResult,
+    RegexPreviewResult, RenderCitationsResult, RenderPreviewRequest, SanitizeResult,
+    SavePresetRequest, ScaffoldResult, SearchIndexStats, SearchResult, Settings, SnapshotInfo,
+    SplitRequest, TextFileContent, TtsDiagnostics, UserTemplate, WatchEvent, WatchFolder,
+    WorkflowDef,
 };
 use weavon_gui_core::now_iso;
 use weavon_gui_core::portable::PortableStatus;
