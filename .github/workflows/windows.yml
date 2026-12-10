@@ -85,7 +85,7 @@ jobs:
         uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           toolchain: "1.100.1"
-          components: rustfmt
+          components: rustfmt, clippy
 
       # NOTE: `npm ci` requires package-lock.json in the repo (committed
       # since a31f800). Do NOT silently switch to `npm install` here: that
@@ -163,6 +163,8 @@ jobs:
 
       - name: Rust formatting
         run: cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
+      - name: Rust clippy
+        run: cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 
       # --locked: fail if Cargo.lock is out of date with Cargo.toml, so CI
       # uses exactly the pinned versions (the lockfile is committed).
