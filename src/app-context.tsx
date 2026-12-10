@@ -28,6 +28,7 @@ export type PageId =
   | "extract"
   | "mail-merge"
   | "project"
+  | "live"
   | "inspect"
   | "history"
   | "editor"

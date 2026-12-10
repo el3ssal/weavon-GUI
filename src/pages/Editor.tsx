@@ -10,6 +10,7 @@ import {
   type FrontmatterField,
   type Heading,
   type Job,
+  type LiveSession,
   type SnapshotInfo,
 } from "../api";
 import { useApp } from "../app-context";
@@ -72,6 +73,72 @@ export function Editor() {
   const [citeBusyKey, setCiteBusyKey] = useState<string | null>(null);
 
   const loadToken = useRef(0);
+
+  /* Live preview (item 11): engine preview session for the open
+   * file, with editor→preview scroll sync on cursor move and a
+   * preview→editor cursor readout. The session is backend-owned;
+   * leaving this page does not stop it (stop here or in Live). */
+  const [liveSession, setLiveSession] = useState<LiveSession | null>(null);
+  // The editor path the session was started for (the backend
+  // canonicalizes its own copy, so compare against this).
+  const [liveForPath, setLiveForPath] = useState<string | null>(null);
+  const [liveBusy, setLiveBusy] = useState(false);
+  const [liveCursorLine, setLiveCursorLine] = useState<number | null>(null);
+  const liveSyncTimer = useRef<number | undefined>(undefined);
+  const liveLastLine = useRef(0);
+
+  const toggleLivePreview = useCallback(async () => {
+    if (!path) return;
+    setLiveBusy(true);
+    try {
+      if (liveSession && liveForPath === path && liveSession.state === "running") {
+        await api.liveStop(liveSession.id);
+        setLiveSession(null);
+        setLiveForPath(null);
+        setLiveCursorLine(null);
+      } else {
+        const session = await api.liveStartPreview({
+          input_path: path,
+          from_format: "markdown",
+          format: "html",
+          acknowledge_network: false,
+        });
+        setLiveSession(session);
+        setLiveForPath(path);
+        await api.liveOpenPreview(session.id);
+      }
+    } catch (err) {
+      pushToast(errMessage(err), "error");
+    } finally {
+      setLiveBusy(false);
+    }
+  }, [path, liveSession, liveForPath, pushToast]);
+
+  const syncLiveLine = useCallback(
+    (textarea: HTMLTextAreaElement) => {
+      if (!liveSession || liveSession.state !== "running") return;
+      const upto = textarea.value.slice(0, textarea.selectionStart ?? 0);
+      const line = upto.split("\n").length;
+      if (line === liveLastLine.current) return;
+      liveLastLine.current = line;
+      window.clearTimeout(liveSyncTimer.current);
+      liveSyncTimer.current = window.setTimeout(() => {
+        void api.liveSyncLine(liveSession.id, line).catch(() => undefined);
+      }, 250);
+    },
+    [liveSession],
+  );
+
+  useEffect(() => {
+    if (!liveSession || liveSession.state !== "running") return;
+    const timer = window.setInterval(() => {
+      void api
+        .liveCursor(liveSession.id)
+        .then((cursor) => setLiveCursorLine(cursor.line))
+        .catch(() => undefined);
+    }, 2000);
+    return () => window.clearInterval(timer);
+  }, [liveSession]);
 
   const loadOutline = useCallback(async (filePath: string) => {
     try {
@@ -388,6 +455,17 @@ export function Editor() {
               {docHash ? ` · ${docHash.slice(0, 8)}` : ""}
               {` · ${wordCount(content)} ${t("editorWords")}`}
             </span>
+            <Button size="sm" onClick={() => void toggleLivePreview()} disabled={liveBusy}>
+              {liveBusy ? <Spinner /> : null}{" "}
+              {liveSession && liveForPath === path && liveSession.state === "running"
+                ? t("liveEditorStop")
+                : t("liveEditorPreview")}
+            </Button>
+            {liveSession && liveForPath === path && liveCursorLine ? (
+              <span className="muted" style={{ fontSize: 12 }}>
+                {t("liveEditorCursor")}: {liveCursorLine}
+              </span>
+            ) : null}
             <Button size="sm" onClick={() => setMergeOpen(true)} disabled={mergeRunning}>
               {t("editorMerge")}
             </Button>
@@ -434,7 +512,13 @@ export function Editor() {
                     className="textarea"
                     style={{ flex: 1, minHeight: 0, fontFamily: "var(--font-mono)", resize: "none" }}
                     value={content}
-                    onChange={(e) => setContent(e.currentTarget.value)}
+                    onChange={(e) => {
+                      setContent(e.currentTarget.value);
+                      syncLiveLine(e.currentTarget);
+                    }}
+                    onSelect={(e) => syncLiveLine(e.currentTarget)}
+                    onClick={(e) => syncLiveLine(e.currentTarget)}
+                    onKeyUp={(e) => syncLiveLine(e.currentTarget)}
                     dir="auto"
                     aria-label={t("editorEditor")}
                   />

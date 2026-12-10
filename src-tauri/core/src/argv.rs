@@ -64,7 +64,7 @@ use crate::project::TrustedConfig;
 /// default conversion invocation (first token = input path).
 const SUBCOMMANDS: &[&str] = &[
     "convert", "chunk", "diff", "lint", "inspect", "fmt", "build", "init", "redact", "doctor",
-    "setup", "audit", "extract", "merge",
+    "setup", "audit", "extract", "merge", "watch", "preview",
 ];
 
 /// True for argv shapes that run a conversion: explicit `convert`,
@@ -75,7 +75,7 @@ const SUBCOMMANDS: &[&str] = &[
 /// and the spawn gate can never drift apart.
 pub fn is_conversion_argv(argv: &[String]) -> bool {
     let first = argv.first().map(String::as_str).unwrap_or("");
-    matches!(first, "convert" | "build")
+    matches!(first, "convert" | "build" | "watch")
         || (!SUBCOMMANDS.contains(&first)
             && !matches!(
                 first,
@@ -115,7 +115,10 @@ pub fn hardened(argv: &[String], allow_network: bool) -> Vec<String> {
     match first {
         // Default conversion (first token is the input path), explicit
         // convert, and build accept the full set.
-        "convert" | "build" => {
+        // watch (item 11) verified live v0.3.0: accepts the full
+        // set incl. --data-dir; preview accepts --compat=native
+        // ONLY (the rest exit 6) and falls into the compat-only arm.
+        "convert" | "build" | "watch" => {
             // Trusted project build (item 10): --no-config would
             // kill book/profile mode (and cannot combine with
             // --config, exit 6 verified), so it is dropped ONLY
@@ -716,6 +719,53 @@ pub fn mail_merge_argv(req: &MailMergeRequest, dry_run: bool) -> Vec<String> {
     argv
 }
 
+/// `weavon watch INPUT -o OUTPUT [-f FROM] [-t TO]
+/// --interval=MS [-s]` (item 11). Long-lived: hardening appends
+/// the full set (verified live v0.3.0). NEVER `--once` /
+/// `--max-rebuilds` / `--output-dir` / `--trust-config`: the app
+/// owns the lifecycle and stops the process explicitly.
+pub fn watch_argv(
+    input: &str,
+    output: &str,
+    from_format: Option<&str>,
+    to_format: Option<&str>,
+    interval_ms: u32,
+    standalone: bool,
+) -> Vec<String> {
+    let mut argv = vec!["watch".to_string(), input.to_string()];
+    if let Some(from) = from_format {
+        argv.push("-f".to_string());
+        argv.push(from.to_string());
+    }
+    if let Some(to) = to_format {
+        argv.push("-t".to_string());
+        argv.push(to.to_string());
+    }
+    argv.push("-o".to_string());
+    argv.push(output.to_string());
+    argv.push(format!("--interval={interval_ms}"));
+    if standalone {
+        argv.push("-s".to_string());
+    }
+    argv
+}
+
+/// `weavon preview FILE [-f FROM] --format=html|pdf|slides
+/// --port=0` (item 11). The port is pinned to 0 (any free port)
+/// and `--open` is NEVER passed: the app reads the validated
+/// loopback URL from stderr and opens it itself. Hardening
+/// appends `--compat=native` only (verified live v0.3.0).
+pub fn preview_argv(input: &str, from_format: Option<&str>, format: &str) -> Vec<String> {
+    let mut argv = vec!["preview".to_string(), input.to_string()];
+    if let Some(from) = from_format {
+        argv.push("-f".to_string());
+        argv.push(from.to_string());
+    }
+    argv.push(format!("--format={format}"));
+    argv.push("--port=0".to_string());
+    argv
+}
+
 /// Render one document to standalone HTML (Reader/Editor preview).
 pub fn render_argv(input: &str, from_format: &str, output: &str) -> Vec<String> {
     vec![
@@ -1118,6 +1168,70 @@ mod tests {
             assert!(out.contains(&flag.to_string()), "missing {flag}");
         }
         assert!(security::validate_argv(&out).is_ok());
+    }
+
+    #[test]
+    fn live_builders_snapshot_and_hardening() {
+        // Watch: full hardening (verified live), data-dir eligible.
+        let argv = watch_argv(
+            "/tmp/in.md",
+            "/tmp/out.html",
+            Some("markdown"),
+            Some("html"),
+            250,
+            true,
+        );
+        assert_eq!(
+            argv,
+            vec![
+                "watch",
+                "/tmp/in.md",
+                "-f",
+                "markdown",
+                "-t",
+                "html",
+                "-o",
+                "/tmp/out.html",
+                "--interval=250",
+                "-s",
+            ]
+        );
+        let out = hardened(&argv, false);
+        for flag in [
+            "--compat=native",
+            "--no-config",
+            "--offline",
+            "--diagnostics=json",
+        ] {
+            assert!(out.contains(&flag.to_string()), "watch missing {flag}");
+        }
+        assert!(security::validate_argv(&out).is_ok(), "{out:?}");
+        assert!(is_conversion_argv(&argv), "watch accepts --data-dir");
+        assert!(
+            !out.iter()
+                .any(|a| a == "--once" || a.starts_with("--max-rebuilds"))
+        );
+
+        // Preview: compat only, port pinned to 0, never --open.
+        let argv = preview_argv("/tmp/in.md", Some("markdown"), "html");
+        assert_eq!(
+            argv,
+            vec![
+                "preview",
+                "/tmp/in.md",
+                "-f",
+                "markdown",
+                "--format=html",
+                "--port=0",
+            ]
+        );
+        let out = hardened(&argv, false);
+        assert_eq!(out.last().map(String::as_str), Some("--compat=native"));
+        for flag in ["--no-config", "--offline", "--diagnostics=json", "--open"] {
+            assert!(!out.contains(&flag.to_string()), "preview got {flag}");
+        }
+        assert!(security::validate_argv(&out).is_ok(), "{out:?}");
+        assert!(!is_conversion_argv(&argv), "preview gets no --data-dir");
     }
 
     #[test]

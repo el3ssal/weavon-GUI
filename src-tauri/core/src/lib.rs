@@ -56,6 +56,7 @@ pub mod fonts;
 pub mod hotkey;
 pub mod inspect_extras;
 pub mod jobs;
+pub mod live;
 pub mod mail_merge;
 pub mod markdown;
 pub mod metadata;

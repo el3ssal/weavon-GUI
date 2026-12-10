@@ -10,6 +10,26 @@ All notable changes to weavon-GUI are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added — Live watch & preview (2026-12-10)
+
+- New **Live** page (20th page, en/ar): **Watch** re-converts one
+  file to one output on every dependency change (build count,
+  last pass, last error, log tail; a failed pass keeps the last
+  good output), and **Preview** serves the document on
+  127.0.0.1 with reload-on-change, opened in the browser from a
+  strictly validated loopback URL. The Editor gains a live
+  preview toggle with cursor scroll sync (`POST /sync`) and a
+  preview-line readout (`GET /cursor`).
+- Sessions are long-lived backend-owned processes (not jobs):
+  one per target, explicit stop, killed on app exit, honest
+  exited/failed state with exit code. Preview has no token —
+  any local process can read it while it runs; the UI says so
+  before start. Slides loads reveal.js from unpkg and needs an
+  explicit acknowledgement. `--open`/`--once`/`--max-rebuilds`
+  never reach the engine; new strict `watch`/`preview` argv
+  categories (allowlist 94 → 96). See
+  `docs/LIVE_WATCH_PREVIEW.md`.
+
 ### Added — AMOLED pure-black theme option (2026-12-10)
 
 - New optional **AMOLED (pure black)** theme beside System / Dark /

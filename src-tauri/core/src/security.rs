@@ -151,6 +151,13 @@ pub const ALLOWED_LONG_FLAGS: &[&str] = &[
     "filename",
     "css",
     "strict",
+    // Live watch / preview (verified v0.3.0 live, item 11):
+    // watch --interval=MS and preview --port=0. `--open`,
+    // `--once` and `--max-rebuilds` are deliberately NOT here:
+    // the app owns the lifecycle and opens the validated URL
+    // itself, so those flags can never reach the engine.
+    "interval",
+    "port",
 ];
 
 /// Allowed single-dash short flags.
@@ -318,9 +325,22 @@ pub fn validate_flag(flag: &str) -> Result<(), String> {
                 "only --loss-report=json is allowed, got --loss-report{}",
                 v.map(|v| format!("={v}")).unwrap_or_default()
             )),
-            // audit --format: JSON only, same reason.
-            ("format", v) if v != Some("json") => Err(format!(
-                "only --format=json is allowed, got --format{}",
+            // audit --format=json / preview --format=html|pdf|slides
+            // (item 11). The union is allowed here; each category
+            // gate narrows it (audit: json only, preview: the three
+            // preview shapes only).
+            ("format", v) => enum_flag("format", v, &["json", "html", "pdf", "slides"]),
+            // watch --interval=MS: engine minimum 50 (verified
+            // v0.3.0); app cap 60000. =value form only.
+            ("interval", v) => match v.and_then(|s| s.parse::<u32>().ok()) {
+                Some(n) if (50..=60_000).contains(&n) => Ok(()),
+                _ => Err("only --interval=<integer 50..60000> is allowed".to_string()),
+            },
+            // preview --port: pinned to 0 (any free port). A fixed
+            // port would be predictable/squattable and is never
+            // built by this app.
+            ("port", v) if v != Some("0") => Err(format!(
+                "only --port=0 is allowed, got --port{}",
                 v.map(|v| format!("={v}")).unwrap_or_default()
             )),
             // Deep tools (D): only the JSON redact report is exposed
@@ -1585,6 +1605,170 @@ fn validate_jobs_value(value: &str) -> Result<(), String> {
     }
 }
 
+/// Category gate for live watch (item 11). Only the shape
+/// `argv::watch_argv` builds, plus hardening: exactly one input
+/// positional, `-o` output (never `-`, never `--output-dir`),
+/// `-f`/`-t` format tokens, `--interval=MS`, `-s`, and the full
+/// hardening set watch accepts (verified live v0.3.0).
+/// `--once`/`--max-rebuilds`/`--trust-config`/`--profile`/
+/// `--config`/`--open`/`--port`/`--format` are refused here even
+/// where generally allowlisted.
+fn validate_watch_category(argv: &[String]) -> Result<(), String> {
+    let mut positionals = 0;
+    let mut seen_output = false;
+    let mut i = 1;
+    while i < argv.len() {
+        let arg = &argv[i];
+        let (name, inline) = match arg.strip_prefix("--") {
+            Some(long) => match long.split_once('=') {
+                Some((n, v)) => (n.to_string(), Some(v.to_string())),
+                None => (long.to_string(), None),
+            },
+            None if matches!(arg.as_str(), "-o" | "-f" | "-t" | "-s") => {
+                (arg[1..].to_string(), None)
+            }
+            None if arg.starts_with('-') && arg.len() > 1 => {
+                return Err(format!("flag {arg} is not allowed for watch; refusing"));
+            }
+            None => {
+                positionals += 1;
+                i += 1;
+                continue;
+            }
+        };
+        let (value, advance) = match &inline {
+            Some(v) => (Some(v.clone()), 1),
+            None if name == "s" => (None, 1),
+            None => (argv.get(i + 1).cloned(), 2),
+        };
+        match name.as_str() {
+            "o" | "output" => {
+                let v = value.ok_or("watch requires -o OUTPUT")?;
+                if v == "-" || !is_absolute_path_value(&v) {
+                    return Err("watch output must be an absolute file path, never -".to_string());
+                }
+                seen_output = true;
+            }
+            "f" | "from" | "t" | "to" => {
+                let v = value.ok_or("watch -f/-t requires a format")?;
+                validate_format_token(&v)?;
+            }
+            "interval" => {
+                validate_flag(&format!(
+                    "--interval={}",
+                    value.as_deref().unwrap_or_default()
+                ))?;
+            }
+            "s" | "standalone" => {
+                if inline.is_some() {
+                    return Err("only bare -s/--standalone is allowed for watch".to_string());
+                }
+            }
+            "compat" => {
+                if value.as_deref() != Some("native") {
+                    return Err("only --compat=native is allowed".to_string());
+                }
+            }
+            "no-config" | "offline" => {
+                if inline.is_some() {
+                    return Err(format!("only bare --{name} is allowed"));
+                }
+            }
+            "diagnostics" => {
+                if value.as_deref() != Some("json") {
+                    return Err("only --diagnostics=json is allowed for watch".to_string());
+                }
+            }
+            "data-dir" => {
+                validate_flag(&format!(
+                    "--data-dir={}",
+                    value.as_deref().unwrap_or_default()
+                ))?;
+            }
+            other => {
+                return Err(format!("flag --{other} is not allowed for watch; refusing"));
+            }
+        }
+        i += advance;
+    }
+    if positionals != 1 {
+        return Err("watch requires exactly one input file".to_string());
+    }
+    if !seen_output {
+        return Err("watch requires -o OUTPUT".to_string());
+    }
+    Ok(())
+}
+
+/// Category gate for live preview (item 11). Only the shape
+/// `argv::preview_argv` builds, plus `--compat=native` (the one
+/// hardening flag preview accepts; the rest exit 6, verified
+/// live): exactly one input positional, `-f` format token,
+/// `--format=html|pdf|slides`, `--port=0`. `--open` is refused:
+/// the app opens the validated loopback URL itself.
+fn validate_preview_category(argv: &[String]) -> Result<(), String> {
+    let mut positionals = 0;
+    let mut seen_format = false;
+    let mut seen_port = false;
+    let mut i = 1;
+    while i < argv.len() {
+        let arg = &argv[i];
+        let (name, inline) = match arg.strip_prefix("--") {
+            Some(long) => match long.split_once('=') {
+                Some((n, v)) => (n.to_string(), Some(v.to_string())),
+                None => (long.to_string(), None),
+            },
+            None if arg == "-f" => ("f".to_string(), None),
+            None if arg.starts_with('-') && arg.len() > 1 => {
+                return Err(format!("flag {arg} is not allowed for preview; refusing"));
+            }
+            None => {
+                positionals += 1;
+                i += 1;
+                continue;
+            }
+        };
+        let (value, advance) = match &inline {
+            Some(v) => (Some(v.clone()), 1),
+            None => (argv.get(i + 1).cloned(), 2),
+        };
+        match name.as_str() {
+            "f" | "from" => {
+                let v = value.ok_or("preview -f requires a format")?;
+                validate_format_token(&v)?;
+            }
+            "format" => {
+                enum_flag("format", value.as_deref(), &["html", "pdf", "slides"])?;
+                seen_format = true;
+            }
+            "port" => {
+                if value.as_deref() != Some("0") {
+                    return Err("only --port=0 is allowed for preview".to_string());
+                }
+                seen_port = true;
+            }
+            "compat" => {
+                if value.as_deref() != Some("native") {
+                    return Err("only --compat=native is allowed".to_string());
+                }
+            }
+            other => {
+                return Err(format!(
+                    "flag --{other} is not allowed for preview; refusing"
+                ));
+            }
+        }
+        i += advance;
+    }
+    if positionals != 1 {
+        return Err("preview requires exactly one input file".to_string());
+    }
+    if !seen_format || !seen_port {
+        return Err("preview requires --format=html|pdf|slides and --port=0".to_string());
+    }
+    Ok(())
+}
+
 /// Validate a whole argv slice: every token starting with `-` must pass
 /// [`validate_flag`]. Also rejects a bare `--` separator being smuggled in
 /// as a flag value (positional args after `--` are not used by this app).
@@ -1686,6 +1870,17 @@ pub fn validate_argv(argv: &[String]) -> Result<(), String> {
     // same argv, never with hardening's --no-config.
     if argv.first().map(String::as_str) == Some("build") {
         return validate_build_category(argv);
+    }
+    // Live categories (item 11): strict shapes for the two
+    // long-lived commands. Without these, `watch`/`preview` as
+    // first token would fall through to the default-conversion
+    // path and collect hardening flags preview rejects (exit 6)
+    // or lifecycle flags (--once/--open) the app must never pass.
+    if argv.first().map(String::as_str) == Some("watch") {
+        return validate_watch_category(argv);
+    }
+    if argv.first().map(String::as_str) == Some("preview") {
+        return validate_preview_category(argv);
     }
     let mut i = 0;
     while i < argv.len() {
@@ -2334,9 +2529,121 @@ mod tests {
         // + item 9: data, data-format, sheet, range, filename, css,
         // strict (mail merge; value- + category-restricted)
         // + item 10: target, cache-dir, clean-output, verbose,
-        // trust-config (build category + recorded trust only).
-        assert_eq!(ALLOWED_LONG_FLAGS.len(), 94);
+        // trust-config (build category + recorded trust only)
+        // + item 11: interval, port (live watch/preview;
+        // --open/--once/--max-rebuilds stay off the list).
+        assert_eq!(ALLOWED_LONG_FLAGS.len(), 96);
         assert_eq!(FORBIDDEN_FLAGS.len(), 5);
+    }
+
+    #[test]
+    fn live_categories_accept_built_shapes_and_reject_lifecycle_flags() {
+        let argv = |parts: &[&str]| parts.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        // Built + hardened shapes pass.
+        assert!(
+            validate_argv(&argv(&[
+                "watch",
+                "/tmp/in.md",
+                "-f",
+                "markdown",
+                "-t",
+                "html",
+                "-o",
+                "/tmp/out.html",
+                "--interval=250",
+                "-s",
+                "--compat=native",
+                "--no-config",
+                "--offline",
+                "--diagnostics=json",
+                "--data-dir=/tmp/data",
+            ]))
+            .is_ok()
+        );
+        for format in ["html", "pdf", "slides"] {
+            assert!(
+                validate_argv(&argv(&[
+                    "preview",
+                    "/tmp/in.md",
+                    "-f",
+                    "markdown",
+                    &format!("--format={format}"),
+                    "--port=0",
+                    "--compat=native",
+                ]))
+                .is_ok()
+            );
+        }
+        // Lifecycle / trust / network flags never pass, in either
+        // category, even where generally allowlisted.
+        for bad in [
+            argv(&["watch", "/tmp/in.md", "-o", "/tmp/o.html", "--once"]),
+            argv(&[
+                "watch",
+                "/tmp/in.md",
+                "-o",
+                "/tmp/o.html",
+                "--max-rebuilds=3",
+            ]),
+            argv(&["watch", "/tmp/in.md", "--output-dir", "/tmp/out"]),
+            argv(&["watch", "/tmp/in.md", "-o", "-"]),
+            argv(&["watch", "/tmp/in.md", "-o", "relative.html"]),
+            argv(&["watch", "/tmp/in.md", "-o", "/tmp/o.html", "--trust-config"]),
+            argv(&["watch", "/tmp/in.md", "-o", "/tmp/o.html", "--profile=book"]),
+            argv(&["watch", "/tmp/in.md", "-o", "/tmp/o.html", "--interval=10"]),
+            argv(&[
+                "watch",
+                "/tmp/in.md",
+                "-o",
+                "/tmp/o.html",
+                "--interval=999999",
+            ]),
+            argv(&["watch", "/tmp/in.md", "/tmp/other.md", "-o", "/tmp/o.html"]),
+            argv(&["watch", "/tmp/in.md"]),
+            argv(&[
+                "preview",
+                "/tmp/in.md",
+                "--format=html",
+                "--port=0",
+                "--open",
+            ]),
+            argv(&["preview", "/tmp/in.md", "--format=html", "--port=8080"]),
+            argv(&["preview", "/tmp/in.md", "--format=json", "--port=0"]),
+            argv(&[
+                "preview",
+                "/tmp/in.md",
+                "--format=html",
+                "--port=0",
+                "--no-config",
+            ]),
+            argv(&[
+                "preview",
+                "/tmp/in.md",
+                "--format=html",
+                "--port=0",
+                "--offline",
+            ]),
+            argv(&[
+                "preview",
+                "/tmp/in.md",
+                "--format=html",
+                "--port=0",
+                "--css=/tmp/x.css",
+            ]),
+            argv(&["preview", "/tmp/in.md", "--port=0"]),
+            argv(&["preview", "--format=html", "--port=0"]),
+        ] {
+            assert!(validate_argv(&bad).is_err(), "{bad:?} must be refused");
+        }
+        // Generic gate: interval/port value rules; open/once stay
+        // off the allowlist entirely.
+        assert!(validate_flag("--interval=250").is_ok());
+        assert!(validate_flag("--interval=49").is_err());
+        assert!(validate_flag("--port=0").is_ok());
+        assert!(validate_flag("--port=8080").is_err());
+        assert!(validate_flag("--open").is_err());
+        assert!(validate_flag("--once").is_err());
+        assert!(validate_flag("--max-rebuilds=3").is_err());
     }
 
     #[test]

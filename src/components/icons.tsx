@@ -215,6 +215,14 @@ export const IconPublish = ({ size = 18 }: IconProps) => (
   </svg>
 );
 
+export const IconLive = ({ size = 18 }: IconProps) => (
+  <svg {...base(size)}>
+    <circle cx="12" cy="12" r="3" />
+    <path d="M12 2a10 10 0 0 1 10 10M12 22A10 10 0 0 1 2 12" />
+    <path d="M12 6a6 6 0 0 1 6 6M12 18a6 6 0 0 1-6-6" />
+  </svg>
+);
+
 export const IconPlugin = ({ size = 18 }: IconProps) => (
   <svg {...base(size)}>
     <path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0V7z" />
