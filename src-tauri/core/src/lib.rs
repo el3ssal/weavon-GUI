@@ -38,6 +38,7 @@
 
 pub mod ai;
 pub mod argv;
+pub mod audit;
 pub mod backup;
 pub mod capabilities;
 pub mod citations;

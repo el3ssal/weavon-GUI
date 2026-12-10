@@ -87,6 +87,11 @@ pub const ALLOWED_LONG_FLAGS: &[&str] = &[
     "fonts",
     "data-dir",
     "fail-if-warnings",
+    // Loss/audit reporting (verified v0.3.0 live, C): convert
+    // --loss-report=json (stderr, exit-code neutral) and the audit
+    // subcommand's --format json. Both value-restricted below.
+    "loss-report",
+    "format",
     // Informational.
     "list-input-formats",
     "list-output-formats",
@@ -189,6 +194,70 @@ pub fn validate_flag(flag: &str) -> Result<(), String> {
                 Some(spec) => validate_bates_spec(spec),
                 None => Err("--pdf-bates requires =SPEC".to_string()),
             },
+            // Advanced convert options (C): every value-bearing flag
+            // is restricted to the engine-verified value set in
+            // =value form; bare forms would let the engine pick.
+            ("pdf-preset", v) => enum_flag(
+                "pdf-preset",
+                v,
+                &["article", "report", "book", "letter", "resume", "slides"],
+            ),
+            ("pdf-standard", v) => enum_flag("pdf-standard", v, &["a-2b", "a-2u", "ua-1"]),
+            ("toc-depth", v) => match v.and_then(|s| s.parse::<u32>().ok()) {
+                Some(n) if (1..=6).contains(&n) => Ok(()),
+                _ => Err("only --toc-depth=1..6 is allowed".to_string()),
+            },
+            ("wrap", v) => enum_flag("wrap", v, &["auto", "none", "preserve"]),
+            ("eol", v) => enum_flag("eol", v, &["lf", "crlf", "native"]),
+            ("dpi", v) => match v.and_then(|s| s.parse::<u32>().ok()) {
+                Some(n) if (1..=10_000).contains(&n) => Ok(()),
+                _ => Err("only --dpi=<integer 1..10000> is allowed".to_string()),
+            },
+            // Only the JSON loss report is exposed: it is the shape
+            // the parser consumes, and human/sarif would land
+            // unparsed in the job log.
+            ("loss-report", v) if v != Some("json") => Err(format!(
+                "only --loss-report=json is allowed, got --loss-report{}",
+                v.map(|v| format!("={v}")).unwrap_or_default()
+            )),
+            // audit --format: JSON only, same reason.
+            ("format", v) if v != Some("json") => Err(format!(
+                "only --format=json is allowed, got --format{}",
+                v.map(|v| format!("={v}")).unwrap_or_default()
+            )),
+            // audit --fail-on (dropped|degraded|any|never) shares the
+            // flag name with lint (error|warning|never); the union is
+            // allowed here and the audit category check in
+            // validate_argv narrows it for audit argv.
+            ("fail-on", v) => enum_flag(
+                "fail-on",
+                v,
+                &["dropped", "degraded", "any", "never", "error", "warning"],
+            ),
+            ("metadata", v) => match v {
+                Some(pair) => validate_metadata_pair(pair),
+                None => Err("--metadata requires =KEY=VALUE".to_string()),
+            },
+            ("reference-doc", v) => match v {
+                Some(path)
+                    if is_absolute_path_value(path) && reference_doc_extension(path).is_some() =>
+                {
+                    Ok(())
+                }
+                _ => Err(
+                    "only --reference-doc=<absolute .docx|.pptx|.odt path> is allowed".to_string(),
+                ),
+            },
+            // Boolean convert options: bare or =true only; =false
+            // would silently disable what the user turned on.
+            ("embed-resources" | "self-contained" | "number-sections" | "math-svg", v)
+                if !matches!(v, None | Some("true")) =>
+            {
+                Err(format!(
+                    "only --{name} or --{name}=true is allowed, got --{name}={}",
+                    v.unwrap_or_default()
+                ))
+            }
             _ => Ok(()),
         }
     } else if let Some(short) = flag.strip_prefix('-') {
@@ -205,6 +274,169 @@ pub fn validate_flag(flag: &str) -> Result<(), String> {
         // values are validated by the path checks, not here.
         Ok(())
     }
+}
+
+/// `--name=value` where value must be one of `allowed` (exact match).
+fn enum_flag(name: &str, value: Option<&str>, allowed: &[&str]) -> Result<(), String> {
+    match value {
+        Some(v) if allowed.contains(&v) => Ok(()),
+        other => Err(format!(
+            "only --{name}={} is allowed, got --{name}{}",
+            allowed.join("|"),
+            other.map(|v| format!("={v}")).unwrap_or_default()
+        )),
+    }
+}
+
+/// Format token shape (`markdown`, `html5`, `docx`…): lowercase
+/// alphanumerics, `-`, `_`, `+` (extensions like `markdown+smart`
+/// are NOT exposed, so `+` is rejected here on purpose).
+pub fn validate_format_token(format: &str) -> Result<(), String> {
+    if format.is_empty()
+        || format.len() > 40
+        || !format
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_')
+    {
+        return Err(format!("invalid format name: {format:?}"));
+    }
+    Ok(())
+}
+
+/// Metadata key shape: identifier-like (`title`, `author`, `pdf-css`
+/// style keys with `-`/`_` after the first letter).
+pub fn validate_metadata_key(key: &str) -> Result<(), String> {
+    let mut chars = key.chars();
+    let first_ok = chars.next().is_some_and(|c| c.is_ascii_alphabetic());
+    if !first_ok
+        || key.len() > 64
+        || !key
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    {
+        return Err(format!(
+            "invalid metadata key {key:?}: use letters, digits, '-' and '_', starting with a letter"
+        ));
+    }
+    Ok(())
+}
+
+/// One `--metadata=key=value` pair. The engine silently accepts
+/// malformed pairs (verified v0.3.0: `=bad`, `bad key=v` are
+/// ignored), so the app rejects them instead of pretending they
+/// applied. Values: no control characters, bounded length.
+pub fn validate_metadata_pair(pair: &str) -> Result<(), String> {
+    let Some((key, value)) = pair.split_once('=') else {
+        return Err(format!("metadata must be key=value, got {pair:?}"));
+    };
+    validate_metadata_key(key)?;
+    if value.chars().count() > 500 || value.chars().any(|c| c.is_control()) {
+        return Err(format!(
+            "metadata value for {key:?} must be at most 500 characters with no control characters"
+        ));
+    }
+    Ok(())
+}
+
+/// Extension of a reference-doc path when it is one of the formats
+/// the engine actually styles from a reference doc (verified
+/// v0.3.0: docx/pptx/odt apply it; other targets ignore it).
+pub fn reference_doc_extension(path: &str) -> Option<String> {
+    let ext = Path::new(path)
+        .extension()?
+        .to_string_lossy()
+        .to_lowercase();
+    matches!(ext.as_str(), "docx" | "pptx" | "odt").then_some(ext)
+}
+
+/// Validate the advanced convert options on a request at the submit
+/// boundary, so an option the engine would silently ignore (preset
+/// for HTML, embed-resources for Markdown, reference-doc for the
+/// wrong format…) fails early with a clear message instead.
+/// Value sets verified live against engine v0.3.0 (2026-12-10).
+pub fn validate_convert_options(req: &crate::models::ConvertRequest) -> Result<(), String> {
+    let pdf_only = |name: &str| -> Result<(), String> {
+        if req.to_format != "pdf" {
+            return Err(format!(
+                "{name} is only available for PDF output, not {}",
+                req.to_format
+            ));
+        }
+        Ok(())
+    };
+    if let Some(preset) = &req.pdf_preset {
+        pdf_only("pdf preset")?;
+        enum_flag(
+            "pdf-preset",
+            Some(preset),
+            &["article", "report", "book", "letter", "resume", "slides"],
+        )?;
+    }
+    if let Some(standard) = &req.pdf_standard {
+        pdf_only("pdf standard")?;
+        enum_flag("pdf-standard", Some(standard), &["a-2b", "a-2u", "ua-1"])?;
+    }
+    if let Some(depth) = req.toc_depth {
+        if !(1..=6).contains(&depth) {
+            return Err(format!("toc depth must be 1–6, got {depth}"));
+        }
+        if !req.toc {
+            return Err("toc depth needs the table of contents turned on".to_string());
+        }
+    }
+    let html_only = |name: &str| -> Result<(), String> {
+        if !matches!(req.to_format.as_str(), "html" | "html5") {
+            return Err(format!(
+                "{name} is only available for HTML output, not {}",
+                req.to_format
+            ));
+        }
+        Ok(())
+    };
+    if req.embed_resources {
+        html_only("embed resources")?;
+    }
+    if req.math_svg {
+        html_only("math SVG")?;
+    }
+    if let Some(wrap) = &req.wrap {
+        enum_flag("wrap", Some(wrap), &["auto", "none", "preserve"])?;
+    }
+    if let Some(eol) = &req.eol {
+        enum_flag("eol", Some(eol), &["lf", "crlf", "native"])?;
+    }
+    if let Some(dpi) = req.dpi
+        && !(1..=10_000).contains(&dpi)
+    {
+        return Err(format!("dpi must be between 1 and 10000, got {dpi}"));
+    }
+    if let Some(reference) = &req.reference_doc {
+        let ext = reference_doc_extension(reference)
+            .ok_or_else(|| "reference document must be a .docx, .pptx or .odt file".to_string())?;
+        if ext != req.to_format {
+            return Err(format!(
+                "reference document is .{ext} but the output format is {}; \
+                 pick a .{} reference document",
+                req.to_format, req.to_format
+            ));
+        }
+        validate_input_path(Path::new(reference))?;
+    }
+    if req.metadata.len() > 32 {
+        return Err("at most 32 metadata entries are allowed".to_string());
+    }
+    let mut seen: Vec<&str> = Vec::new();
+    for entry in &req.metadata {
+        validate_metadata_pair(&format!("{}={}", entry.key, entry.value))?;
+        // Duplicate keys make the engine drop the value entirely
+        // (verified v0.3.0: two --metadata=title=… lose the title),
+        // so reject instead of silently losing it.
+        if seen.contains(&entry.key.as_str()) {
+            return Err(format!("duplicate metadata key: {}", entry.key));
+        }
+        seen.push(&entry.key);
+    }
+    Ok(())
 }
 
 /// Maximum watermark length, in characters. The engine shrinks the font
@@ -295,6 +527,75 @@ pub fn is_absolute_path_value(value: &str) -> bool {
 /// [`validate_flag`]. Also rejects a bare `--` separator being smuggled in
 /// as a flag value (positional args after `--` are not used by this app).
 pub fn validate_argv(argv: &[String]) -> Result<(), String> {
+    // Audit category (C): `weavon audit INPUT --to FORMAT
+    // [--from FORMAT] --format=json --fail-on=LEVEL --compat=native`
+    // is the only shape this app runs. Verified live v0.3.0: audit
+    // accepts --compat only from the hardening set (--no-config /
+    // --offline / --diagnostics exit 6), so those — and every other
+    // generally-allowlisted flag — are rejected here even though
+    // they pass validate_flag for other commands.
+    if argv.first().map(String::as_str) == Some("audit") {
+        let mut seen_to = false;
+        let mut i = 1;
+        while i < argv.len() {
+            let arg = &argv[i];
+            let (name, inline) = match arg.strip_prefix("--") {
+                Some(long) => match long.split_once('=') {
+                    Some((n, v)) => (n, Some(v.to_string())),
+                    None => (long, None),
+                },
+                None if arg == "-t" || arg == "-f" => (&arg[1..], None),
+                None if arg.starts_with('-') && arg.len() > 1 => {
+                    return Err(format!("flag {arg} is not allowed for audit; refusing"));
+                }
+                None => {
+                    i += 1;
+                    continue;
+                }
+            };
+            // Value: inline =value, else the next token.
+            let (value, advance) = match &inline {
+                Some(v) => (Some(v.clone()), 1),
+                None => (argv.get(i + 1).cloned(), 2),
+            };
+            match name {
+                "to" | "t" => {
+                    let v = value.ok_or("audit requires --to FORMAT")?;
+                    validate_format_token(&v)?;
+                    seen_to = true;
+                }
+                "from" | "f" => {
+                    let v = value.ok_or("audit --from requires a format")?;
+                    validate_format_token(&v)?;
+                }
+                "format" => {
+                    if value.as_deref() != Some("json") {
+                        return Err("only --format=json is allowed for audit".to_string());
+                    }
+                }
+                "fail-on" => {
+                    enum_flag(
+                        "fail-on",
+                        value.as_deref(),
+                        &["dropped", "degraded", "any", "never"],
+                    )?;
+                }
+                "compat" => {
+                    if value.as_deref() != Some("native") {
+                        return Err("only --compat=native is allowed".to_string());
+                    }
+                }
+                other => {
+                    return Err(format!("flag --{other} is not allowed for audit; refusing"));
+                }
+            }
+            i += advance;
+        }
+        if !seen_to {
+            return Err("audit requires --to FORMAT".to_string());
+        }
+        return Ok(());
+    }
     let mut i = 0;
     while i < argv.len() {
         let arg = &argv[i];
@@ -603,7 +904,7 @@ mod tests {
         .map(|s| s.to_string())
         .collect();
         assert!(validate_argv(&argv).is_ok());
-        assert_eq!(ALLOWED_LONG_FLAGS.len(), 71);
+        assert_eq!(ALLOWED_LONG_FLAGS.len(), 73);
     }
 
     #[test]
@@ -800,5 +1101,179 @@ mod tests {
             // never reachable through this gate.
             assert!(validate_argv(&bad).is_err(), "{bad:?} should be rejected");
         }
+    }
+
+    #[test]
+    fn advanced_convert_option_flags_are_restricted() {
+        // C: values verified live v0.3.0; anything else is refused
+        // at the gate, not left for the engine to ignore/error on.
+        for ok in [
+            "--pdf-preset=article",
+            "--pdf-preset=slides",
+            "--pdf-standard=a-2b",
+            "--pdf-standard=ua-1",
+            "--toc-depth=1",
+            "--toc-depth=6",
+            "--wrap=none",
+            "--eol=crlf",
+            "--dpi=300",
+            "--loss-report=json",
+            "--format=json",
+            "--fail-on=never",
+            "--fail-on=dropped",
+            "--metadata=title=My Title",
+            "--reference-doc=/tmp/ref.docx",
+            r"--reference-doc=C:\docs\ref.pptx",
+            "--embed-resources",
+            "--number-sections=true",
+            "--math-svg",
+        ] {
+            assert!(validate_flag(ok).is_ok(), "{ok}");
+        }
+        for bad in [
+            "--pdf-preset=bogus",
+            "--pdf-preset",
+            "--pdf-standard=none",
+            "--pdf-standard=pdfa-2b",
+            "--toc-depth=0",
+            "--toc-depth=7",
+            "--toc-depth=abc",
+            "--wrap=20",
+            "--eol=bogus",
+            "--dpi=0",
+            "--dpi=-5",
+            "--dpi=72.5",
+            "--loss-report",
+            "--loss-report=human",
+            "--loss-report-file=/tmp/x.json",
+            "--format=human",
+            "--format=sarif",
+            "--fail-on=bogus",
+            "--metadata=title",
+            "--metadata==bad",
+            "--metadata=bad key=v",
+            "--reference-doc=ref.docx",
+            "--reference-doc=/tmp/ref.md",
+            "--reference-doc",
+            "--embed-resources=false",
+            "--self-contained=false",
+            "--number-sections=false",
+            "--math-svg=yes",
+        ] {
+            assert!(validate_flag(bad).is_err(), "{bad} should be rejected");
+        }
+    }
+
+    #[test]
+    fn audit_argv_category_is_restricted() {
+        let argv = |parts: &[&str]| parts.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        for ok in [
+            argv(&[
+                "audit",
+                "/tmp/in.md",
+                "--to=plain",
+                "--format=json",
+                "--fail-on=never",
+                "--compat=native",
+            ]),
+            argv(&["audit", "/tmp/in.docx", "--from=docx", "--to", "markdown"]),
+            argv(&["audit", "/tmp/in.md", "-t", "pdf", "--fail-on=dropped"]),
+        ] {
+            assert!(validate_argv(&ok).is_ok(), "{ok:?}");
+        }
+        for bad in [
+            // Hardening flags audit rejects (exit 6 live) must never
+            // be appended or smuggled in.
+            argv(&["audit", "/tmp/in.md", "--to=plain", "--offline"]),
+            argv(&["audit", "/tmp/in.md", "--to=plain", "--no-config"]),
+            argv(&["audit", "/tmp/in.md", "--to=plain", "--diagnostics=json"]),
+            argv(&["audit", "/tmp/in.md", "--to=plain", "--output=/tmp/x"]),
+            argv(&["audit", "/tmp/in.md", "--to=plain", "--sandbox"]),
+            argv(&["audit", "/tmp/in.md", "--to=plain", "--track-changes=all"]),
+            // Missing/invalid --to and --fail-on values.
+            argv(&["audit", "/tmp/in.md"]),
+            argv(&["audit", "/tmp/in.md", "--to"]),
+            argv(&["audit", "/tmp/in.md", "--to=../evil"]),
+            argv(&["audit", "/tmp/in.md", "--to=plain", "--fail-on=warning"]),
+            argv(&["audit", "/tmp/in.md", "--to=plain", "--format=human"]),
+            argv(&["audit", "/tmp/in.md", "--to=plain", "--compat=pandoc-3.14"]),
+            argv(&["audit", "/tmp/in.md", "--to=plain", "--lua-filter=x.lua"]),
+        ] {
+            assert!(validate_argv(&bad).is_err(), "{bad:?} should be rejected");
+        }
+    }
+
+    #[test]
+    fn convert_options_validation() {
+        use crate::models::{ConvertRequest, MetadataEntry};
+        let base = ConvertRequest {
+            input_path: "/tmp/in.md".to_string(),
+            from_format: "markdown".to_string(),
+            to_format: "html".to_string(),
+            ..Default::default()
+        };
+        assert!(validate_convert_options(&base).is_ok());
+        // PDF-only options rejected for HTML (engine would ignore).
+        let req = ConvertRequest {
+            pdf_preset: Some("article".to_string()),
+            ..base.clone()
+        };
+        assert!(validate_convert_options(&req).is_err());
+        let req = ConvertRequest {
+            to_format: "pdf".to_string(),
+            pdf_preset: Some("report".to_string()),
+            pdf_standard: Some("a-2b".to_string()),
+            ..base.clone()
+        };
+        assert!(validate_convert_options(&req).is_ok());
+        // HTML-only options rejected for PDF.
+        let req = ConvertRequest {
+            to_format: "pdf".to_string(),
+            embed_resources: true,
+            ..base.clone()
+        };
+        assert!(validate_convert_options(&req).is_err());
+        // toc-depth without toc, and out of range.
+        let req = ConvertRequest {
+            toc_depth: Some(3),
+            ..base.clone()
+        };
+        assert!(validate_convert_options(&req).is_err());
+        let req = ConvertRequest {
+            toc: true,
+            toc_depth: Some(9),
+            ..base.clone()
+        };
+        assert!(validate_convert_options(&req).is_err());
+        // Metadata: duplicate keys and bad keys rejected.
+        let req = ConvertRequest {
+            metadata: vec![
+                MetadataEntry {
+                    key: "title".to_string(),
+                    value: "A".to_string(),
+                },
+                MetadataEntry {
+                    key: "title".to_string(),
+                    value: "B".to_string(),
+                },
+            ],
+            ..base.clone()
+        };
+        assert!(validate_convert_options(&req).is_err());
+        let req = ConvertRequest {
+            metadata: vec![MetadataEntry {
+                key: "bad key".to_string(),
+                value: "v".to_string(),
+            }],
+            ..base.clone()
+        };
+        assert!(validate_convert_options(&req).is_err());
+        // Reference doc must match the target format.
+        let req = ConvertRequest {
+            to_format: "docx".to_string(),
+            reference_doc: Some("/tmp/ref.pptx".to_string()),
+            ..base
+        };
+        assert!(validate_convert_options(&req).is_err());
     }
 }

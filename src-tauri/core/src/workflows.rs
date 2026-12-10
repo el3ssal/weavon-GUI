@@ -48,6 +48,10 @@ pub struct StepResult {
     pub truncated_stdout: bool,
     #[serde(default)]
     pub truncated_stderr: bool,
+    /// Loss report for convert steps (`--loss-report=json`), when
+    /// the engine produced one. Never affects step success.
+    #[serde(default)]
+    pub loss_report: Option<crate::models::LossReport>,
 }
 
 impl StepResult {
@@ -59,6 +63,7 @@ impl StepResult {
             output_path,
             truncated_stdout: false,
             truncated_stderr: false,
+            loss_report: None,
         }
     }
 
@@ -70,6 +75,7 @@ impl StepResult {
             output_path: None,
             truncated_stdout: false,
             truncated_stderr: false,
+            loss_report: None,
         }
     }
 
@@ -81,6 +87,7 @@ impl StepResult {
             output_path: None,
             truncated_stdout: false,
             truncated_stderr: false,
+            loss_report: None,
         }
     }
 }
@@ -146,6 +153,37 @@ fn opt_u32(params: &serde_json::Value, key: &str, default: u32) -> u32 {
         .unwrap_or(default)
 }
 
+fn opt_bool(params: &serde_json::Value, key: &str) -> bool {
+    params.get(key).and_then(|v| v.as_bool()).unwrap_or(false)
+}
+
+fn opt_u32_value(params: &serde_json::Value, key: &str) -> Option<u32> {
+    params
+        .get(key)
+        .and_then(|v| v.as_u64())
+        .and_then(|v| u32::try_from(v).ok())
+}
+
+/// Optional `metadata: [{key, value}, …]` step param; malformed
+/// entries are dropped here and the shared validator judges the rest.
+fn opt_metadata(params: &serde_json::Value) -> Vec<crate::models::MetadataEntry> {
+    params
+        .get("metadata")
+        .and_then(|v| v.as_array())
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| {
+                    Some(crate::models::MetadataEntry {
+                        key: item.get("key")?.as_str()?.to_string(),
+                        value: item.get("value")?.as_str()?.to_string(),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 // -- step executors ---------------------------------------------------------
 
 fn run_convert_step(
@@ -164,8 +202,15 @@ fn run_convert_step(
         None => security::default_output_path(&input, &to_format, None),
     };
     let output = security::absolutize_output(&input, &output)?;
-    // Same shared builder as convert jobs; workflow steps simply carry
-    // no standalone/toc/pdf options (their params contract has none).
+    // Same shared builder as convert jobs. Steps carry the convert
+    // options their params name (all optional, absent = off, so
+    // pre-C workflow definitions run unchanged); the shared
+    // validator rejects inapplicable/invalid combinations.
+    let reference_doc = opt_string(params, "reference_doc").map(|p| {
+        security::absolutize_input(Path::new(&p))
+            .map(|abs| abs.display().to_string())
+            .unwrap_or(p)
+    });
     let req = ConvertRequest {
         input_path: input_path.clone(),
         from_format: from_format.clone(),
@@ -174,30 +219,51 @@ fn run_convert_step(
         output_dir: None,
         overwrite: true,
         pdf_engine: None,
-        standalone: false,
-        toc: false,
+        standalone: opt_bool(params, "standalone"),
+        toc: opt_bool(params, "toc"),
         pdf_watermark: None,
         pdf_page_numbers: None,
-        fail_if_warnings: false,
+        fail_if_warnings: opt_bool(params, "fail_if_warnings") && to_format == "pdf",
+        pdf_preset: opt_string(params, "pdf_preset"),
+        pdf_standard: opt_string(params, "pdf_standard"),
+        toc_depth: opt_u32_value(params, "toc_depth"),
+        number_sections: opt_bool(params, "number_sections"),
+        embed_resources: opt_bool(params, "embed_resources"),
+        wrap: opt_string(params, "wrap"),
+        eol: opt_string(params, "eol"),
+        dpi: opt_u32_value(params, "dpi"),
+        math_svg: opt_bool(params, "math_svg"),
+        reference_doc,
+        metadata: opt_metadata(params),
+        // Loss reporting defaults on, like convert jobs; a step may
+        // opt out with `"loss_report": false`.
+        loss_report: params
+            .get("loss_report")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(true),
     };
+    security::validate_convert_options(&req)?;
     let argv = crate::argv::convert_argv(&req, &output.display().to_string());
     let out = spawn_and_wait(engine, &argv, cancel)?;
     if out.cancelled {
         return Err("cancelled by user".to_string());
     }
+    let (loss_report, stderr_rest) = crate::audit::extract_loss_report(&out.stderr);
     if !out.status.success() {
+        let cleaned = crate::engine::ChildOutcome {
+            stderr: stderr_rest,
+            ..out
+        };
         return Err(format!(
             "engine exited with {}: {}",
-            out.status,
-            out.error_detail()
+            cleaned.status,
+            cleaned.error_detail()
         ));
     }
     let _ = db.record_recent(&input_path, Some(&from_format));
-    Ok(succeeded_engine(
-        "convert",
-        &output.display().to_string(),
-        &out,
-    ))
+    let mut result = succeeded_engine("convert", &output.display().to_string(), &out);
+    result.loss_report = loss_report;
+    Ok(result)
 }
 
 fn run_chunk_step(

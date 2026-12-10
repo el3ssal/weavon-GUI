@@ -1,0 +1,3 @@
+[WARNING] Deprecated: --self-contained. Use --embed-resources --standalone instead.
+{"version":1,"source_format":"markdown","target_format":"html","summary":{"events":0,"dropped":0,"degraded":0,"flattened":0,"categories":{},"fidelity_score":100,"status":"lossless"},"events":[]}
+[]

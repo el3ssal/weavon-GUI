@@ -45,7 +45,9 @@ pub fn new_id(prefix: &str) -> String {
 enum JobMessage {
     Convert {
         job_id: String,
-        req: ConvertRequest,
+        // Boxed: the advanced options made ConvertRequest the
+        // largest variant by far (clippy::large_enum_variant).
+        req: Box<ConvertRequest>,
     },
     Chunk {
         job_id: String,
@@ -207,6 +209,11 @@ impl JobManager {
         if let Some(out) = &req.output_path {
             req.output_path = Some(abs_output_str(&req.input_path, out));
         }
+        if let Some(reference) = &req.reference_doc {
+            // Absolute like every other engine path; a missing file
+            // keeps its original spelling so validation reports it.
+            req.reference_doc = Some(abs_input_str(reference));
+        }
         let input = PathBuf::from(&req.input_path);
         let mut job = Job::new(
             new_job_id(),
@@ -285,6 +292,12 @@ impl JobManager {
                 ),
             );
         }
+        // Advanced options (C): enum/range/format-applicability
+        // checks, so an option the engine would silently ignore
+        // fails here with a clear message instead.
+        if let Err(e) = security::validate_convert_options(&req) {
+            return fail(&mut job, e);
+        }
 
         let output = self.resolve_convert_output(&req, &input);
         let output = match output {
@@ -306,7 +319,7 @@ impl JobManager {
         self.register_cancel_flag(&job.id);
         let _ = self.tx.send(JobMessage::Convert {
             job_id: job.id.clone(),
-            req,
+            req: Box::new(req),
         });
         Ok(job)
     }
@@ -968,6 +981,16 @@ fn run_convert(
         }
         Ok(out) => {
             append_log(&mut job, &out.stdout);
+            // Loss report (C): split the --loss-report=json line out
+            // of stderr so the log keeps only diagnostics/warnings;
+            // the structured report lands in result_json as its own
+            // warnings section. It never affects success/failure.
+            let (loss_report, stderr_rest) = crate::audit::extract_loss_report(&out.stderr);
+            let cleaned = crate::engine::ChildOutcome {
+                stderr: stderr_rest,
+                ..out
+            };
+            let out = &cleaned;
             append_log(&mut job, &out.stderr_for_log());
             if out.cancelled {
                 job.status = "cancelled".to_string();
@@ -980,6 +1003,10 @@ fn run_convert(
             if !out.status.success() {
                 job.status = "failed".to_string();
                 job.finished_at = Some(now_iso());
+                if let Some(report) = &loss_report {
+                    job.result_json =
+                        Some(serde_json::json!({ "loss_report": report }).to_string());
+                }
                 let detail = out.error_detail();
                 job.error = Some(format!(
                     "engine exited with {}: {}",
@@ -1003,6 +1030,7 @@ fn run_convert(
                             "output_bytes": meta.len(),
                             "truncated_stdout": out.truncated_stdout,
                             "truncated_stderr": out.truncated_stderr,
+                            "loss_report": loss_report,
                         })
                         .to_string(),
                     );
@@ -1586,6 +1614,7 @@ fn run_publish_export(
         pdf_watermark: None,
         pdf_page_numbers: None,
         fail_if_warnings: false,
+        ..Default::default()
     };
     run_convert(engine, db, job_id, &convert_req, cancel);
 }
@@ -2284,6 +2313,7 @@ mod tests {
             pdf_watermark: Some("  DRAFT  ".to_string()),
             pdf_page_numbers: None,
             fail_if_warnings: false,
+            ..Default::default()
         };
         let argv = build_convert_argv(&req, "out.pdf");
         assert!(
@@ -2322,6 +2352,7 @@ mod tests {
                 start: 5,
             }),
             fail_if_warnings: true,
+            ..Default::default()
         };
         let argv = build_convert_argv(&req, "out.pdf");
         assert!(

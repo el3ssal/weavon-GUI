@@ -16,7 +16,12 @@
 //! | convert (default + subcommand) | yes | yes | yes | yes (stderr) |
 //! | build | yes | yes | yes | yes (stderr) |
 //! | lint | yes | yes | **no** (exit 6) | yes (stdout) |
-//! | chunk / diff / inspect / fmt / init / redact / doctor / setup | yes | no | no | no |
+//! | chunk / diff / inspect / fmt / init / redact / doctor / setup / audit | yes | no | no | no |
+//!
+//! `audit` row verified live 2026-12-10 (C): `audit INPUT --to plain
+//! --format json --compat=native` exits 0/1 by `--fail-on`;
+//! `--no-config`, `--offline` and `--diagnostics=json` exit 6
+//! (unknown option). Offline is still enforced via `WEAVON_OFFLINE=1`.
 //!
 //! `setup` row verified live 2026-12-10 (B): `setup --fonts list
 //! --dir DIR --compat=native` exits 0 (also `--compat=native` before
@@ -37,7 +42,7 @@ use crate::models::ConvertRequest;
 /// default conversion invocation (first token = input path).
 const SUBCOMMANDS: &[&str] = &[
     "convert", "chunk", "diff", "lint", "inspect", "fmt", "build", "init", "redact", "doctor",
-    "setup",
+    "setup", "audit",
 ];
 
 /// True for argv shapes that run a conversion: explicit `convert`,
@@ -138,6 +143,38 @@ pub fn convert_argv(req: &ConvertRequest, output_path: &str) -> Vec<String> {
     }
     if req.toc {
         argv.push("--toc".to_string());
+        if let Some(depth) = req.toc_depth {
+            argv.push(format!("--toc-depth={depth}"));
+        }
+    }
+    if req.number_sections {
+        argv.push("--number-sections".to_string());
+    }
+    if req.embed_resources {
+        argv.push("--embed-resources".to_string());
+    }
+    if req.math_svg {
+        argv.push("--math-svg".to_string());
+    }
+    if let Some(wrap) = &req.wrap {
+        argv.push(format!("--wrap={wrap}"));
+    }
+    if let Some(eol) = &req.eol {
+        argv.push(format!("--eol={eol}"));
+    }
+    if let Some(dpi) = req.dpi {
+        argv.push(format!("--dpi={dpi}"));
+    }
+    if let Some(reference) = &req.reference_doc {
+        argv.push(format!("--reference-doc={reference}"));
+    }
+    for entry in &req.metadata {
+        argv.push(format!("--metadata={}={}", entry.key, entry.value));
+    }
+    if req.loss_report {
+        // JSON on stderr, exit-code neutral (verified v0.3.0); the
+        // job worker splits it out of stderr into result_json.
+        argv.push("--loss-report=json".to_string());
     }
     // PDF glyph guard: any engine warning (e.g. W_PDF_GLYPH_MISSING
     // when the Arabic font is not installed) fails the conversion
@@ -154,8 +191,16 @@ pub fn convert_argv(req: &ConvertRequest, output_path: &str) -> Vec<String> {
     if req.pdf_engine.as_deref() == Some("embedded")
         || req.pdf_watermark.is_some()
         || req.pdf_page_numbers.is_some()
+        || req.pdf_preset.is_some()
+        || req.pdf_standard.is_some()
     {
         argv.push("--pdf-engine=embedded".to_string());
+    }
+    if let Some(preset) = &req.pdf_preset {
+        argv.push(format!("--pdf-preset={preset}"));
+    }
+    if let Some(standard) = &req.pdf_standard {
+        argv.push(format!("--pdf-standard={standard}"));
     }
     if let Some(watermark) = &req.pdf_watermark {
         argv.push(format!("--pdf-watermark={}", watermark.trim()));
@@ -165,6 +210,25 @@ pub fn convert_argv(req: &ConvertRequest, output_path: &str) -> Vec<String> {
     {
         argv.push(format!("--pdf-bates={spec}"));
     }
+    argv
+}
+
+/// `weavon audit INPUT [--from FORMAT] --to FORMAT --format=json
+/// --fail-on=LEVEL`. Writes no file; the JSON report is stdout.
+/// Hardening appends `--compat=native` only (verified v0.3.0).
+pub fn audit_argv(
+    input: &str,
+    from_format: Option<&str>,
+    to_format: &str,
+    fail_on: &str,
+) -> Vec<String> {
+    let mut argv = vec!["audit".to_string(), input.to_string()];
+    if let Some(from) = from_format {
+        argv.push(format!("--from={from}"));
+    }
+    argv.push(format!("--to={to_format}"));
+    argv.push("--format=json".to_string());
+    argv.push(format!("--fail-on={fail_on}"));
     argv
 }
 
@@ -300,6 +364,8 @@ mod tests {
             argv(&["redact", "/tmp/in.md", "--dry-run"]),
             argv(&["doctor"]),
             argv(&["setup", "--fonts", "list", "--dir", "/tmp/data/fonts"]),
+            // audit (C): compat only — the rest exit 6 live.
+            audit_argv("/tmp/in.md", Some("markdown"), "plain", "never"),
         ] {
             let out = hardened(&base, false);
             assert!(out.contains(&"--compat=native".to_string()), "{base:?}");
@@ -364,5 +430,85 @@ mod tests {
             }
             assert!(security::validate_argv(&out).is_ok(), "{out:?}");
         }
+    }
+
+    #[test]
+    fn convert_argv_advanced_options_snapshot() {
+        use crate::models::MetadataEntry;
+        let req = ConvertRequest {
+            input_path: "/tmp/in.md".to_string(),
+            from_format: "markdown".to_string(),
+            to_format: "pdf".to_string(),
+            output_path: Some("/tmp/out.pdf".to_string()),
+            standalone: true,
+            toc: true,
+            toc_depth: Some(3),
+            number_sections: true,
+            wrap: Some("none".to_string()),
+            eol: Some("crlf".to_string()),
+            dpi: Some(300),
+            pdf_preset: Some("report".to_string()),
+            pdf_standard: Some("a-2b".to_string()),
+            metadata: vec![MetadataEntry {
+                key: "title".to_string(),
+                value: "My Title".to_string(),
+            }],
+            ..Default::default()
+        };
+        let argv = convert_argv(&req, "/tmp/out.pdf");
+        assert_eq!(
+            argv,
+            vec![
+                "/tmp/in.md",
+                "-f",
+                "markdown",
+                "-t",
+                "pdf",
+                "-o",
+                "/tmp/out.pdf",
+                "--standalone",
+                "--toc",
+                "--toc-depth=3",
+                "--number-sections",
+                "--wrap=none",
+                "--eol=crlf",
+                "--dpi=300",
+                "--metadata=title=My Title",
+                "--loss-report=json",
+                "--pdf-engine=embedded",
+                "--pdf-preset=report",
+                "--pdf-standard=a-2b",
+            ]
+        );
+        assert!(security::validate_argv(&hardened(&argv, false)).is_ok());
+        // HTML options + reference doc shape.
+        let req = ConvertRequest {
+            to_format: "html".to_string(),
+            embed_resources: true,
+            math_svg: true,
+            loss_report: false,
+            ..req.clone()
+        };
+        let argv = convert_argv(&req, "/tmp/out.html");
+        assert!(argv.contains(&"--embed-resources".to_string()));
+        assert!(argv.contains(&"--math-svg".to_string()));
+        assert!(!argv.iter().any(|a| a.starts_with("--loss-report")));
+        assert!(security::validate_argv(&argv).is_ok());
+        // Audit argv snapshot + hardening (compat only).
+        let argv = audit_argv("/tmp/in.md", None, "plain", "never");
+        assert_eq!(
+            argv,
+            vec![
+                "audit",
+                "/tmp/in.md",
+                "--to=plain",
+                "--format=json",
+                "--fail-on=never"
+            ]
+        );
+        let out = hardened(&argv, false);
+        assert_eq!(out.last().map(String::as_str), Some("--compat=native"));
+        assert!(security::validate_argv(&out).is_ok());
+        assert!(!is_conversion_argv(&argv), "audit gets no --data-dir");
     }
 }
