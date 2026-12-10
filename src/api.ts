@@ -784,6 +784,68 @@ export interface InspectSectionResult {
   truncated_stderr: boolean;
 }
 
+/* --- Item 8: extract / PDF reader / llms.txt --- */
+
+export interface ExtractRequest {
+  input_path: string;
+  from_format?: string | null;
+  /** markdown | llm-markdown | json */
+  output_format: string;
+  clean: boolean;
+  main_content: boolean;
+  /** OCR scanned PDF pages via the guided local Tesseract. The
+   * engine --ocr command is built by the backend; never UI input. */
+  ocr_scanned_pdf: boolean;
+  ocr_language?: string | null;
+  output_path?: string | null;
+}
+
+export interface ExtractHeading {
+  level: number;
+  text: string;
+}
+
+export interface ExtractResult {
+  format: string;
+  title: string | null;
+  text: string;
+  headings: ExtractHeading[];
+  link_count: number;
+  table_count: number;
+  code_block_count: number;
+  diagnostics: EngineDiagnostic[];
+  /** 1-based image-only PDF pages still needing OCR. */
+  scanned_pages: number[];
+  ocr_used: boolean;
+  chars: number;
+  words: number;
+  output_path: string | null;
+  exit_code: number | null;
+  truncated_stdout: boolean;
+  truncated_stderr: boolean;
+}
+
+export interface EmitLlmsTxtRequest {
+  input_paths: string[];
+  output_dir: string;
+  /** html | llm-markdown */
+  page_format: string;
+  clean_markup: boolean;
+  main_content: boolean;
+}
+
+export interface EmitLlmsTxtResult {
+  output_dir: string;
+  llms_txt_path: string;
+  llms_full_txt_path: string;
+  llms_txt: string;
+  llms_full_chars: number;
+  page_count: number;
+  exit_code: number | null;
+  truncated_stdout: boolean;
+  truncated_stderr: boolean;
+}
+
 /* ------------------------------------------------------------------ */
 /* Invoke wrappers                                                     */
 /* ------------------------------------------------------------------ */
@@ -812,6 +874,19 @@ export const api = {
     invoke<SarifExportResult>("lint_sarif_export", { path, options, output_path }),
   inspectSection: (path: string, section: string) =>
     invoke<InspectSectionResult>("inspect_section", { path, section }),
+  /** Clean extraction (item 8): Markdown / LLM Markdown / JSON. */
+  extractDocument: (req: ExtractRequest) =>
+    invoke<ExtractResult>("extract_document", { req }),
+  /** Born-digital PDF reading for the Reader; pass a language to
+   * OCR scanned pages through the guided local Tesseract. */
+  readPdfDocument: (path: string, ocr_language?: string | null) =>
+    invoke<ExtractResult>("read_pdf_document", {
+      path,
+      ocr_language: ocr_language ?? null,
+    }),
+  /** The engine's real build --emit-llms-txt (item 8). */
+  emitLlmsTxt: (req: EmitLlmsTxtRequest) =>
+    invoke<EmitLlmsTxtResult>("emit_llms_txt", { req }),
   inspectDocument: (path: string) => invoke<InspectResult>("inspect_document", { path }),
   documentLinks: (path: string) => invoke<DocumentLinksResult>("document_links", { path }),
   extractAssets: (path: string, output_dir: string) =>

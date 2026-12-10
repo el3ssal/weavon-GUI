@@ -51,7 +51,7 @@ setup, not committed) has SHA-256
   `--list-output-formats`: **83** formats (unchanged).
 - All allowlisted flags from the v0.2.0 pin are still present in the
   v0.3.0 `--help-all` / subcommand help surface. The allowlist is now
-  **79 long flags + 7 short flags + 7 forbidden**: 66 long flags as of
+  **82 long flags + 7 short flags + 6 forbidden**: 66 long flags as of
   the v0.3.0 bump, plus `--dry-run` and `--scrub-metadata` added
   2026-12-10 (A1) after live verification — `metadata.rs` had been
   running them outside the allowlist — plus `--fonts`,
@@ -60,8 +60,10 @@ setup, not committed) has SHA-256
   2026-12-10 (C, advanced convert options + audit/loss-report),
   plus `--report`, `--verify`, `--term`, `--pattern`,
   `--ignore-case` and `--exit-code` added 2026-12-10 (D, deep
-  redact/diff/lint/fmt/inspect), all after live verification
-  (see below).
+  redact/diff/lint/fmt/inspect), plus `--clean-markup`,
+  `--no-cache` and `--ocr` added 2026-12-10 (item 8, extract/PDF
+  reader/llms.txt; `--ocr` is the shape-locked exception below),
+  all after live verification (see below).
   Value-bearing flags are restricted: `--compat=native` only,
   `--pdf-engine=embedded` only, `--diagnostics=json|sarif` only (the
   `=value` form is required), `--profile` only
@@ -145,6 +147,25 @@ setup, not committed) has SHA-256
   (`1`, `Page 1`, `صفحة 1`, `001`).
 - **No built-in OCR** (unchanged): `extract --ocr CMD` delegates to an
   external command; `chunk` has no `--ocr` flag. TikZ remains external.
+  Item 8 (2026-12-10) verified the protocol live and exposes it:
+  CMD runs once per scanned page, receives the WHOLE PDF on stdin
+  with `WEAVON_OCR_PAGE`/`WEAVON_OCR_WIDTH_PT`/`WEAVON_OCR_HEIGHT_PT`/
+  `WEAVON_OCR_IMAGE_COUNT` in the environment, and its stdout is
+  inserted at that page's position (born-digital pages never invoke
+  it; a failing CMD exits extract 0 with a warning and the
+  `W_PDF_SCANNED_PAGE_NEEDS_OCR` diagnostic kept). CMD is split
+  shell-style with quote grouping — pipes/semicolons/`$(…)` are
+  literal arguments, there is no shell. The app passes only its own
+  fixed command (this binary's `--weavon-ocr-page` helper mode +
+  detected Tesseract), shape-validated at the spawn gate; see
+  `docs/EXTRACT_PDF.md`. `extract` itself: `--to=markdown|
+  llm-markdown|json`, bare `--clean`/`--main-content` (`=true`
+  exits 6), `--compat=native` only from the hardening set
+  (`--no-config`/`--offline`/`--diagnostics`/`--data-dir` exit 6;
+  offline via `WEAVON_OFFLINE=1`; URL input needs
+  `--allow-network`, forbidden). `build --emit-llms-txt` writes
+  `llms.txt` + `llms-full.txt` + converted pages into
+  `--output-dir` (no `=PATH` form — exit 6).
 - **No PDF compression/encryption flags** (unchanged, re-verified).
 - **No `reader` subcommand** (unchanged).
 
@@ -193,14 +214,23 @@ resolved data dir, convert/build only), `--fail-if-warnings`
 Loss reporting: `--loss-report=json` (convert only), audit
 `--format=json` + `--fail-on=dropped|degraded|any|never` (audit argv
 category: `--to` required, every other flag rejected).
+Extract (item 8): `--clean`/`--main-content` bare only, `--to=`
+markdown|llm-markdown|json only, and `--ocr` ONLY as the
+backend-built fixed command inside the extract argv category
+(exact shape `"<abs helper exe>" --weavon-ocr-page --lang SPEC
+--tesseract "<abs tesseract path>"`, validated by
+`security::validate_ocr_command`; the generic gate and every other
+category reject `--ocr`). Build llms.txt: `--emit-llms-txt`,
+`--clean-markup`, `--no-cache` bare only.
 Informational: `--list-input-formats`, `--list-output-formats`,
 `--version`, `--help`. Short: `-f -t -o -s -w -j -h`.
-Total: 79 long + 7 short; source of truth is `ALLOWED_LONG_FLAGS` /
+Total: 82 long + 7 short; source of truth is `ALLOWED_LONG_FLAGS` /
 `ALLOWED_SHORT_FLAGS` / `FORBIDDEN_FLAGS` in
 `src-tauri/core/src/security.rs`.
 **Forbidden:** `--filter`, `--lua-filter` (no auto-run of untrusted code),
-`--request-header`, `--no-check-certificate`, `--trust-config`, `--ocr`,
-`--allow-network`. Anything not on this list must be added deliberately
+`--request-header`, `--no-check-certificate`, `--trust-config`,
+`--allow-network`. (`--ocr` left this list in item 8 as the documented
+shape-locked exception above — never a user-supplied command.) Anything not on this list must be added deliberately
 with a test, never by parsing `--help` output.
 
 ## Hardening flags by command (verified live, v0.3.0, 2026-12-10)
@@ -215,7 +245,7 @@ measured by running the fetched, SHA-verified binary per command:
 | convert (default + subcommand) | yes | yes | yes | yes (stderr) |
 | build | yes | yes | yes | yes (stderr) |
 | lint | yes | yes | **no** (exit 6) | yes (stdout) |
-| chunk / diff / inspect / fmt / init / redact / doctor / setup / audit | yes | no (exit 6) | no | no |
+| chunk / diff / inspect / fmt / init / redact / doctor / setup / audit / extract | yes | no (exit 6) | no | no |
 | --version / --list-* / --help | accepted, not appended | | | |
 
 `--offline` is appended only while Settings "Allow the engine to use the

@@ -22,6 +22,8 @@
 //! - [`workflows`] — saved multi-step workflows.
 //! - [`backup`] — backup export/import (one JSON document).
 //! - [`ocr`] — OCR via an external engine (Tesseract; diagnostics-first).
+//! - [`extract`] — clean extraction, PDF reading, scanned-PDF OCR, llms.txt.
+//! - [`pdf_images`] — embedded page-image extraction for scanned-PDF OCR.
 //! - [`citations`] — `.bib` parsing, `[@key]` insertion, engine citeproc render.
 //! - [`regex_tools`] — regex find/replace with preview (confirm to apply).
 //! - [`metadata`] — metadata stripping preview (frontmatter + redact audit).
@@ -46,6 +48,7 @@ pub mod db;
 pub mod deep_tools;
 pub mod documents;
 pub mod engine;
+pub mod extract;
 pub mod fonts;
 pub mod hotkey;
 pub mod inspect_extras;
@@ -55,6 +58,7 @@ pub mod metadata;
 pub mod mobile;
 pub mod models;
 pub mod ocr;
+pub mod pdf_images;
 pub mod pdf_tools;
 pub mod portable;
 pub mod publish;

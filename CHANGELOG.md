@@ -10,6 +10,50 @@ All notable changes to weavon-GUI are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added — Extract + PDF reader + scanned-PDF OCR + real llms.txt (2026-12-10)
+
+- New **Extract** page (17th page, en/ar): engine `extract` to
+  Markdown / LLM Markdown / JSON with structured outline, title,
+  counts and diagnostics; `--clean` markup stripping and
+  `--main-content` article extraction for HTML (disabled with a
+  reason for other inputs); copy and save-to-file (never over the
+  input). Local files only — URL input would need
+  `--allow-network`, which stays forbidden.
+- **Reader opens PDFs** through the engine's born-digital reader:
+  text layer as Markdown with outline and rendered preview.
+  Image-only pages are reported by number
+  (`W_PDF_SCANNED_PAGE_NEEDS_OCR`) instead of silently missing.
+- **Scanned-PDF OCR** in Extract and the Reader, through the
+  guided local Tesseract: the engine's `extract --ocr CMD` gets a
+  backend-built fixed command — this app's own binary in a hidden
+  `--weavon-ocr-page` helper mode that extracts the page's embedded
+  image (DCTDecode/JPEG pass-through; FlateDecode inflated and
+  un-predicted to PNM, incl. object-stream page dictionaries) and
+  OCRs it locally. The UI can only toggle OCR and pick a language;
+  it can never supply a command. CCITT/JBIG2/JPEG-2000 page images
+  and encrypted PDFs are reported unsupported, never faked; a
+  failed OCR keeps the engine diagnostic and the page is shown as
+  still needing OCR. No document leaves the device.
+- **Real `llms.txt`**: the engine's `build --emit-llms-txt` over
+  chosen documents into a chosen folder (`llms.txt` +
+  `llms-full.txt` read back and shown; converted pages land beside
+  them, stated in the UI; building into the sources' own folder is
+  refused). The Publish page's library listing remains separate.
+- Allowlist grows to 82 long flags (`--clean-markup`, `--no-cache`,
+  and `--ocr` as the one documented exception: extract category
+  only, exact fixed-command shape validated at the spawn gate;
+  every other command still rejects it; forbidden list drops to 6).
+  The new `extract` argv category accepts only the shapes the app
+  builds (extract rejects `--no-config`/`--offline`/`--diagnostics`
+  with exit 6 — verified live; offline rides on `WEAVON_OFFLINE=1`).
+- Verified live against the pinned v0.3.0 binary (extract modes,
+  main-content, llm-markdown tables, born-digital + scanned +
+  mixed PDFs, the `--ocr` stdin/env protocol, quote-splitting with
+  no shell, OCR-failure diagnostics, llms.txt build) and by unit +
+  integration tests. Windows GUI behaviour (helper stdout through
+  the GUI-subsystem binary) still awaits the owner's Windows run;
+  CI compiles and tests on Windows.
+
 ### Added — Advanced convert options + compatibility audit / loss report (2026-12-10)
 
 - Convert gains the engine's advanced options, grouped and

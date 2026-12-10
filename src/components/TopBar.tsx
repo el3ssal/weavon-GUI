@@ -10,6 +10,7 @@ const PAGE_LABEL_KEYS: Record<PageId, string> = {
   reader: "navReader",
   compare: "navCompare",
   chunk: "navChunk",
+  extract: "navExtract",
   inspect: "navInspect",
   history: "navHistory",
   editor: "navEditor",

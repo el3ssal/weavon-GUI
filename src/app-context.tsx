@@ -25,6 +25,7 @@ export type PageId =
   | "reader"
   | "compare"
   | "chunk"
+  | "extract"
   | "inspect"
   | "history"
   | "editor"

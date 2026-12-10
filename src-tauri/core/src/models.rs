@@ -890,6 +890,123 @@ pub struct InspectSectionResult {
 }
 
 // ---------------------------------------------------------------------------
+// Extract / PDF reader / llms.txt (medium tier, item 8)
+// ---------------------------------------------------------------------------
+
+/// Request body for `extract_document` (engine `extract` subcommand:
+/// clean Markdown / LLM Markdown / JSON from a document, HTML page or
+/// PDF). URL input is never accepted — the app passes local files
+/// only and `--allow-network` stays forbidden.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExtractRequest {
+    pub input_path: String,
+    #[serde(default)]
+    pub from_format: Option<String>,
+    /// markdown | llm-markdown | json.
+    #[serde(default = "default_extract_format")]
+    pub output_format: String,
+    /// Engine `--clean` (remove markup wrappers for LLM/retrieval).
+    #[serde(default)]
+    pub clean: bool,
+    /// Engine `--main-content` (main article of an HTML page only;
+    /// a no-op for other inputs, verified live v0.3.0).
+    #[serde(default)]
+    pub main_content: bool,
+    /// OCR scanned PDF pages through the guided local Tesseract.
+    /// The engine `--ocr` command is built by the backend (this app's
+    /// own fixed helper mode); the UI can never supply a command.
+    #[serde(default)]
+    pub ocr_scanned_pdf: bool,
+    /// Tesseract language spec (`ara+eng`, …); required when
+    /// `ocr_scanned_pdf` is set, validated against installed data.
+    #[serde(default)]
+    pub ocr_language: Option<String>,
+    /// Also write the extracted text to this file (never the input).
+    #[serde(default)]
+    pub output_path: Option<String>,
+}
+
+fn default_extract_format() -> String {
+    "markdown".to_string()
+}
+
+/// One heading from the engine `extract -t json` outline.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExtractHeading {
+    pub level: u32,
+    pub text: String,
+}
+
+/// Result of `extract_document` / `read_pdf_document`. `text` is the
+/// extracted Markdown (or the pretty JSON document for the json
+/// output format). `scanned_pages` lists 1-based PDF pages the
+/// engine reported as image-only (`W_PDF_SCANNED_PAGE_NEEDS_OCR`);
+/// it is empty when every page had a text layer or OCR filled them.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExtractResult {
+    /// Engine-detected input format (`html`, `pdf`, `docx`, …).
+    pub format: String,
+    pub title: Option<String>,
+    pub text: String,
+    pub headings: Vec<ExtractHeading>,
+    pub link_count: u32,
+    pub table_count: u32,
+    pub code_block_count: u32,
+    pub diagnostics: Vec<EngineDiagnostic>,
+    pub scanned_pages: Vec<u32>,
+    /// True when the fixed OCR helper was passed to the engine.
+    pub ocr_used: bool,
+    pub chars: u64,
+    pub words: u64,
+    pub output_path: Option<String>,
+    pub exit_code: Option<i32>,
+    #[serde(default)]
+    pub truncated_stdout: bool,
+    #[serde(default)]
+    pub truncated_stderr: bool,
+}
+
+/// Request body for `emit_llms_txt`: the engine's real
+/// `build --emit-llms-txt` over chosen local documents. The build
+/// also writes the converted pages into `output_dir` (that is how
+/// the engine works — verified live v0.3.0); the UI says so plainly.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EmitLlmsTxtRequest {
+    pub input_paths: Vec<String>,
+    pub output_dir: String,
+    /// html | llm-markdown (page format written beside llms.txt).
+    #[serde(default = "default_llms_page_format")]
+    pub page_format: String,
+    /// Engine build `--clean-markup`.
+    #[serde(default)]
+    pub clean_markup: bool,
+    /// Engine build `--main-content` (HTML inputs).
+    #[serde(default)]
+    pub main_content: bool,
+}
+
+fn default_llms_page_format() -> String {
+    "html".to_string()
+}
+
+/// Result of `emit_llms_txt`: the two files the engine wrote, read
+/// back so the UI shows the real content, not a promise.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EmitLlmsTxtResult {
+    pub output_dir: String,
+    pub llms_txt_path: String,
+    pub llms_full_txt_path: String,
+    pub llms_txt: String,
+    pub llms_full_chars: u64,
+    pub page_count: u32,
+    pub exit_code: Option<i32>,
+    #[serde(default)]
+    pub truncated_stdout: bool,
+    #[serde(default)]
+    pub truncated_stderr: bool,
+}
+
+// ---------------------------------------------------------------------------
 // Documents (Phase 2): headings, frontmatter, merge / split
 // ---------------------------------------------------------------------------
 

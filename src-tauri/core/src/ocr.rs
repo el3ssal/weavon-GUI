@@ -258,16 +258,23 @@ fn ocr_image_text_in(req: &OcrRequest, dirs: &[PathBuf]) -> Result<String, Strin
         .as_deref()
         .map(PathBuf::from)
         .ok_or_else(|| "OCR engine path missing from diagnostics".to_string())?;
-    // `tesseract IMAGE stdout -l LANG --psm 3`: stdout output, no temp files.
+    run_tesseract(&binary, &image, req.language.trim())
+}
+
+/// Run the detected Tesseract on one image file:
+/// `tesseract IMAGE stdout -l LANG --psm 3` (stdout output, argv
+/// only). Shared by image OCR and the scanned-PDF helper; the
+/// caller validates the language against installed tessdata.
+pub fn run_tesseract(binary: &Path, image: &Path, language: &str) -> Result<String, String> {
     let args: Vec<String> = vec![
         image.display().to_string(),
         "stdout".to_string(),
         "-l".to_string(),
-        req.language.trim().to_string(),
+        language.to_string(),
         "--psm".to_string(),
         "3".to_string(),
     ];
-    let (stdout, _) = run_capture(&binary, &args, OCR_TIMEOUT)?;
+    let (stdout, _) = run_capture(binary, &args, OCR_TIMEOUT)?;
     Ok(stdout)
 }
 

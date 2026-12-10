@@ -62,7 +62,17 @@ hotkey, real-key AI).
   position or total-pages option exists in the engine; PDF only,
   disabled with a note for other formats).
 - **Reader** — render supported formats, outline navigation, reading controls,
-  `Ctrl+F` find with highlighting and match navigation.
+  `Ctrl+F` find with highlighting and match navigation. PDFs open through the
+  engine's born-digital reader (text layer as Markdown with outline); scanned
+  pages are reported by number and can be recognised in place with the local
+  Tesseract.
+- **Extract** — clean text out of documents, saved HTML pages and PDFs
+  (engine `extract`): Markdown, LLM Markdown (pipe tables kept) or JSON with
+  outline/diagnostics, `--clean` markup stripping, `--main-content` article
+  extraction for HTML, scanned-PDF OCR through the guided local Tesseract,
+  copy/save, and the engine's real `build --emit-llms-txt` (`llms.txt` +
+  `llms-full.txt` + converted pages into a chosen folder). Local files only —
+  extraction never fetches the network.
 - **Compare** — semantic diff with additions/deletions/moves, change
   navigation, block/word summary, and Markdown/text report export.
 - **Drag and drop** — drop document files anywhere on the window; they are
@@ -128,9 +138,10 @@ working): semantic search (no verified local embedding path), text-to-speech /
 translation (no engine available), PDF compression/encryption (no engine flag
 and no local tool). See `docs/TTS_TRANSLATION_EVAL.md` and `docs/PDF_EVAL.md`.
 
-**Not available in this engine:** built-in OCR (external `--ocr CMD` only),
-full LaTeX/TikZ in the embedded PDF engine, a `reader` subcommand. PDF
-reading and Arabic PDF shaping are **not advertised** until real tests pass.
+**Not available in this engine:** built-in OCR (external `--ocr CMD` only —
+this app supplies its own fixed helper command driving your local Tesseract;
+CCITT/JBIG2/JPEG-2000 page images are reported unsupported, not faked),
+full LaTeX/TikZ in the embedded PDF engine, a `reader` subcommand.
 The engine's mail-merge (`merge` subcommand, new in v0.3.0) exists upstream
 but is **not exposed in this GUI yet**; the Merge feature above is the
 core's own document joining.
@@ -167,8 +178,8 @@ details and limits: [docs/PORTABLE.md](docs/PORTABLE.md).
 | Layer | Choice |
 |---|---|
 | Desktop shell | Tauri **2.13.0** (resolved in `src-tauri/Cargo.lock`; `Cargo.toml` requires `tauri = "2"`, a compatible range, not an exact pin — NOT Tauri 3 alpha) |
-| Backend | Rust (stable 1.100.1, edition 2024); shared core crate `weavon_gui_core` + Tauri app crate (100 commands) |
-| Frontend | React 19 + TypeScript + Vite (16 pages, i18n en/ar) |
+| Backend | Rust (stable 1.100.1, edition 2024); shared core crate `weavon_gui_core` + Tauri app crate (107 commands) |
+| Frontend | React 19 + TypeScript + Vite (17 pages, i18n en/ar) |
 | Persistence | SQLite (`rusqlite` 0.32.1, bundled) — migrations v1–v3, FTS5 |
 | Engine | Weavon **v0.3.0** bundled as a sidecar binary (see `docs/ENGINE_PIN.md`) |
 
@@ -228,8 +239,11 @@ the host triple → `weavon` on `PATH`.
 - Engine invoked via argv arrays only — never shell strings, never
   `shell=true`, never string-interpolated commands.
 - One spawn gate (`Engine::command`): every invocation is validated
-  against the v0.3.0 flag allowlist (73 long + 7 short flags; 7 forbidden,
-  including `--allow-network` and `--trust-config`), hardened per command
+  against the v0.3.0 flag allowlist (82 long + 7 short flags; 6 forbidden,
+  including `--allow-network` and `--trust-config`; `--ocr` is the one
+  shape-locked exception — extract category only, backend-built fixed
+  command naming this app's own helper mode + the detected Tesseract,
+  never UI input), hardened per command
   category (`--compat=native` everywhere it is accepted; `--no-config`,
   `--offline` and `--diagnostics=json` on convert/build; lint gets
   `--no-config` + diagnostics — the matrix was verified live against the
@@ -251,13 +265,13 @@ the host triple → `weavon` on `PATH`.
 
 ```
 weavon-GUI/
-  src/                  React + TS frontend: 16 pages, components,
+  src/                  React + TS frontend: 17 pages, components,
                         design tokens, i18n (en/ar)
   src-tauri/
     core/               weavon_gui_core: adapter, capabilities, jobs, db,
                         documents, editor, templates, workflows, OCR, AI,
                         search, mobile/* (Android-ready shared core)
-    src/                Tauri app crate: lib.rs (100 commands), main.rs
+    src/                Tauri app crate: lib.rs (107 commands), main.rs
     binaries/           Weavon engine binary (fetched at setup) + README
     capabilities/       Tauri capability sets (least privilege)
     installer/          custom NSIS template (context menu + Send To)
