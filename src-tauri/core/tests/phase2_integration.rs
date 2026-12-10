@@ -350,7 +350,7 @@ fn workflow_run_end_to_end() {
     })
     .unwrap();
     let manager = JobManager::new(engine, Arc::clone(&db));
-    let job = manager.submit_workflow("wf-e2e").unwrap();
+    let job = manager.submit_workflow("wf-e2e", false).unwrap();
     let done = wait_for_terminal(&db, &job.id, 120);
     assert_eq!(
         done.status, "succeeded",
@@ -416,7 +416,7 @@ fn workflow_first_failure_skips_rest() {
     })
     .unwrap();
     let manager = JobManager::new(engine, Arc::clone(&db));
-    let job = manager.submit_workflow("wf-fail").unwrap();
+    let job = manager.submit_workflow("wf-fail", false).unwrap();
     let done = wait_for_terminal(&db, &job.id, 60);
     assert_eq!(done.status, "failed");
     assert!(done.error.as_deref().unwrap().contains("missing.md"));

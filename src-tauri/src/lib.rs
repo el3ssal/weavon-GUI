@@ -1323,8 +1323,12 @@ fn delete_workflow(state: tauri::State<'_, AppState>, id: String) -> Result<bool
 }
 
 #[tauri::command]
-fn run_workflow(state: tauri::State<'_, AppState>, id: String) -> Result<Job, String> {
-    state_manager(&state).submit_workflow(&id)
+fn run_workflow(
+    state: tauri::State<'_, AppState>,
+    id: String,
+    ai_consent: bool,
+) -> Result<Job, String> {
+    state_manager(&state).submit_workflow(&id, ai_consent)
 }
 
 // ---------------------------------------------------------------------------

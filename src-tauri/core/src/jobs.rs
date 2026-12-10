@@ -80,6 +80,11 @@ enum JobMessage {
     Workflow {
         job_id: String,
         workflow_id: String,
+        /// Per-run consent for AI steps that send document text to
+        /// a configured provider. In-memory only: never written to
+        /// the job's request_json, so a History retry runs without
+        /// consent and the AI step refuses until re-approved.
+        ai_consent: bool,
     },
     Ocr {
         job_id: String,
@@ -670,7 +675,7 @@ impl JobManager {
 
     /// Submit a saved workflow for execution. The job's `request_json`
     /// stores `{"workflow_id": ...}` so `retry_job` can resubmit it.
-    pub fn submit_workflow(&self, workflow_id: &str) -> Result<Job, String> {
+    pub fn submit_workflow(&self, workflow_id: &str, ai_consent: bool) -> Result<Job, String> {
         let mut job = Job::new(
             new_job_id(),
             "workflow",
@@ -706,6 +711,7 @@ impl JobManager {
         let _ = self.tx.send(JobMessage::Workflow {
             job_id: job.id.clone(),
             workflow_id: workflow_id.to_string(),
+            ai_consent,
         });
         Ok(job)
     }
@@ -921,7 +927,7 @@ impl JobManager {
                     .get("workflow_id")
                     .and_then(|v| v.as_str())
                     .ok_or_else(|| "stored workflow request has no workflow_id".to_string())?;
-                self.submit_workflow(workflow_id)
+                self.submit_workflow(workflow_id, false) // retry: consent is per-run, never replayed
             }
             "ocr" => {
                 let req: OcrRequest = serde_json::from_str(&request_json)
@@ -1006,9 +1012,10 @@ fn worker_loop(
             JobMessage::Workflow {
                 job_id,
                 workflow_id,
+                ai_consent,
             } => {
                 let flag = take_flag(&flags, &job_id);
-                run_workflow_job(&engine, &db, &job_id, &workflow_id, &flag);
+                run_workflow_job(&engine, &db, &job_id, &workflow_id, &flag, ai_consent);
                 drop_flag(&flags, &job_id);
             }
             JobMessage::Ocr { job_id, req } => {
@@ -1732,6 +1739,7 @@ fn run_workflow_job(
     job_id: &str,
     workflow_id: &str,
     cancel: &AtomicBool,
+    ai_consent: bool,
 ) {
     let Some(mut job) = load_job_or_skip(db, job_id) else {
         return;
@@ -1765,7 +1773,16 @@ fn run_workflow_job(
     );
     let _ = db.update_job(&job);
 
-    let (results, first_error) = run_workflow_steps(engine, db, &def, cancel);
+    // This app's own binary is the fixed scanned-PDF OCR helper.
+    let helper_exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("weavon-gui"));
+    if ai_consent {
+        append_log(
+            &mut job,
+            "AI network consent granted for this run only (not stored)",
+        );
+    }
+    let (results, first_error) =
+        run_workflow_steps(engine, db, &def, cancel, ai_consent, &helper_exe);
     if results
         .iter()
         .any(|r| r.truncated_stdout || r.truncated_stderr)

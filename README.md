@@ -104,7 +104,9 @@ hotkey, real-key AI).
   (including the engine's 6 built-in templates).
 - **Merge / split** — implemented in the Rust core (the engine has no native
   merge/split subcommand).
-- **Workflows** — chainable saved operations (convert → chunk → merge …).
+- **Workflows** — chainable saved operations (convert → chunk → merge …
+  plus diff / lint / format-check / inspect / audit / extract / OCR / AI
+  report-and-gate steps; see `docs/WORKFLOWS.md`).
 - **Watch folders, backup/restore** — folder monitoring and versioned
   JSON backup bundles.
 - **Search** — local full-text search (SQLite FTS5) over the library.
