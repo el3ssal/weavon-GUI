@@ -1,4 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
+import { ar } from "./i18n/ar";
+import { en, type Dict } from "./i18n/en";
+import { localiseError } from "./errors";
 
 /* ------------------------------------------------------------------ */
 /* Types — field names are snake_case exactly as the Tauri contract.   */
@@ -1140,7 +1143,7 @@ export const api = {
   arabicFontInstallNetwork: (confirmed: boolean) =>
     invoke<ArabicFontInstall>("arabic_font_install_network", { confirmed }),
   arabicFontInstallFromFolder: (from_dir: string) =>
-    invoke<ArabicFontInstall>("arabic_font_install_from_folder", { from_dir }),
+    invoke<ArabicFontInstall>("arabic_font_install_from_folder", { fromDir: from_dir }),
 
   submitConvert: (req: ConvertRequest) => invoke<Job>("submit_convert", { req }),
   liveStartWatch: (req: WatchRequest) => invoke<LiveSession>("live_start_watch", { req }),
@@ -1160,7 +1163,7 @@ export const api = {
   lintDocument: (path: string, options?: LintOptions) =>
     invoke<LintResult>("lint_document", { path, options: options ?? null }),
   lintSarifExport: (path: string, options: LintOptions, output_path: string) =>
-    invoke<SarifExportResult>("lint_sarif_export", { path, options, output_path }),
+    invoke<SarifExportResult>("lint_sarif_export", { path, options, outputPath: output_path }),
   inspectSection: (path: string, section: string) =>
     invoke<InspectSectionResult>("inspect_section", { path, section }),
   /** Clean extraction (item 8): Markdown / LLM Markdown / JSON. */
@@ -1171,7 +1174,7 @@ export const api = {
   readPdfDocument: (path: string, ocr_language?: string | null) =>
     invoke<ExtractResult>("read_pdf_document", {
       path,
-      ocr_language: ocr_language ?? null,
+      ocrLanguage: ocr_language ?? null,
     }),
   /** The engine's real build --emit-llms-txt (item 8). */
   emitLlmsTxt: (req: EmitLlmsTxtRequest) =>
@@ -1190,7 +1193,7 @@ export const api = {
     invoke<ProjectInfo>("inspect_project", { path }),
   /** Grant/revoke trust bound to the config's exact current bytes. */
   setProjectTrust: (config_path: string, trusted: boolean) =>
-    invoke<ProjectInfo>("set_project_trust", { config_path, trusted }),
+    invoke<ProjectInfo>("set_project_trust", { configPath: config_path, trusted }),
   /** Project build job (item 10): book/profile need recorded
    * trust; plain batch runs with --no-config. */
   submitProjectBuild: (req: ProjectBuildRequest) =>
@@ -1198,7 +1201,7 @@ export const api = {
   inspectDocument: (path: string) => invoke<InspectResult>("inspect_document", { path }),
   documentLinks: (path: string) => invoke<DocumentLinksResult>("document_links", { path }),
   extractAssets: (path: string, output_dir: string) =>
-    invoke<ExtractAssetsResult>("extract_assets", { path, output_dir }),
+    invoke<ExtractAssetsResult>("extract_assets", { path, outputDir: output_dir }),
   formatPreview: (path: string, options?: FormatOptions) =>
     invoke<FormatPreviewResult>("format_preview", { path, options: options ?? null }),
 
@@ -1258,7 +1261,7 @@ export const api = {
   ) =>
     invoke<RenderPreviewResult>("render_markdown_text", {
       text,
-      from_format,
+      fromFormat: from_format,
       diagrams,
       charts,
     }),
@@ -1277,7 +1280,7 @@ export const api = {
   createCollection: (name: string) => invoke<Collection>("create_collection", { name }),
   deleteCollection: (id: string) => invoke<boolean>("delete_collection", { id }),
   setLibraryItemCollection: (id: string, collection_id: string | null) =>
-    invoke<boolean>("set_library_item_collection", { id, collection_id }),
+    invoke<boolean>("set_library_item_collection", { id, collectionId: collection_id }),
   setLibraryItemFavorite: (id: string, favorite: boolean) =>
     invoke<boolean>("set_library_item_favorite", { id, favorite }),
   tagLibraryItem: (id: string, tag: string) => invoke<boolean>("tag_library_item", { id, tag }),
@@ -1311,7 +1314,7 @@ export const api = {
   saveWorkflow: (def: WorkflowDef) => invoke<WorkflowDef>("save_workflow", { def }),
   deleteWorkflow: (id: string) => invoke<boolean>("delete_workflow", { id }),
   runWorkflow: (id: string, ai_consent = false) =>
-    invoke<Job>("run_workflow", { id, ai_consent }),
+    invoke<Job>("run_workflow", { id, aiConsent: ai_consent }),
 
   /* --- Phase 2: backup --- */
   exportBackup: (path: string) => invoke<BackupSummary>("export_backup", { path }),
@@ -1322,7 +1325,7 @@ export const api = {
   ocrImage: (req: OcrRequest) => invoke<Job>("ocr_image", { req }),
 
   /* --- Phase 3: citations --- */
-  citationKeys: (bib_path: string) => invoke<CitationKey[]>("citation_keys", { bib_path }),
+  citationKeys: (bib_path: string) => invoke<CitationKey[]>("citation_keys", { bibPath: bib_path }),
   insertCitation: (path: string, key: string, line: number | null) =>
     invoke<CitationInsertResult>("insert_citation", { path, key, line }),
   renderWithCitations: (
@@ -1333,22 +1336,22 @@ export const api = {
     output_path: string,
   ) =>
     invoke<RenderCitationsResult>("render_with_citations", {
-      input_path,
-      bib_path,
-      csl_path,
-      to_format,
-      output_path,
+      inputPath: input_path,
+      bibPath: bib_path,
+      cslPath: csl_path,
+      toFormat: to_format,
+      outputPath: output_path,
     }),
 
   citationCheck: (
     input_path: string,
     bib_paths: string[],
     lockfile_path: string | null,
-  ) => invoke<CitationCheck>("citation_check", { input_path, bib_paths, lockfile_path }),
+  ) => invoke<CitationCheck>("citation_check", { inputPath: input_path, bibPaths: bib_paths, lockfilePath: lockfile_path }),
   citationLockfile: (lockfile_path: string) =>
-    invoke<CitationLockfile>("citation_lockfile", { lockfile_path }),
+    invoke<CitationLockfile>("citation_lockfile", { lockfilePath: lockfile_path }),
   citationUpdatePlan: (input_path: string, lockfile_path: string) =>
-    invoke<CitationUpdatePlan>("citation_update_plan", { input_path, lockfile_path }),
+    invoke<CitationUpdatePlan>("citation_update_plan", { inputPath: input_path, lockfilePath: lockfile_path }),
   renderCitationsDeep: (req: RenderCitationsRequest) =>
     invoke<RenderCitationsResult>("render_citations_deep", { req }),
 
@@ -1359,7 +1362,7 @@ export const api = {
     invoke<RegexApplyResult>("regex_apply", { path, pattern, replacement }),
   metadataPreview: (path: string) => invoke<MetadataPreview>("metadata_preview", { path }),
   metadataStrip: (path: string, output_path: string) =>
-    invoke<MetadataStripResult>("metadata_strip", { path, output_path }),
+    invoke<MetadataStripResult>("metadata_strip", { path, outputPath: output_path }),
   sanitizePreview: (path: string) => invoke<SanitizeResult>("sanitize_preview", { path }),
   sanitizeApply: (path: string) => invoke<SanitizeResult>("sanitize_apply", { path }),
 
@@ -1375,29 +1378,29 @@ export const api = {
   aiListProviders: () => invoke<AiProvider[]>("ai_list_providers"),
   // `api_key` is passed only for this call and never stored in state.
   aiSaveProvider: (provider: AiProvider, api_key: string | null) =>
-    invoke<AiProvider>("ai_save_provider", { provider, api_key }),
-  aiDeleteKey: (provider_id: string) => invoke<boolean>("ai_delete_key", { provider_id }),
-  aiKeyStatus: (provider_id: string) => invoke<AiKeyStatus>("ai_key_status", { provider_id }),
+    invoke<AiProvider>("ai_save_provider", { provider, apiKey: api_key }),
+  aiDeleteKey: (provider_id: string) => invoke<boolean>("ai_delete_key", { providerId: provider_id }),
+  aiKeyStatus: (provider_id: string) => invoke<AiKeyStatus>("ai_key_status", { providerId: provider_id }),
   aiDiagnostics: () => invoke<AiDiagnostics>("ai_diagnostics"),
   aiPreviewEdit: (provider_id: string, path: string, text: string, instruction: string) =>
-    invoke<AiEditPreview>("ai_preview_edit", { provider_id, path, text, instruction }),
-  aiAcceptEdit: (edit_id: string) => invoke<AiEditDecision>("ai_accept_edit", { edit_id }),
-  aiRejectEdit: (edit_id: string) => invoke<AiEditDecision>("ai_reject_edit", { edit_id }),
+    invoke<AiEditPreview>("ai_preview_edit", { providerId: provider_id, path, text, instruction }),
+  aiAcceptEdit: (edit_id: string) => invoke<AiEditDecision>("ai_accept_edit", { editId: edit_id }),
+  aiRejectEdit: (edit_id: string) => invoke<AiEditDecision>("ai_reject_edit", { editId: edit_id }),
 
   /* --- Phase 3: TTS / publishing / PDF / llms.txt --- */
   ttsDiagnostics: () => invoke<TtsDiagnostics>("tts_diagnostics"),
   publishListTargets: () => invoke<PublishTarget[]>("publish_list_targets"),
   publishExport: (req: PublishExportRequest) => invoke<Job>("publish_export", { req }),
   printPreviewHtml: (input_path: string, from_format: string) =>
-    invoke<PrintPreview>("print_preview_html", { input_path, from_format }),
+    invoke<PrintPreview>("print_preview_html", { inputPath: input_path, fromFormat: from_format }),
   pdfDiagnostics: () => invoke<PdfDiagnostics>("pdf_diagnostics"),
   llmsTxtGenerate: (output_path: string) =>
-    invoke<LlmsTxtResult>("llms_txt_generate", { output_path }),
+    invoke<LlmsTxtResult>("llms_txt_generate", { outputPath: output_path }),
 
   /* --- Phase 4: plugins --- */
   listPlugins: () => invoke<PluginInfo[]>("list_plugins"),
   setPluginPermission: (plugin_id: string, permission: string, allow: boolean) =>
-    invoke<boolean>("set_plugin_permission", { plugin_id, permission, allow }),
+    invoke<boolean>("set_plugin_permission", { pluginId: plugin_id, permission, allow }),
 };
 
 /* ------------------------------------------------------------------ */
@@ -1460,9 +1463,21 @@ export function wordCount(text: string): number {
   return trimmed.split(/\s+/).length;
 }
 
-/** Human-readable error message from an unknown thrown value. */
+/**
+ * Dictionary used to localise backend errors (item 16). The i18n
+ * provider keeps this in sync with the UI language so every
+ * `errMessage` call site gets structured-error translation without
+ * threading `t` through 100+ handlers.
+ */
+let errorDict: Dict = en;
+
+export function setErrorLanguage(lang: Language): void {
+  errorDict = lang === "ar" ? ar : en;
+}
+
+/** Human-readable, localised error message from an unknown thrown value. */
 export function errMessage(err: unknown): string {
-  if (err instanceof Error) return err.message;
-  if (typeof err === "string") return err;
-  return String(err);
+  const raw =
+    err instanceof Error ? err.message : typeof err === "string" ? err : String(err);
+  return localiseError(raw, errorDict);
 }

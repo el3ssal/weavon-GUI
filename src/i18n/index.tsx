@@ -9,7 +9,7 @@ import {
 } from "react";
 import { en, type Dict, type TranslationKey } from "./en";
 import { ar } from "./ar";
-import type { Language } from "../api";
+import { setErrorLanguage, type Language } from "../api";
 
 const DICTS: Record<Language, Dict> = { en, ar };
 
@@ -39,6 +39,7 @@ export function I18nProvider({
   }, [language]);
 
   useEffect(() => {
+    setErrorLanguage(lang);
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
   }, [lang]);

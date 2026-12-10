@@ -10,6 +10,32 @@ All notable changes to weavon-GUI are documented here. The format is based on
 
 ## [Unreleased]
 
+### Fixed — Tauri argument contract + frontend tests + localised errors (2026-12-10)
+
+- **21 commands were unreachable from the UI**: `src/api.ts` passed
+  snake_case argument keys (`from_dir`, `output_path`, …) while Tauri
+  expects camelCase for Rust parameters, so required arguments failed
+  the invoke outright (Editor live preview, citations, AI key
+  management, print preview, llms.txt, plugin permissions, …) and
+  `Option` arguments silently arrived as `None` (the AI provider API
+  key, library collection assignment, PDF OCR language). All 27 keys
+  are camelCase now, and `scripts/check-contract.mjs` fails the build
+  on any future drift between `generate_handler!`, the
+  `#[tauri::command]` signatures, and the `invoke(...)` call sites.
+- **Frontend tests exist**: `npm test` runs Node's built-in test
+  runner over `tests/` (diff parsing/report, find, error
+  localisation, en/ar dictionary parity) with no new dependencies.
+  The contract check and the tests run as part of `npm run build`,
+  so Windows CI enforces them without workflow changes. See
+  `docs/TESTING.md`.
+- **Structured, localised errors**: command failures are classified
+  at the Tauri boundary as `app_error:<code>:<detail>` (joining the
+  existing `ai_error:` scheme) and rendered as a localised
+  Arabic/English sentence with the original detail kept verbatim.
+  Known engine diagnostic codes (diagram/chart unsupported, PDF
+  glyph/OCR warnings, citation errors, …) get a localised
+  explanation next to the engine's own message.
+
 ### Added — Autostart + update check (2026-12-10)
 
 - **Start with Windows (opt-in, default off)** in Settings →
