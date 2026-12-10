@@ -1406,6 +1406,30 @@ fontArabicTitle: "Arabic font for PDF",
   errSanitize: "Could not preview sanitisation.",
   errPackage: "Could not package the repository.",
   errPlugins: "Could not load plugins.",
+  // Structured app errors (item 16): app_error:<code>:<detail>
+  appErrNotFound: "The requested file or item was not found.",
+  appErrPermission: "Permission was denied. Check that the file is not locked or read-only.",
+  appErrAlreadyExists: "That file or item already exists.",
+  appErrInvalidInput: "The input is not valid. Check the values and try again.",
+  appErrUnsupported: "This operation is not supported here.",
+  appErrEngineMissing: "The Weavon engine was not found. Reinstall the app or check Settings.",
+  appErrEngineFailed: "The Weavon engine reported an error.",
+  appErrIo: "A file operation failed.",
+  appErrNetwork: "A network operation failed. Check your connection.",
+  appErrTimeout: "The operation timed out.",
+  appErrCancelled: "The operation was cancelled.",
+  appErrInternal: "An internal error occurred.",
+  // Engine diagnostic codes (item 16); the engine message stays as detail.
+  diagWDiagramUnsupported: "A diagram block could not be drawn and was kept as a code block.",
+  diagWChartUnsupported: "A chart block could not be drawn and was kept as a code block.",
+  diagWCouldNotFetchResource: "A referenced resource could not be fetched.",
+  diagWPdfGlyphMissing: "Some characters are missing from the PDF font and may not render.",
+  diagWPdfImageFallback: "An image fell back to a simpler PDF rendering.",
+  diagWPdfScannedPageNeedsOcr: "A scanned PDF page needs OCR before its text can be read.",
+  diagECitationFetch: "Citation metadata could not be fetched.",
+  diagECitationUnlocked: "Citations are not locked yet; lock them before building.",
+  diagEParse: "The document could not be parsed.",
+
 };
 
 export type Dict = typeof en;

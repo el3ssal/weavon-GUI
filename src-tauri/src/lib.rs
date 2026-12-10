@@ -48,6 +48,49 @@ use weavon_gui_core::now_iso;
 use weavon_gui_core::portable::PortableStatus;
 use weavon_gui_core::updates::UpdateCheckResult;
 
+/// Structured error prefix at the Tauri boundary (item 16).
+///
+/// Command failures reach the frontend as `app_error:<code>:<detail>`
+/// so the UI can show a localised sentence and keep the original
+/// detail verbatim (see src/errors.ts). Already-structured errors
+/// (`ai_error:...` from the core AI module, `app_error:...`) pass
+/// through untouched. Classification is deliberately conservative:
+/// only well-known shapes get a code; anything else is `internal`
+/// with the full original message as detail — never hidden.
+fn classify_error(message: String) -> String {
+    if message.starts_with("ai_error:") || message.starts_with("app_error:") {
+        return message;
+    }
+    let lower = message.to_lowercase();
+    let code =
+        if lower.contains("engine") && (lower.contains("not found") || lower.contains("missing")) {
+            "engine_missing"
+        } else if lower.contains("permission denied")
+            || lower.contains("access is denied")
+            || lower.contains("operation not permitted")
+        {
+            "permission"
+        } else if lower.contains("already exists") {
+            "already_exists"
+        } else if lower.contains("no such file")
+            || lower.contains("not found")
+            || lower.contains("does not exist")
+        {
+            "not_found"
+        } else if lower.contains("timed out") || lower.contains("timeout") {
+            "timeout"
+        } else if lower.contains("cancelled") || lower.contains("canceled") {
+            "cancelled"
+        } else if lower.contains("not supported") || lower.contains("unsupported") {
+            "unsupported"
+        } else if lower.contains("invalid") || lower.contains("malformed") {
+            "invalid_input"
+        } else {
+            "internal"
+        };
+    format!("app_error:{code}:{message}")
+}
+
 /// Shared app state, built once in `setup()`.
 pub struct AppState {
     pub manager: Arc<JobManager>,
@@ -91,13 +134,13 @@ fn engine_status(state: tauri::State<'_, AppState>) -> EngineStatus {
 
 #[tauri::command]
 fn engine_capabilities(state: tauri::State<'_, AppState>) -> Result<Capabilities, String> {
-    state.registry.get()
+    state.registry.get().map_err(classify_error)
 }
 
 #[tauri::command]
 fn engine_doctor(state: tauri::State<'_, AppState>) -> Result<DoctorResult, String> {
     let raw = state.manager.engine().doctor()?;
-    Ok(DoctorResult { raw })
+    Ok(DoctorResult { raw }).map_err(classify_error)
 }
 
 // ---------------------------------------------------------------------------
@@ -117,6 +160,7 @@ async fn arabic_font_status(state: tauri::State<'_, AppState>) -> Result<ArabicF
     })
     .await
     .map_err(|e| format!("Arabic font check task failed: {e}"))?
+    .map_err(classify_error)
 }
 
 /// Download + install the Arabic font. `confirmed` is the explicit
@@ -135,6 +179,7 @@ async fn arabic_font_install_network(
     })
     .await
     .map_err(|e| format!("Arabic font download task failed: {e}"))?
+    .map_err(classify_error)
 }
 
 /// Install the Arabic font from a user-chosen folder, fully offline
@@ -155,6 +200,7 @@ async fn arabic_font_install_from_folder(
     })
     .await
     .map_err(|e| format!("Arabic font install task failed: {e}"))?
+    .map_err(classify_error)
 }
 
 // ---------------------------------------------------------------------------
@@ -163,32 +209,44 @@ async fn arabic_font_install_from_folder(
 
 #[tauri::command]
 fn submit_convert(state: tauri::State<'_, AppState>, req: ConvertRequest) -> Result<Job, String> {
-    state_manager(&state).submit_convert(req)
+    state_manager(&state)
+        .submit_convert(req)
+        .map_err(classify_error)
 }
 
 #[tauri::command]
 fn submit_chunk(state: tauri::State<'_, AppState>, req: ChunkRequest) -> Result<Job, String> {
-    state_manager(&state).submit_chunk(req)
+    state_manager(&state)
+        .submit_chunk(req)
+        .map_err(classify_error)
 }
 
 #[tauri::command]
 fn get_job(state: tauri::State<'_, AppState>, id: String) -> Result<Option<Job>, String> {
-    state_manager(&state).db().get_job(&id)
+    state_manager(&state)
+        .db()
+        .get_job(&id)
+        .map_err(classify_error)
 }
 
 #[tauri::command]
 fn list_jobs(state: tauri::State<'_, AppState>, limit: u32) -> Result<Vec<Job>, String> {
-    state_manager(&state).db().list_jobs(limit)
+    state_manager(&state)
+        .db()
+        .list_jobs(limit)
+        .map_err(classify_error)
 }
 
 #[tauri::command]
 fn cancel_job(state: tauri::State<'_, AppState>, id: String) -> Result<bool, String> {
-    state_manager(&state).cancel_job(&id)
+    state_manager(&state)
+        .cancel_job(&id)
+        .map_err(classify_error)
 }
 
 #[tauri::command]
 fn retry_job(state: tauri::State<'_, AppState>, id: String) -> Result<Job, String> {
-    state_manager(&state).retry_job(&id)
+    state_manager(&state).retry_job(&id).map_err(classify_error)
 }
 
 // ---------------------------------------------------------------------------
@@ -209,6 +267,7 @@ async fn run_diff(
     })
     .await
     .map_err(|e| format!("diff task failed: {e}"))?
+    .map_err(classify_error)
 }
 
 /// Deep redact (phase D): preview counts or write + optional
@@ -224,6 +283,7 @@ async fn redact_document(
     })
     .await
     .map_err(|e| format!("redact task failed: {e}"))?
+    .map_err(classify_error)
 }
 
 #[tauri::command]
@@ -237,6 +297,7 @@ fn lint_document(
         PathBuf::from(&path).as_path(),
         &options.unwrap_or_default(),
     )
+    .map_err(classify_error)
 }
 
 /// Export lint findings as SARIF 2.1.0 to a user-chosen file.
@@ -253,6 +314,7 @@ fn lint_sarif_export(
         &options.unwrap_or_default(),
         PathBuf::from(&output_path).as_path(),
     )
+    .map_err(classify_error)
 }
 
 /// One inspect section tab: `meta` | `ast` | `extensions`.
@@ -267,6 +329,7 @@ fn inspect_section(
         PathBuf::from(&path).as_path(),
         &section,
     )
+    .map_err(classify_error)
 }
 
 /// Conversion loss audit (`weavon audit`): what converting to the
@@ -284,6 +347,7 @@ async fn audit_document(
     })
     .await
     .map_err(|e| format!("audit task failed: {e}"))?
+    .map_err(classify_error)
 }
 
 /// Clean extraction (item 8): engine `extract` to Markdown / LLM
@@ -303,6 +367,7 @@ async fn extract_document(
     })
     .await
     .map_err(|e| format!("extract task failed: {e}"))?
+    .map_err(classify_error)
 }
 
 /// Read a PDF in the Reader (item 8): born-digital text layer as
@@ -327,6 +392,7 @@ async fn read_pdf_document(
     })
     .await
     .map_err(|e| format!("PDF read task failed: {e}"))?
+    .map_err(classify_error)
 }
 
 /// Mail-merge dry-run preview (item 9): renders every data row and
@@ -344,6 +410,7 @@ async fn preview_mail_merge(
     })
     .await
     .map_err(|e| format!("mail merge preview task failed: {e}"))?
+    .map_err(classify_error)
 }
 
 /// Submit the writing mail-merge run as a background job (item 9).
@@ -355,7 +422,9 @@ fn submit_mail_merge(
     state: tauri::State<'_, AppState>,
     req: MailMergeRequest,
 ) -> Result<Job, String> {
-    state_manager(&state).submit_mail_merge(req)
+    state_manager(&state)
+        .submit_mail_merge(req)
+        .map_err(classify_error)
 }
 
 /// Inspect a project folder / picked YAML file (item 10): our own
@@ -365,6 +434,7 @@ fn submit_mail_merge(
 #[tauri::command]
 fn inspect_project(state: tauri::State<'_, AppState>, path: String) -> Result<ProjectInfo, String> {
     weavon_gui_core::project::inspect_project(state_manager(&state).db(), &path)
+        .map_err(classify_error)
 }
 
 /// Grant/revoke trust for one `weavon.yaml`, bound to its exact
@@ -377,6 +447,7 @@ fn set_project_trust(
     trusted: bool,
 ) -> Result<ProjectInfo, String> {
     weavon_gui_core::project::set_trust(state_manager(&state).db(), &config_path, trusted)
+        .map_err(classify_error)
 }
 
 /// Submit a project build job (item 10): book multi-target,
@@ -387,7 +458,9 @@ fn submit_project_build(
     state: tauri::State<'_, AppState>,
     req: ProjectBuildRequest,
 ) -> Result<Job, String> {
-    state_manager(&state).submit_project_build(req)
+    state_manager(&state)
+        .submit_project_build(req)
+        .map_err(classify_error)
 }
 
 /// The engine's real `build --emit-llms-txt` (item 8) over chosen
@@ -403,6 +476,7 @@ async fn emit_llms_txt(
     })
     .await
     .map_err(|e| format!("llms.txt task failed: {e}"))?
+    .map_err(classify_error)
 }
 
 /// Start (or return the running) live watch session (item 11):
@@ -413,7 +487,7 @@ fn live_start_watch(
     state: tauri::State<'_, AppState>,
     req: WatchRequest,
 ) -> Result<LiveSession, String> {
-    state.live.start_watch(&req)
+    state.live.start_watch(&req).map_err(classify_error)
 }
 
 /// Start (or return the running) live preview session (item 11).
@@ -428,6 +502,7 @@ async fn live_start_preview(
     tauri::async_runtime::spawn_blocking(move || live.start_preview(&req))
         .await
         .map_err(|e| format!("preview task failed: {e}"))?
+        .map_err(classify_error)
 }
 
 #[tauri::command]
@@ -436,6 +511,7 @@ async fn live_stop(state: tauri::State<'_, AppState>, id: String) -> Result<Live
     tauri::async_runtime::spawn_blocking(move || live.stop(&id))
         .await
         .map_err(|e| format!("live stop task failed: {e}"))?
+        .map_err(classify_error)
 }
 
 #[tauri::command]
@@ -455,6 +531,7 @@ async fn live_sync_line(
     tauri::async_runtime::spawn_blocking(move || live.sync_line(&id, line))
         .await
         .map_err(|e| format!("preview sync task failed: {e}"))?
+        .map_err(classify_error)
 }
 
 /// Preview → editor cursor (`GET /cursor` via the backend).
@@ -467,6 +544,7 @@ async fn live_cursor(
     tauri::async_runtime::spawn_blocking(move || live.cursor(&id))
         .await
         .map_err(|e| format!("preview cursor task failed: {e}"))?
+        .map_err(classify_error)
 }
 
 /// Open a running preview in the default browser. The URL comes
@@ -483,7 +561,7 @@ fn live_open_preview(
     app.opener()
         .open_url(url.clone(), None::<&str>)
         .map_err(|e| format!("cannot open preview: {e}"))?;
-    Ok(url)
+    Ok(url).map_err(classify_error)
 }
 
 #[tauri::command]
@@ -492,6 +570,7 @@ fn inspect_document(
     path: String,
 ) -> Result<InspectResult, String> {
     jobs::ops::inspect_document(state.manager.engine(), PathBuf::from(&path).as_path())
+        .map_err(classify_error)
 }
 
 #[tauri::command]
@@ -503,6 +582,7 @@ fn document_links(
         state.manager.engine(),
         PathBuf::from(&path).as_path(),
     )
+    .map_err(classify_error)
 }
 
 #[tauri::command]
@@ -516,6 +596,7 @@ fn extract_assets(
         PathBuf::from(&path).as_path(),
         PathBuf::from(&output_dir).as_path(),
     )
+    .map_err(classify_error)
 }
 
 #[tauri::command]
@@ -529,6 +610,7 @@ fn format_preview(
         PathBuf::from(&path).as_path(),
         &options.unwrap_or_default(),
     )
+    .map_err(classify_error)
 }
 
 #[tauri::command]
@@ -543,6 +625,7 @@ fn render_preview(
         req.diagrams,
         req.charts,
     )
+    .map_err(classify_error)
 }
 
 // ---------------------------------------------------------------------------
@@ -551,7 +634,10 @@ fn render_preview(
 
 #[tauri::command]
 fn get_settings(state: tauri::State<'_, AppState>) -> Result<Settings, String> {
-    state_manager(&state).db().get_settings()
+    state_manager(&state)
+        .db()
+        .get_settings()
+        .map_err(classify_error)
 }
 
 /// Whether this platform can register global shortcuts at all
@@ -852,7 +938,9 @@ fn set_autostart(
     enabled: bool,
 ) -> Result<AutostartStatus, String> {
     if !autostart_supported() {
-        return Err("start with Windows is not supported on this platform".to_string());
+        return Err(classify_error(
+            "start with Windows is not supported on this platform".to_string(),
+        ));
     }
     weavon_gui_core::autostart::check_autostart_change(enabled, state.portable.is_portable())?;
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -871,10 +959,10 @@ fn set_autostart(
             .is_enabled()
             .map_err(|e| format!("could not verify the Windows autostart state: {e}"))?;
         if actual != enabled {
-            return Err(format!(
+            return Err(classify_error(format!(
                 "Windows autostart state did not change (still {})",
                 if actual { "enabled" } else { "disabled" }
-            ));
+            )));
         }
         // Persist the mirror. If that fails, roll the OS registration
         // back so the two never disagree silently.
@@ -887,9 +975,9 @@ fn set_autostart(
             } else {
                 manager.enable()
             };
-            return Err(format!(
+            return Err(classify_error(format!(
                 "autostart changed but the setting could not be saved (rolled back): {e}"
-            ));
+            )));
         }
         return Ok(AutostartStatus {
             supported: true,
@@ -901,7 +989,9 @@ fn set_autostart(
     #[cfg(any(target_os = "android", target_os = "ios"))]
     {
         let _ = &app;
-        return Err("start with Windows is not supported on this platform".to_string());
+        return Err(classify_error(
+            "start with Windows is not supported on this platform".to_string(),
+        ));
     }
 }
 
@@ -947,9 +1037,9 @@ async fn check_for_updates(
     if periodic {
         let settings = state_manager(&state).db().get_settings()?;
         if !settings.periodic_update_check {
-            return Err(
+            return Err(classify_error(
                 "periodic update checks are off (enable them in Settings first)".to_string(),
-            );
+            ));
         }
         if let Some(stored) = load_stored_update_check(&state) {
             if !weavon_gui_core::updates::periodic_due(Some(stored.checked_unix), now_unix) {
@@ -974,7 +1064,7 @@ async fn check_for_updates(
             .db()
             .set_setting_value(weavon_gui_core::updates::LAST_CHECK_KEY, &json);
     }
-    Ok(result)
+    Ok(result).map_err(classify_error)
 }
 
 /// Open the fixed GitHub releases page for `target` ("app" /
@@ -987,6 +1077,7 @@ fn open_releases_page(app: tauri::AppHandle, target: String) -> Result<(), Strin
     app.opener()
         .open_url(url, None::<&str>)
         .map_err(|e| format!("cannot open releases page: {e}"))
+        .map_err(classify_error)
 }
 
 #[tauri::command]
@@ -1045,7 +1136,7 @@ fn save_settings(
                 old.global_hotkey_enabled && rollback_ok && hotkey_supported(),
                 Some(e.clone()),
             );
-            return Err(e);
+            return Err(classify_error(e));
         }
     }
 
@@ -1064,7 +1155,7 @@ fn save_settings(
                 Some(e.clone()),
             );
         }
-        return Err(e);
+        return Err(classify_error(e));
     }
 
     if needs_apply {
@@ -1087,12 +1178,15 @@ fn save_settings(
     if old.language != settings.language {
         refresh_tray_language(&app, &settings.language);
     }
-    Ok(())
+    Ok(()).map_err(classify_error)
 }
 
 #[tauri::command]
 fn list_presets(state: tauri::State<'_, AppState>) -> Result<Vec<Preset>, String> {
-    state_manager(&state).db().list_presets()
+    state_manager(&state)
+        .db()
+        .list_presets()
+        .map_err(classify_error)
 }
 
 #[tauri::command]
@@ -1108,22 +1202,31 @@ fn save_preset(
         options_json: req.options_json,
     };
     state_manager(&state).db().insert_preset(&preset)?;
-    Ok(preset)
+    Ok(preset).map_err(classify_error)
 }
 
 #[tauri::command]
 fn delete_preset(state: tauri::State<'_, AppState>, id: String) -> Result<bool, String> {
-    state_manager(&state).db().delete_preset(&id)
+    state_manager(&state)
+        .db()
+        .delete_preset(&id)
+        .map_err(classify_error)
 }
 
 #[tauri::command]
 fn list_recent(state: tauri::State<'_, AppState>, limit: u32) -> Result<Vec<RecentFile>, String> {
-    state_manager(&state).db().list_recent(limit)
+    state_manager(&state)
+        .db()
+        .list_recent(limit)
+        .map_err(classify_error)
 }
 
 #[tauri::command]
 fn list_library(state: tauri::State<'_, AppState>) -> Result<Vec<LibraryItem>, String> {
-    state_manager(&state).db().list_library()
+    state_manager(&state)
+        .db()
+        .list_library()
+        .map_err(classify_error)
 }
 
 #[tauri::command]
@@ -1140,12 +1243,15 @@ fn add_library_item(
         tags: Vec::new(),
     };
     state_manager(&state).db().add_library_item(&item)?;
-    Ok(item)
+    Ok(item).map_err(classify_error)
 }
 
 #[tauri::command]
 fn remove_library_item(state: tauri::State<'_, AppState>, id: String) -> Result<bool, String> {
-    state_manager(&state).db().remove_library_item(&id)
+    state_manager(&state)
+        .db()
+        .remove_library_item(&id)
+        .map_err(classify_error)
 }
 
 // ---------------------------------------------------------------------------
@@ -1160,7 +1266,7 @@ fn read_text_file(path: String) -> Result<TextFileContent, String> {
     let truncated = bytes.len() > MAX_BYTES;
     let take = bytes.len().min(MAX_BYTES);
     let content = String::from_utf8_lossy(&bytes[..take]).into_owned();
-    Ok(TextFileContent { content, truncated })
+    Ok(TextFileContent { content, truncated }).map_err(classify_error)
 }
 
 #[tauri::command]
@@ -1168,6 +1274,7 @@ fn reveal_in_folder(app: tauri::AppHandle, path: String) -> Result<(), String> {
     app.opener()
         .reveal_item_in_dir(path)
         .map_err(|e| format!("cannot reveal in folder: {e}"))
+        .map_err(classify_error)
 }
 
 #[tauri::command]
@@ -1175,6 +1282,7 @@ fn open_file(app: tauri::AppHandle, path: String) -> Result<(), String> {
     app.opener()
         .open_path(path, None::<&str>)
         .map_err(|e| format!("cannot open file: {e}"))
+        .map_err(classify_error)
 }
 
 // ---------------------------------------------------------------------------
@@ -1200,11 +1308,13 @@ fn get_document(path: String) -> Result<DocumentContent, String> {
         hash,
         truncated,
     })
+    .map_err(classify_error)
 }
 
 #[tauri::command]
 fn save_document(path: String, content: String) -> Result<String, String> {
     weavon_gui_core::documents::write_document(PathBuf::from(&path).as_path(), &content)
+        .map_err(classify_error)
 }
 
 #[tauri::command]
@@ -1222,12 +1332,13 @@ fn render_markdown_text(
         diagrams.unwrap_or(false),
         charts.unwrap_or(false),
     )
+    .map_err(classify_error)
 }
 
 #[tauri::command]
 fn get_document_outline(path: String) -> Result<Vec<Heading>, String> {
     let (content, _) = weavon_gui_core::documents::read_document(PathBuf::from(&path).as_path())?;
-    Ok(weavon_gui_core::markdown::extract_outline(&content))
+    Ok(weavon_gui_core::markdown::extract_outline(&content)).map_err(classify_error)
 }
 
 #[tauri::command]
@@ -1241,13 +1352,14 @@ fn move_heading_block(path: String, line: u32, up: bool) -> Result<DocumentConte
         hash,
         truncated: false,
     })
+    .map_err(classify_error)
 }
 
 #[tauri::command]
 fn parse_frontmatter(path: String) -> Result<Frontmatter, String> {
     let (content, _) = weavon_gui_core::documents::read_document(PathBuf::from(&path).as_path())?;
     let (fields, raw) = weavon_gui_core::markdown::parse_frontmatter_fields(&content);
-    Ok(Frontmatter { fields, raw })
+    Ok(Frontmatter { fields, raw }).map_err(classify_error)
 }
 
 #[tauri::command]
@@ -1270,7 +1382,7 @@ fn save_frontmatter(path: String, fields: Vec<FrontmatterField>) -> Result<bool,
         )
     };
     weavon_gui_core::documents::write_document(file.as_path(), &new_text)?;
-    Ok(true)
+    Ok(true).map_err(classify_error)
 }
 
 #[tauri::command]
@@ -1278,7 +1390,10 @@ fn list_snapshots(
     state: tauri::State<'_, AppState>,
     path: String,
 ) -> Result<Vec<SnapshotInfo>, String> {
-    state_manager(&state).db().list_snapshots(&path)
+    state_manager(&state)
+        .db()
+        .list_snapshots(&path)
+        .map_err(classify_error)
 }
 
 #[tauri::command]
@@ -1290,11 +1405,13 @@ fn create_snapshot(
         state_manager(&state).db(),
         PathBuf::from(&path).as_path(),
     )
+    .map_err(classify_error)
 }
 
 #[tauri::command]
 fn restore_snapshot(state: tauri::State<'_, AppState>, id: String) -> Result<bool, String> {
     weavon_gui_core::documents::restore_snapshot(state_manager(&state).db(), &id)
+        .map_err(classify_error)
 }
 
 // ---------------------------------------------------------------------------
@@ -1303,7 +1420,10 @@ fn restore_snapshot(state: tauri::State<'_, AppState>, id: String) -> Result<boo
 
 #[tauri::command]
 fn list_collections(state: tauri::State<'_, AppState>) -> Result<Vec<Collection>, String> {
-    state_manager(&state).db().list_collections()
+    state_manager(&state)
+        .db()
+        .list_collections()
+        .map_err(classify_error)
 }
 
 #[tauri::command]
@@ -1317,12 +1437,15 @@ fn create_collection(
         created_at: now_iso(),
     };
     state_manager(&state).db().insert_collection(&collection)?;
-    Ok(collection)
+    Ok(collection).map_err(classify_error)
 }
 
 #[tauri::command]
 fn delete_collection(state: tauri::State<'_, AppState>, id: String) -> Result<bool, String> {
-    state_manager(&state).db().delete_collection(&id)
+    state_manager(&state)
+        .db()
+        .delete_collection(&id)
+        .map_err(classify_error)
 }
 
 #[tauri::command]
@@ -1334,6 +1457,7 @@ fn set_library_item_collection(
     state_manager(&state)
         .db()
         .set_library_item_collection(&id, collection_id.as_deref())
+        .map_err(classify_error)
 }
 
 #[tauri::command]
@@ -1345,6 +1469,7 @@ fn set_library_item_favorite(
     state_manager(&state)
         .db()
         .set_library_item_favorite(&id, favorite)
+        .map_err(classify_error)
 }
 
 #[tauri::command]
@@ -1353,7 +1478,10 @@ fn tag_library_item(
     id: String,
     tag: String,
 ) -> Result<bool, String> {
-    state_manager(&state).db().tag_library_item(&id, &tag)
+    state_manager(&state)
+        .db()
+        .tag_library_item(&id, &tag)
+        .map_err(classify_error)
 }
 
 #[tauri::command]
@@ -1362,7 +1490,10 @@ fn untag_library_item(
     id: String,
     tag: String,
 ) -> Result<bool, String> {
-    state_manager(&state).db().untag_library_item(&id, &tag)
+    state_manager(&state)
+        .db()
+        .untag_library_item(&id, &tag)
+        .map_err(classify_error)
 }
 
 // ---------------------------------------------------------------------------
@@ -1381,11 +1512,15 @@ fn scaffold_template(
     dir: String,
 ) -> Result<ScaffoldResult, String> {
     jobs::ops::scaffold_template_op(state.manager.engine(), &name, PathBuf::from(&dir).as_path())
+        .map_err(classify_error)
 }
 
 #[tauri::command]
 fn list_templates(state: tauri::State<'_, AppState>) -> Result<Vec<UserTemplate>, String> {
-    state_manager(&state).db().list_templates()
+    state_manager(&state)
+        .db()
+        .list_templates()
+        .map_err(classify_error)
 }
 
 #[tauri::command]
@@ -1401,12 +1536,15 @@ fn save_template(
         created_at: now_iso(),
     };
     state_manager(&state).db().insert_template(&template)?;
-    Ok(template)
+    Ok(template).map_err(classify_error)
 }
 
 #[tauri::command]
 fn delete_template(state: tauri::State<'_, AppState>, id: String) -> Result<bool, String> {
-    state_manager(&state).db().delete_template(&id)
+    state_manager(&state)
+        .db()
+        .delete_template(&id)
+        .map_err(classify_error)
 }
 
 /// Write a user template's content to `dir/name` and return the full path.
@@ -1418,7 +1556,9 @@ fn apply_template(
     name: String,
 ) -> Result<String, String> {
     if name.is_empty() || name.contains('/') || name.contains('\\') || name == "." || name == ".." {
-        return Err(format!("invalid template output file name: {name:?}"));
+        return Err(classify_error(format!(
+            "invalid template output file name: {name:?}"
+        )));
     }
     let template = state_manager(&state)
         .db()
@@ -1429,7 +1569,7 @@ fn apply_template(
         .map_err(|e| format!("cannot create directory {}: {e}", dir.display()))?;
     let out = dir.join(&name);
     weavon_gui_core::documents::write_document(&out, &template.content)?;
-    Ok(out.display().to_string())
+    Ok(out.display().to_string()).map_err(classify_error)
 }
 
 // ---------------------------------------------------------------------------
@@ -1438,17 +1578,23 @@ fn apply_template(
 
 #[tauri::command]
 fn submit_merge(state: tauri::State<'_, AppState>, req: MergeRequest) -> Result<Job, String> {
-    state_manager(&state).submit_merge(req)
+    state_manager(&state)
+        .submit_merge(req)
+        .map_err(classify_error)
 }
 
 #[tauri::command]
 fn submit_split(state: tauri::State<'_, AppState>, req: SplitRequest) -> Result<Job, String> {
-    state_manager(&state).submit_split(req)
+    state_manager(&state)
+        .submit_split(req)
+        .map_err(classify_error)
 }
 
 #[tauri::command]
 fn submit_build(state: tauri::State<'_, AppState>, req: BuildRequest) -> Result<Job, String> {
-    state_manager(&state).submit_build(req)
+    state_manager(&state)
+        .submit_build(req)
+        .map_err(classify_error)
 }
 
 // ---------------------------------------------------------------------------
@@ -1457,7 +1603,10 @@ fn submit_build(state: tauri::State<'_, AppState>, req: BuildRequest) -> Result<
 
 #[tauri::command]
 fn list_watch_folders(state: tauri::State<'_, AppState>) -> Result<Vec<WatchFolder>, String> {
-    state_manager(&state).db().list_watch_folders()
+    state_manager(&state)
+        .db()
+        .list_watch_folders()
+        .map_err(classify_error)
 }
 
 #[tauri::command]
@@ -1467,7 +1616,9 @@ fn add_watch_folder(
 ) -> Result<WatchFolder, String> {
     let dir = PathBuf::from(&path);
     if !dir.is_dir() {
-        return Err(format!("watch folder is not a directory: {path}"));
+        return Err(classify_error(format!(
+            "watch folder is not a directory: {path}"
+        )));
     }
     // Idempotent: watching the same path twice returns the existing row.
     if let Some(existing) = state_manager(&state)
@@ -1485,12 +1636,15 @@ fn add_watch_folder(
         last_scan_at: None,
     };
     state_manager(&state).db().insert_watch_folder(&folder)?;
-    Ok(folder)
+    Ok(folder).map_err(classify_error)
 }
 
 #[tauri::command]
 fn remove_watch_folder(state: tauri::State<'_, AppState>, id: String) -> Result<bool, String> {
-    state_manager(&state).db().delete_watch_folder(&id)
+    state_manager(&state)
+        .db()
+        .delete_watch_folder(&id)
+        .map_err(classify_error)
 }
 
 #[tauri::command]
@@ -1499,6 +1653,7 @@ fn scan_watch_folder(
     id: String,
 ) -> Result<Vec<WatchEvent>, String> {
     weavon_gui_core::watch::scan_watch_folder(state_manager(&state).db(), &id)
+        .map_err(classify_error)
 }
 
 // ---------------------------------------------------------------------------
@@ -1507,7 +1662,10 @@ fn scan_watch_folder(
 
 #[tauri::command]
 fn list_workflows(state: tauri::State<'_, AppState>) -> Result<Vec<WorkflowDef>, String> {
-    state_manager(&state).db().list_workflows()
+    state_manager(&state)
+        .db()
+        .list_workflows()
+        .map_err(classify_error)
 }
 
 /// Upsert a workflow by id: a client-provided non-empty `id` is kept
@@ -1526,12 +1684,15 @@ fn save_workflow(
         def.created_at = now_iso();
     }
     state_manager(&state).db().upsert_workflow(&def)?;
-    Ok(def)
+    Ok(def).map_err(classify_error)
 }
 
 #[tauri::command]
 fn delete_workflow(state: tauri::State<'_, AppState>, id: String) -> Result<bool, String> {
-    state_manager(&state).db().delete_workflow(&id)
+    state_manager(&state)
+        .db()
+        .delete_workflow(&id)
+        .map_err(classify_error)
 }
 
 #[tauri::command]
@@ -1540,7 +1701,9 @@ fn run_workflow(
     id: String,
     ai_consent: bool,
 ) -> Result<Job, String> {
-    state_manager(&state).submit_workflow(&id, ai_consent)
+    state_manager(&state)
+        .submit_workflow(&id, ai_consent)
+        .map_err(classify_error)
 }
 
 // ---------------------------------------------------------------------------
@@ -1553,6 +1716,7 @@ fn export_backup(state: tauri::State<'_, AppState>, path: String) -> Result<Back
         state_manager(&state).db(),
         PathBuf::from(&path).as_path(),
     )
+    .map_err(classify_error)
 }
 
 #[tauri::command]
@@ -1561,6 +1725,7 @@ fn import_backup(state: tauri::State<'_, AppState>, path: String) -> Result<Back
         state_manager(&state).db(),
         PathBuf::from(&path).as_path(),
     )
+    .map_err(classify_error)
 }
 
 // ---------------------------------------------------------------------------
@@ -1575,12 +1740,15 @@ fn ocr_diagnostics() -> OcrDiagnostics {
 
 #[tauri::command]
 fn ocr_image(state: tauri::State<'_, AppState>, req: OcrRequest) -> Result<Job, String> {
-    state_manager(&state).submit_ocr(req)
+    state_manager(&state)
+        .submit_ocr(req)
+        .map_err(classify_error)
 }
 
 #[tauri::command]
 fn citation_keys(bib_path: String) -> Result<Vec<CitationKey>, String> {
     weavon_gui_core::citations::citation_keys(PathBuf::from(&bib_path).as_path())
+        .map_err(classify_error)
 }
 
 #[tauri::command]
@@ -1600,6 +1768,7 @@ fn insert_citation(
         content: new_text,
         inserted,
     })
+    .map_err(classify_error)
 }
 
 #[tauri::command]
@@ -1619,6 +1788,7 @@ fn render_with_citations(
         &to_format,
         PathBuf::from(&output_path).as_path(),
     )
+    .map_err(classify_error)
 }
 
 /// Deep citeproc (item 13): local cross-check, lockfile display,
@@ -1637,11 +1807,13 @@ fn citation_check(
         &bibs,
         lockfile_path.as_deref().map(PathBuf::from).as_deref(),
     )
+    .map_err(classify_error)
 }
 
 #[tauri::command]
 fn citation_lockfile(lockfile_path: String) -> Result<CitationLockfile, String> {
     weavon_gui_core::citations::read_lockfile(PathBuf::from(&lockfile_path).as_path())
+        .map_err(classify_error)
 }
 
 #[tauri::command]
@@ -1653,6 +1825,7 @@ fn citation_update_plan(
         PathBuf::from(&input_path).as_path(),
         PathBuf::from(&lockfile_path).as_path(),
     )
+    .map_err(classify_error)
 }
 
 #[tauri::command]
@@ -1661,6 +1834,7 @@ fn render_citations_deep(
     req: RenderCitationsRequest,
 ) -> Result<RenderCitationsResult, String> {
     weavon_gui_core::citations::render_citations_deep(state.manager.engine(), &req)
+        .map_err(classify_error)
 }
 
 #[tauri::command]
@@ -1671,6 +1845,7 @@ fn regex_preview(
 ) -> Result<RegexPreviewResult, String> {
     let (content, _) = weavon_gui_core::documents::read_document(PathBuf::from(&path).as_path())?;
     weavon_gui_core::regex_tools::preview_replacement(&content, &pattern, &replacement)
+        .map_err(classify_error)
 }
 
 #[tauri::command]
@@ -1684,6 +1859,7 @@ fn regex_apply(
         &pattern,
         &replacement,
     )
+    .map_err(classify_error)
 }
 
 #[tauri::command]
@@ -1695,6 +1871,7 @@ fn metadata_preview(
         state.manager.engine(),
         PathBuf::from(&path).as_path(),
     )
+    .map_err(classify_error)
 }
 
 #[tauri::command]
@@ -1708,12 +1885,13 @@ fn metadata_strip(
         PathBuf::from(&path).as_path(),
         PathBuf::from(&output_path).as_path(),
     )
+    .map_err(classify_error)
 }
 
 #[tauri::command]
 fn sanitize_preview(path: String) -> Result<SanitizeResult, String> {
     let (content, _) = weavon_gui_core::documents::read_document(PathBuf::from(&path).as_path())?;
-    Ok(weavon_gui_core::sanitize::sanitize_html(&content))
+    Ok(weavon_gui_core::sanitize::sanitize_html(&content)).map_err(classify_error)
 }
 
 #[tauri::command]
@@ -1724,12 +1902,14 @@ fn sanitize_apply(path: String) -> Result<SanitizeResult, String> {
     if result.changed {
         weavon_gui_core::documents::write_document(file.as_path(), &result.sanitized)?;
     }
-    Ok(result)
+    Ok(result).map_err(classify_error)
 }
 
 #[tauri::command]
 fn package_repo(state: tauri::State<'_, AppState>, req: PackageRepoRequest) -> Result<Job, String> {
-    state_manager(&state).submit_package_repo(req)
+    state_manager(&state)
+        .submit_package_repo(req)
+        .map_err(classify_error)
 }
 
 #[tauri::command]
@@ -1739,16 +1919,17 @@ fn search_fulltext(
     limit: u32,
 ) -> Result<Vec<SearchResult>, String> {
     weavon_gui_core::search::search_fulltext(state_manager(&state).db(), &query, limit)
+        .map_err(classify_error)
 }
 
 #[tauri::command]
 fn search_reindex(state: tauri::State<'_, AppState>) -> Result<SearchIndexStats, String> {
-    weavon_gui_core::search::reindex(state_manager(&state).db())
+    weavon_gui_core::search::reindex(state_manager(&state).db()).map_err(classify_error)
 }
 
 #[tauri::command]
 fn ai_list_providers(state: tauri::State<'_, AppState>) -> Result<Vec<AiProvider>, String> {
-    weavon_gui_core::ai::list_providers(state_manager(&state).db())
+    weavon_gui_core::ai::list_providers(state_manager(&state).db()).map_err(classify_error)
 }
 
 #[tauri::command]
@@ -1764,23 +1945,24 @@ fn ai_save_provider(
         &provider,
         api_key.as_deref(),
     )
+    .map_err(classify_error)
 }
 
 #[tauri::command]
 fn ai_delete_key(provider_id: String) -> Result<bool, String> {
     let store = KeyringSecretStore::new();
-    weavon_gui_core::ai::delete_provider_key(&store, &provider_id)
+    weavon_gui_core::ai::delete_provider_key(&store, &provider_id).map_err(classify_error)
 }
 
 #[tauri::command]
 fn ai_key_status(provider_id: String) -> Result<AiKeyStatus, String> {
     let store = KeyringSecretStore::new();
-    weavon_gui_core::ai::key_status(&store, &provider_id)
+    weavon_gui_core::ai::key_status(&store, &provider_id).map_err(classify_error)
 }
 
 #[tauri::command]
 fn ai_diagnostics(state: tauri::State<'_, AppState>) -> Result<AiDiagnostics, String> {
-    weavon_gui_core::ai::ai_diagnostics(state_manager(&state).db())
+    weavon_gui_core::ai::ai_diagnostics(state_manager(&state).db()).map_err(classify_error)
 }
 
 /// Async + spawn_blocking: a real provider call is blocking HTTP and
@@ -1810,6 +1992,7 @@ async fn ai_preview_edit(
     })
     .await
     .map_err(|e| format!("AI preview task failed: {e}"))?
+    .map_err(classify_error)
 }
 
 #[tauri::command]
@@ -1817,7 +2000,7 @@ fn ai_accept_edit(
     state: tauri::State<'_, AppState>,
     edit_id: String,
 ) -> Result<AiEditDecision, String> {
-    weavon_gui_core::ai::accept_edit(&state.ai_edits, &edit_id)
+    weavon_gui_core::ai::accept_edit(&state.ai_edits, &edit_id).map_err(classify_error)
 }
 
 #[tauri::command]
@@ -1825,7 +2008,7 @@ fn ai_reject_edit(
     state: tauri::State<'_, AppState>,
     edit_id: String,
 ) -> Result<AiEditDecision, String> {
-    weavon_gui_core::ai::reject_edit(&state.ai_edits, &edit_id)
+    weavon_gui_core::ai::reject_edit(&state.ai_edits, &edit_id).map_err(classify_error)
 }
 
 #[tauri::command]
@@ -1843,7 +2026,9 @@ fn publish_export(
     state: tauri::State<'_, AppState>,
     req: PublishExportRequest,
 ) -> Result<Job, String> {
-    state_manager(&state).submit_publish_export(req)
+    state_manager(&state)
+        .submit_publish_export(req)
+        .map_err(classify_error)
 }
 
 #[tauri::command]
@@ -1857,6 +2042,7 @@ fn print_preview_html(
         PathBuf::from(&input_path).as_path(),
         &from_format,
     )
+    .map_err(classify_error)
 }
 
 #[tauri::command]
@@ -1873,6 +2059,7 @@ fn llms_txt_generate(
         state_manager(&state).db(),
         PathBuf::from(&output_path).as_path(),
     )
+    .map_err(classify_error)
 }
 
 // ---------------------------------------------------------------------------
@@ -1936,7 +2123,12 @@ fn list_plugins(state: tauri::State<'_, AppState>) -> Result<Vec<PluginInfo>, St
     let entries = match std::fs::read_dir(&dir) {
         Ok(entries) => entries,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(e) => return Err(format!("cannot list plugins in {}: {e}", dir.display())),
+        Err(e) => {
+            return Err(classify_error(format!(
+                "cannot list plugins in {}: {e}",
+                dir.display()
+            )));
+        }
     };
     let policy = load_policy(&state)?;
     let mut plugins = Vec::new();
@@ -1969,7 +2161,7 @@ fn list_plugins(state: tauri::State<'_, AppState>) -> Result<Vec<PluginInfo>, St
         });
     }
     plugins.sort_by(|a, b| a.id.cmp(&b.id));
-    Ok(plugins)
+    Ok(plugins).map_err(classify_error)
 }
 
 #[tauri::command]
@@ -1988,7 +2180,7 @@ fn set_plugin_permission(
         policy.deny(&plugin_id, perm);
     }
     save_policy(&state, &policy)?;
-    Ok(true)
+    Ok(true).map_err(classify_error)
 }
 
 // ---------------------------------------------------------------------------

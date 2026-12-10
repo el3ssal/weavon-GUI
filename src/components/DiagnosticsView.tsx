@@ -1,5 +1,6 @@
 import type { EngineDiagnostic } from "../api";
 import { useI18n } from "../i18n";
+import { localiseDiagnostic } from "../errors";
 
 /** Structured engine diagnostics (item 14): W_DIAGRAM_UNSUPPORTED /
  * W_CHART_UNSUPPORTED and friends, with the engine's own message
@@ -11,7 +12,7 @@ export function DiagnosticsView({
 }: {
   diagnostics: EngineDiagnostic[];
 }) {
-  const { t } = useI18n();
+  const { t, dict } = useI18n();
   if (diagnostics.length === 0) return null;
   return (
     <div className="stack" style={{ gap: 6 }} aria-live="polite">
@@ -26,6 +27,9 @@ export function DiagnosticsView({
             <span dir="ltr" className="path">
               {d.code}
             </span>{" "}
+            {localiseDiagnostic(d.code, dict) ? (
+              <span>{localiseDiagnostic(d.code, dict)} </span>
+            ) : null}
             <span dir="ltr">{d.message}</span>
             {d.span?.start_line ? (
               <span

@@ -18,39 +18,6 @@ import { Spinner } from "../components/Spinner";
 
 const LOCAL_STUB_ID = "local-stub";
 
-// Backend AI errors arrive as `ai_error:<code>:<detail>`; map the code
-// to a localised message and keep the (sanitised) provider detail.
-const AI_ERROR_KEYS: Record<string, string> = {
-  auth: "aiErrAuth",
-  not_found: "aiErrNotFound",
-  rate_limit: "aiErrRateLimit",
-  server: "aiErrServer",
-  http: "aiErrHttp",
-  network: "aiErrNetwork",
-  timeout: "aiErrTimeout",
-  malformed: "aiErrMalformed",
-  empty_response: "aiErrEmptyResponse",
-  insecure_endpoint: "aiErrInsecureEndpoint",
-  invalid_endpoint: "aiErrInvalidEndpoint",
-  missing_key: "aiErrMissingKey",
-  disabled: "aiErrDisabled",
-  unknown_provider: "aiErrUnknownProvider",
-  keyring: "aiErrKeyring",
-};
-
-function localiseAiError(
-  message: string,
-  t: (key: never) => string,
-): string {
-  const match = /^ai_error:([a-z_]+):(.*)$/s.exec(message);
-  if (!match) return message;
-  const key = AI_ERROR_KEYS[match[1]];
-  if (!key) return message;
-  const detail = match[2].trim();
-  const localised = t(key as never);
-  return detail ? `${localised} (${detail})` : localised;
-}
-
 interface ProviderForm {
   id: string;
   provider: string;
@@ -162,7 +129,7 @@ export function Ai() {
       startAdd();
       await loadAll();
     } catch (err) {
-      setSaveError(localiseAiError(errMessage(err), t));
+      setSaveError(errMessage(err));
     } finally {
       setApiKey("");
       setSaving(false);
@@ -212,7 +179,7 @@ export function Ai() {
       );
       setPreview(p);
     } catch (err) {
-      setPreviewError(localiseAiError(errMessage(err), t));
+      setPreviewError(errMessage(err));
     } finally {
       setPreviewing(false);
     }
