@@ -1272,6 +1272,7 @@ mod tests {
             css_path: Some("/tmp/style.css".to_string()),
             pdf_preset: Some("letter".to_string()),
             pdf_standard: Some("a-2b".to_string()),
+            preview_fingerprint: None,
         };
         let argv = mail_merge_argv(&req, true);
         assert_eq!(

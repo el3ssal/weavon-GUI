@@ -9,7 +9,11 @@ fn main() {
     // the helper arguments to the running window as file paths).
     // The argument shape is locked by the core; anything else falls
     // through to the normal GUI launch.
-    let args: Vec<String> = std::env::args().collect();
+    // args_os + lossy: a non-Unicode argv (legal NTFS path) must
+    // degrade gracefully, not panic before any window (APP-9).
+    let args: Vec<String> = std::env::args_os()
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
     if args.get(1).map(String::as_str) == Some("--weavon-ocr-page") {
         std::process::exit(weavon_gui_core::extract::ocr_page_helper_main(&args));
     }

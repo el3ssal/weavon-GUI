@@ -9,7 +9,7 @@ export function StatusBar({
   wordCount?: number | null;
 }) {
   const { engine, settings, updateSettings, activeJobs, pushToast } = useApp();
-  const { t, language, setLanguage } = useI18n();
+  const { t, language } = useI18n();
 
   const toggleTheme = () => {
     // Existing cycle unchanged (dark/system -> light/dark as before);
@@ -22,7 +22,11 @@ export function StatusBar({
   };
 
   const toggleLanguage = () => {
-    setLanguage(language === "en" ? "ar" : "en");
+    // Persist through settings (app-context applies + reverts on
+    // failure); in-memory only would reset on restart (FE-8).
+    updateSettings({ language: language === "en" ? "ar" : "en" }).catch(() =>
+      pushToast(t("settingsSaveFailed"), "error"),
+    );
   };
 
   return (

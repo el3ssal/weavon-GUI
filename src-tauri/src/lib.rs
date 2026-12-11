@@ -62,32 +62,34 @@ fn classify_error(message: String) -> String {
         return message;
     }
     let lower = message.to_lowercase();
-    let code =
-        if lower.contains("engine") && (lower.contains("not found") || lower.contains("missing")) {
-            "engine_missing"
-        } else if lower.contains("permission denied")
-            || lower.contains("access is denied")
-            || lower.contains("operation not permitted")
-        {
-            "permission"
-        } else if lower.contains("already exists") {
-            "already_exists"
-        } else if lower.contains("no such file")
-            || lower.contains("not found")
-            || lower.contains("does not exist")
-        {
-            "not_found"
-        } else if lower.contains("timed out") || lower.contains("timeout") {
-            "timeout"
-        } else if lower.contains("cancelled") || lower.contains("canceled") {
-            "cancelled"
-        } else if lower.contains("not supported") || lower.contains("unsupported") {
-            "unsupported"
-        } else if lower.contains("invalid") || lower.contains("malformed") {
-            "invalid_input"
-        } else {
-            "internal"
-        };
+    let code = if lower.contains("changed on disk") {
+        "changed_on_disk"
+    } else if lower.contains("engine") && (lower.contains("not found") || lower.contains("missing"))
+    {
+        "engine_missing"
+    } else if lower.contains("permission denied")
+        || lower.contains("access is denied")
+        || lower.contains("operation not permitted")
+    {
+        "permission"
+    } else if lower.contains("already exists") {
+        "already_exists"
+    } else if lower.contains("no such file")
+        || lower.contains("not found")
+        || lower.contains("does not exist")
+    {
+        "not_found"
+    } else if lower.contains("timed out") || lower.contains("timeout") {
+        "timeout"
+    } else if lower.contains("cancelled") || lower.contains("canceled") {
+        "cancelled"
+    } else if lower.contains("not supported") || lower.contains("unsupported") {
+        "unsupported"
+    } else if lower.contains("invalid") || lower.contains("malformed") {
+        "invalid_input"
+    } else {
+        "internal"
+    };
     format!("app_error:{code}:{message}")
 }
 
@@ -233,7 +235,7 @@ fn get_job(state: tauri::State<'_, AppState>, id: String) -> Result<Option<Job>,
 fn list_jobs(state: tauri::State<'_, AppState>, limit: u32) -> Result<Vec<Job>, String> {
     state_manager(&state)
         .db()
-        .list_jobs(limit)
+        .list_jobs(limit.min(500))
         .map_err(classify_error)
 }
 
@@ -1099,10 +1101,47 @@ fn save_settings(
     // Always validate + canonicalize, so what is persisted is exactly
     // what gets registered (and an invalid combination is rejected
     // with a clear message instead of failing silently at startup).
-    settings.global_hotkey = weavon_gui_core::hotkey::normalize_shortcut(&settings.global_hotkey)?;
+    settings.global_hotkey = weavon_gui_core::hotkey::normalize_shortcut(&settings.global_hotkey)
+        .map_err(classify_error)?;
+    // Enum-like fields are validated against the UI's allowlists so a
+    // bad value cannot be persisted and silently fall back elsewhere.
+    for (field, value, allowed) in [
+        (
+            "theme",
+            settings.theme.as_str(),
+            &["system", "dark", "amoled", "light"][..],
+        ),
+        ("language", settings.language.as_str(), &["en", "ar"][..]),
+        (
+            "density",
+            settings.density.as_str(),
+            &["comfortable", "compact"][..],
+        ),
+    ] {
+        if !allowed.contains(&value) {
+            return Err(classify_error(format!(
+                "invalid {field} setting: {value:?}"
+            )));
+        }
+    }
+    let accent = settings.accent.trim();
+    let accent_ok = accent == "indigo"
+        || (accent.len() == 7
+            && accent.starts_with('#')
+            && accent[1..].chars().all(|c| c.is_ascii_hexdigit()));
+    if !accent_ok {
+        return Err(classify_error(format!(
+            "invalid accent setting: {:?}",
+            settings.accent
+        )));
+    }
 
     let db = state_manager(&state).db().clone();
-    let old = db.get_settings()?;
+    let old = db.get_settings().map_err(classify_error)?;
+    // The autostart mirror is owned solely by `set_autostart` (which
+    // registers with the OS first); a whole-object settings save must
+    // never desync it from the OS registration (APP-7).
+    settings.autostart_enabled = old.autostart_enabled;
     let changed = old.global_hotkey_enabled != settings.global_hotkey_enabled
         || old.global_hotkey != settings.global_hotkey;
     // Also (re)apply when the stored preference says "enabled" but the
@@ -1217,7 +1256,7 @@ fn delete_preset(state: tauri::State<'_, AppState>, id: String) -> Result<bool, 
 fn list_recent(state: tauri::State<'_, AppState>, limit: u32) -> Result<Vec<RecentFile>, String> {
     state_manager(&state)
         .db()
-        .list_recent(limit)
+        .list_recent(limit.min(500))
         .map_err(classify_error)
 }
 
@@ -1258,15 +1297,21 @@ fn remove_library_item(state: tauri::State<'_, AppState>, id: String) -> Result<
 // Files
 // ---------------------------------------------------------------------------
 
+/// Editor/read cap: ~2 MiB. Reads never allocate past it (APP-3).
+const MAX_DOCUMENT_BYTES: usize = 2 * 1024 * 1024;
+
 /// Read a text file, capped at ~2 MB (`truncated = true` beyond that).
 #[tauri::command]
 fn read_text_file(path: String) -> Result<TextFileContent, String> {
-    const MAX_BYTES: usize = 2 * 1024 * 1024;
-    let bytes = std::fs::read(&path).map_err(|e| format!("cannot read {path}: {e}"))?;
-    let truncated = bytes.len() > MAX_BYTES;
-    let take = bytes.len().min(MAX_BYTES);
-    let content = String::from_utf8_lossy(&bytes[..take]).into_owned();
-    Ok(TextFileContent { content, truncated }).map_err(classify_error)
+    let doc = weavon_gui_core::documents::read_document_capped(
+        PathBuf::from(&path).as_path(),
+        MAX_DOCUMENT_BYTES,
+    )
+    .map_err(classify_error)?;
+    Ok(TextFileContent {
+        content: doc.content,
+        truncated: doc.truncated,
+    })
 }
 
 #[tauri::command]
@@ -1279,6 +1324,22 @@ fn reveal_in_folder(app: tauri::AppHandle, path: String) -> Result<(), String> {
 
 #[tauri::command]
 fn open_file(app: tauri::AppHandle, path: String) -> Result<(), String> {
+    // Defence in depth (APP-11): outputs are documents; never launch
+    // an executable/script a conversion output path happens to name.
+    let ext = PathBuf::from(&path)
+        .extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    if [
+        "exe", "bat", "cmd", "com", "scr", "msi", "lnk", "ps1", "vbs", "js", "jse", "wsf", "wsh",
+        "hta", "jar", "reg",
+    ]
+    .contains(&ext.as_str())
+    {
+        return Err(classify_error(format!(
+            "refusing to open an executable file: {path}"
+        )));
+    }
     app.opener()
         .open_path(path, None::<&str>)
         .map_err(|e| format!("cannot open file: {e}"))
@@ -1289,30 +1350,46 @@ fn open_file(app: tauri::AppHandle, path: String) -> Result<(), String> {
 // Documents (Phase 2)
 // ---------------------------------------------------------------------------
 
-/// Read a document, capped at ~2 MB (`truncated = true` beyond that).
-/// `hash` is the FNV-1a hash of the full text.
+/// Read a document, capped at ~2 MB. `read_only` is true when the
+/// file is larger than the cap or not valid UTF-8: the returned text
+/// is then partial/lossy and must never be written back (APP-1).
+/// `hash` is the FNV-1a hash of the returned text; for an editable
+/// document it is the guard `save_document` verifies before writing.
 #[tauri::command]
 fn get_document(path: String) -> Result<DocumentContent, String> {
-    const MAX_BYTES: usize = 2 * 1024 * 1024;
-    let bytes = std::fs::read(&path).map_err(|e| format!("cannot read {path}: {e}"))?;
-    let full = String::from_utf8_lossy(&bytes).into_owned();
-    let hash = weavon_gui_core::markdown::content_hash(&full);
-    let truncated = bytes.len() > MAX_BYTES;
-    let content = if truncated {
-        String::from_utf8_lossy(&bytes[..MAX_BYTES]).into_owned()
-    } else {
-        full
-    };
+    let doc = weavon_gui_core::documents::read_document_capped(
+        PathBuf::from(&path).as_path(),
+        MAX_DOCUMENT_BYTES,
+    )
+    .map_err(classify_error)?;
     Ok(DocumentContent {
-        content,
-        hash,
-        truncated,
+        content: doc.content,
+        hash: doc.hash,
+        truncated: doc.truncated,
+        read_only: doc.read_only,
     })
+}
+
+/// Save an edited document. `expected_hash` is the hash from when it
+/// was loaded (or last saved): if the file changed on disk since,
+/// grew past the cap, or is not valid UTF-8, the save is refused
+/// and nothing is written (APP-1/FE-2).
+#[tauri::command]
+fn save_document(path: String, content: String, expected_hash: String) -> Result<String, String> {
+    weavon_gui_core::documents::write_document_guarded(
+        PathBuf::from(&path).as_path(),
+        &content,
+        &expected_hash,
+        MAX_DOCUMENT_BYTES,
+    )
     .map_err(classify_error)
 }
 
+/// Plain write for exports to a user-picked target (the save dialog
+/// is the overwrite consent there). Editor saves use the guarded
+/// `save_document` instead and can never take this path.
 #[tauri::command]
-fn save_document(path: String, content: String) -> Result<String, String> {
+fn write_text_file(path: String, content: String) -> Result<String, String> {
     weavon_gui_core::documents::write_document(PathBuf::from(&path).as_path(), &content)
         .map_err(classify_error)
 }
@@ -1351,8 +1428,8 @@ fn move_heading_block(path: String, line: u32, up: bool) -> Result<DocumentConte
         content: moved,
         hash,
         truncated: false,
+        read_only: false,
     })
-    .map_err(classify_error)
 }
 
 #[tauri::command]
@@ -1555,21 +1632,68 @@ fn apply_template(
     dir: String,
     name: String,
 ) -> Result<String, String> {
-    if name.is_empty() || name.contains('/') || name.contains('\\') || name == "." || name == ".." {
+    // Reject separators, Windows reserved device names, trailing
+    // dot/space (Win32 strips them, writing a different file than
+    // shown), ':' (alternate data streams) and overlong names.
+    let stem = name.split('.').next().unwrap_or("").to_uppercase();
+    let reserved = matches!(
+        stem.as_str(),
+        "CON"
+            | "PRN"
+            | "AUX"
+            | "NUL"
+            | "COM1"
+            | "COM2"
+            | "COM3"
+            | "COM4"
+            | "COM5"
+            | "COM6"
+            | "COM7"
+            | "COM8"
+            | "COM9"
+            | "LPT1"
+            | "LPT2"
+            | "LPT3"
+            | "LPT4"
+            | "LPT5"
+            | "LPT6"
+            | "LPT7"
+            | "LPT8"
+            | "LPT9"
+    );
+    if name.trim().is_empty()
+        || name.contains('/')
+        || name.contains('\\')
+        || name.contains(':')
+        || name.contains('\0')
+        || name == "."
+        || name == ".."
+        || name.ends_with('.')
+        || name.ends_with(' ')
+        || name.chars().count() > 200
+        || reserved
+    {
         return Err(classify_error(format!(
             "invalid template output file name: {name:?}"
         )));
     }
     let template = state_manager(&state)
         .db()
-        .get_template(&id)?
-        .ok_or_else(|| format!("template not found: {id}"))?;
+        .get_template(&id)
+        .map_err(classify_error)?
+        .ok_or_else(|| classify_error(format!("template not found: {id}")))?;
     let dir = PathBuf::from(&dir);
     std::fs::create_dir_all(&dir)
-        .map_err(|e| format!("cannot create directory {}: {e}", dir.display()))?;
+        .map_err(|e| classify_error(format!("cannot create directory {}: {e}", dir.display())))?;
     let out = dir.join(&name);
-    weavon_gui_core::documents::write_document(&out, &template.content)?;
-    Ok(out.display().to_string()).map_err(classify_error)
+    if out.exists() {
+        return Err(classify_error(format!(
+            "output already exists: {}",
+            out.display()
+        )));
+    }
+    weavon_gui_core::documents::write_document(&out, &template.content).map_err(classify_error)?;
+    Ok(out.display().to_string())
 }
 
 // ---------------------------------------------------------------------------
@@ -2114,12 +2238,23 @@ fn save_policy(state: &AppState, store: &PolicyStore) -> Result<(), String> {
             .map_err(|e| format!("cannot create {}: {e}", parent.display()))?;
     }
     let json = store.to_json()?;
-    std::fs::write(&path, json).map_err(|e| format!("cannot write {}: {e}", path.display()))
+    // Temp file + rename: a crash mid-write must not corrupt the
+    // policy file (which would break list/grant entirely).
+    let tmp = path.with_extension("json.tmp");
+    std::fs::write(&tmp, json).map_err(|e| format!("cannot write {}: {e}", tmp.display()))?;
+    std::fs::rename(&tmp, &path).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        format!("cannot write {}: {e}", path.display())
+    })
 }
 
 #[tauri::command]
 fn list_plugins(state: tauri::State<'_, AppState>) -> Result<Vec<PluginInfo>, String> {
-    let dir = plugins_dir(&state);
+    list_plugins_inner(&state)
+}
+
+fn list_plugins_inner(state: &AppState) -> Result<Vec<PluginInfo>, String> {
+    let dir = plugins_dir(state);
     let entries = match std::fs::read_dir(&dir) {
         Ok(entries) => entries,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -2130,10 +2265,10 @@ fn list_plugins(state: tauri::State<'_, AppState>) -> Result<Vec<PluginInfo>, St
             )));
         }
     };
-    let policy = load_policy(&state)?;
+    let policy = load_policy(state).map_err(classify_error)?;
     let mut plugins = Vec::new();
     for entry in entries {
-        let entry = entry.map_err(|e| format!("cannot list plugins: {e}"))?;
+        let entry = entry.map_err(|e| classify_error(format!("cannot list plugins: {e}")))?;
         let manifest_path = entry.path().join("manifest.json");
         let Ok(json) = std::fs::read_to_string(&manifest_path) else {
             continue; // Not a plugin folder; skip it.
@@ -2141,6 +2276,13 @@ fn list_plugins(state: tauri::State<'_, AppState>) -> Result<Vec<PluginInfo>, St
         let Ok(manifest) = PluginManifest::from_json(&json) else {
             continue; // Invalid manifest; not a loadable plugin.
         };
+        // Duplicate ids: grants key on id alone, so a second folder
+        // with the same id would share the first one's grant state.
+        // List only the first; the duplicate is not loadable as a
+        // distinct plugin.
+        if plugins.iter().any(|p: &PluginInfo| p.id == manifest.id) {
+            continue;
+        }
         let granted: Vec<String> = manifest
             .permissions
             .iter()
@@ -2161,7 +2303,7 @@ fn list_plugins(state: tauri::State<'_, AppState>) -> Result<Vec<PluginInfo>, St
         });
     }
     plugins.sort_by(|a, b| a.id.cmp(&b.id));
-    Ok(plugins).map_err(classify_error)
+    Ok(plugins)
 }
 
 #[tauri::command]
@@ -2172,15 +2314,28 @@ fn set_plugin_permission(
     allow: bool,
 ) -> Result<bool, String> {
     let perm = Permission::parse(&permission)
-        .ok_or_else(|| format!("unknown plugin permission: {permission:?}"))?;
-    let mut policy = load_policy(&state)?;
+        .ok_or_else(|| classify_error(format!("unknown plugin permission: {permission:?}")))?;
+    if allow {
+        // A grant must name an installed plugin: pre-authorising an
+        // id nothing owns would let a future folder dropped into
+        // plugins/ inherit permissions nobody granted it (APP-6).
+        // Deny/revoke stays unconditional so stale grants can always
+        // be cleaned up.
+        let installed = list_plugins_inner(&state)?;
+        if !installed.iter().any(|p| p.id == plugin_id) {
+            return Err(classify_error(format!(
+                "cannot grant permission to unknown plugin: {plugin_id}"
+            )));
+        }
+    }
+    let mut policy = load_policy(&state).map_err(classify_error)?;
     if allow {
         policy.grant(&plugin_id, perm);
     } else {
         policy.deny(&plugin_id, perm);
     }
-    save_policy(&state, &policy)?;
-    Ok(true).map_err(classify_error)
+    save_policy(&state, &policy).map_err(classify_error)?;
+    Ok(true)
 }
 
 // ---------------------------------------------------------------------------
@@ -2372,7 +2527,9 @@ pub fn run() {
                 portable: portable.clone(),
             });
 
-            let launch_argv: Vec<String> = std::env::args().collect();
+            let launch_argv: Vec<String> = std::env::args_os()
+                .map(|a| a.to_string_lossy().into_owned())
+                .collect();
             #[cfg(any(target_os = "android", target_os = "ios"))]
             let _ = &launch_argv;
             // Main window. `create: false` in tauri.conf.json: the
@@ -2510,6 +2667,7 @@ pub fn run() {
             open_file,
             get_document,
             save_document,
+            write_text_file,
             render_markdown_text,
             get_document_outline,
             move_heading_block,

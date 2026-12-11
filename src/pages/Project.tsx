@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   api,
   errMessage,
+  jobErrorMessage,
   isTerminalJob,
   pollJob,
   type Job,
@@ -193,7 +194,7 @@ export function Project() {
       if (done.status === "succeeded") {
         pushToast(t("projectDone"), "success");
       } else if (done.status === "failed") {
-        setError(done.error ?? t("projectPartial"));
+        setError(done.error ? jobErrorMessage(done.error) : t("projectPartial"));
       }
       // Trust state may have flipped if the file changed mid-build.
       if (info.config_path) {

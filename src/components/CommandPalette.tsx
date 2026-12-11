@@ -20,7 +20,7 @@ export function CommandPalette({
   onClose: () => void;
 }) {
   const { navigate, settings, updateSettings, pushToast, reloadEngine } = useApp();
-  const { t, language, setLanguage } = useI18n();
+  const { t, language } = useI18n();
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -87,7 +87,11 @@ export function CommandPalette({
         id: "toggle-language",
         group: t("paletteAction"),
         label: t("paletteToggleLanguage"),
-        run: () => setLanguage(language === "en" ? "ar" : "en"),
+        run: () => {
+          updateSettings({ language: language === "en" ? "ar" : "en" }).catch(() =>
+            pushToast(t("settingsSaveFailed"), "error"),
+          );
+        },
       },
       {
         id: "open-settings",
@@ -112,7 +116,7 @@ export function CommandPalette({
         },
       },
     ];
-  }, [t, navigate, settings.theme, updateSettings, pushToast, language, setLanguage, reloadEngine]);
+  }, [t, navigate, settings.theme, updateSettings, pushToast, language, reloadEngine]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();

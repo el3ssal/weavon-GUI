@@ -86,6 +86,100 @@ pub fn read_document(path: &Path) -> Result<(String, String), String> {
     Ok((content, hash))
 }
 
+/// Result of [`read_document_capped`]: at most `max_bytes` of text,
+/// plus whether that text is a faithful, complete copy of the file.
+pub struct CappedDocument {
+    pub content: String,
+    /// Hash of the full file text when it was read completely;
+    /// hash of the returned (partial/lossy) text otherwise. Only
+    /// meaningful as a save guard when `read_only` is false.
+    pub hash: String,
+    pub truncated: bool,
+    /// True when the file is larger than the cap or is not valid
+    /// UTF-8 — writing `content` back would destroy data (APP-1).
+    pub read_only: bool,
+}
+
+/// Read at most `max_bytes + 1` bytes of `path` (APP-3: the cap
+/// limits what is read, not just what is returned, so opening a
+/// multi-GB file cannot allocate its full size). Strict UTF-8 is
+/// checked on what was read; a multi-byte character split by the
+/// cap counts as truncated, not as invalid encoding.
+pub fn read_document_capped(path: &Path, max_bytes: usize) -> Result<CappedDocument, String> {
+    use std::io::Read;
+    security::validate_input_path(path)?;
+    let file =
+        std::fs::File::open(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+    let mut bytes = Vec::new();
+    file.take(max_bytes as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+    let truncated = bytes.len() > max_bytes;
+    if truncated {
+        bytes.truncate(max_bytes);
+    }
+    let (content, valid_utf8) = match String::from_utf8(bytes) {
+        Ok(text) => (text, true),
+        Err(err) => {
+            let bytes = err.into_bytes();
+            if truncated {
+                // The cap may have split a multi-byte character:
+                // back off to the last complete character boundary
+                // before judging the encoding.
+                let mut end = bytes.len();
+                while end > 0 && std::str::from_utf8(&bytes[..end]).is_err() {
+                    end -= 1;
+                    if bytes.len() - end > 3 {
+                        break;
+                    }
+                }
+                match std::str::from_utf8(&bytes[..end]) {
+                    Ok(text) => (text.to_string(), true),
+                    Err(_) => (String::from_utf8_lossy(&bytes).into_owned(), false),
+                }
+            } else {
+                (String::from_utf8_lossy(&bytes).into_owned(), false)
+            }
+        }
+    };
+    let hash = content_hash(&content);
+    Ok(CappedDocument {
+        content,
+        hash,
+        truncated,
+        read_only: truncated || !valid_utf8,
+    })
+}
+
+/// Save `content` to `path` only when the file on disk still hashes
+/// to `expected_hash` (the hash handed out when it was loaded).
+/// Refuses — writing nothing — when the file changed underneath the
+/// editor, grew past the editable cap, or is not valid UTF-8, so an
+/// autosave can never silently clobber an external edit or a
+/// truncated/lossy buffer over the original (APP-1/FE-2). A missing
+/// file is also refused: recreating it would hide a deletion.
+pub fn write_document_guarded(
+    path: &Path,
+    content: &str,
+    expected_hash: &str,
+    max_bytes: usize,
+) -> Result<String, String> {
+    let current = read_document_capped(path, max_bytes).map_err(|e| {
+        format!("document changed on disk since it was opened; reload it before saving ({e})")
+    })?;
+    if current.read_only {
+        return Err("document is too large or not valid UTF-8 to edit safely; \
+             it was opened read-only and will not be overwritten"
+            .to_string());
+    }
+    if current.hash != expected_hash {
+        return Err(
+            "document changed on disk since it was opened; reload it before saving".to_string(),
+        );
+    }
+    write_document(path, content)
+}
+
 /// Write `content` to `path` (creating parent dirs) and return its hash.
 /// `path` is validated as an output path against itself-as-input: the
 /// parent must exist or be creatable, and the path must not be a directory.
@@ -182,6 +276,55 @@ mod tests {
         assert_eq!(back, content);
         assert_eq!(hash2, hash);
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn capped_read_marks_truncated_and_non_utf8_read_only() {
+        let big = tmp_file("big.md");
+        std::fs::write(&big, "x".repeat(100)).unwrap();
+        let doc = read_document_capped(&big, 10).unwrap();
+        assert!(doc.truncated && doc.read_only);
+        assert_eq!(doc.content.len(), 10);
+        let _ = std::fs::remove_file(&big);
+
+        // Windows-1256-style bytes are not valid UTF-8.
+        let legacy = tmp_file("legacy.md");
+        std::fs::write(&legacy, [0xC7, 0xE1, 0xD3, 0xE1, 0xC7, 0xE3]).unwrap();
+        let doc = read_document_capped(&legacy, 1024).unwrap();
+        assert!(!doc.truncated && doc.read_only);
+        let _ = std::fs::remove_file(&legacy);
+
+        // A multi-byte character split by the cap is truncation,
+        // and the returned text stays valid.
+        let split = tmp_file("split.md");
+        std::fs::write(&split, "ééééé").unwrap();
+        let doc = read_document_capped(&split, 5).unwrap();
+        assert!(doc.truncated && doc.read_only);
+        assert_eq!(doc.content, "éé");
+        let _ = std::fs::remove_file(&split);
+    }
+
+    #[test]
+    fn guarded_write_refuses_stale_hash_and_read_only_files() {
+        let path = tmp_file("guarded.md");
+        let hash = write_document(&path, "one\n").unwrap();
+        // External edit after load: the stale save must not clobber.
+        std::fs::write(&path, "two\n").unwrap();
+        assert!(write_document_guarded(&path, "mine\n", &hash, 1024).is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "two\n");
+        // Matching hash saves and returns the new hash.
+        let current = content_hash("two\n");
+        let new_hash = write_document_guarded(&path, "mine\n", &current, 1024).unwrap();
+        assert_eq!(new_hash, content_hash("mine\n"));
+        let _ = std::fs::remove_file(&path);
+
+        // Over-cap file: refused even with a matching partial hash.
+        let big = tmp_file("guarded-big.md");
+        std::fs::write(&big, "x".repeat(100)).unwrap();
+        let partial = read_document_capped(&big, 10).unwrap();
+        assert!(write_document_guarded(&big, &partial.content, &partial.hash, 10).is_err());
+        assert_eq!(std::fs::read_to_string(&big).unwrap().len(), 100);
+        let _ = std::fs::remove_file(&big);
     }
 
     #[test]

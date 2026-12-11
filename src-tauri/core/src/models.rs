@@ -1124,6 +1124,13 @@ pub struct MailMergeRequest {
     /// PDF standard (PDF output only): a-2b | a-2u | ua-1.
     #[serde(default)]
     pub pdf_standard: Option<String>,
+    /// Fingerprint of the previewed inputs (template/data/layout/css
+    /// contents + options), copied from the dry-run result. The
+    /// writing run refuses when it is absent or no longer matches,
+    /// so content edited after the preview is never generated
+    /// unpreviewed (FE-6).
+    #[serde(default)]
+    pub preview_fingerprint: Option<String>,
 }
 
 fn default_mail_merge_format() -> String {
@@ -1148,6 +1155,7 @@ impl Default for MailMergeRequest {
             css_path: None,
             pdf_preset: None,
             pdf_standard: None,
+            preview_fingerprint: None,
         }
     }
 }
@@ -1190,6 +1198,11 @@ pub struct MailMergeResult {
     pub truncated_stdout: bool,
     #[serde(default)]
     pub truncated_stderr: bool,
+    /// SHA-256 fingerprint of the input files + options this report
+    /// was produced from (FE-6); empty in reports stored before it
+    /// existed. The UI echoes it back as `preview_fingerprint`.
+    #[serde(default)]
+    pub input_fingerprint: String,
 }
 
 // ---------------------------------------------------------------------------
@@ -1225,6 +1238,11 @@ pub struct DocumentContent {
     pub content: String,
     pub hash: String,
     pub truncated: bool,
+    /// True when `content` is not a faithful, complete copy of the
+    /// file (truncated at the read cap, or not valid UTF-8): the
+    /// editor must not write it back over the original (APP-1).
+    #[serde(default)]
+    pub read_only: bool,
 }
 
 /// Request body for `submit_merge`.

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   api,
   errMessage,
+  jobErrorMessage,
   type Job,
   type LibraryItem,
   type RecentFile,
@@ -65,12 +66,13 @@ export function History() {
   const cancel = async (job: Job) => {
     setBusyId(job.id);
     try {
-      await api.cancelJob(job.id);
+      const cancelled = await api.cancelJob(job.id);
       const updated = await api.getJob(job.id);
       if (updated) {
         setJobs((prev) => prev?.map((j) => (j.id === job.id ? updated : j)) ?? null);
       }
-      pushToast(t("historyCancelled"), "success");
+      if (cancelled) pushToast(t("historyCancelled"), "success");
+      else pushToast(t("toastJobFailed"), "error");
     } catch (err) {
       pushToast(errMessage(err), "error");
     } finally {
@@ -179,7 +181,7 @@ export function History() {
                   {job.error ? (
                     <>
                       <dt>{t("historyJobError")}</dt>
-                      <dd style={{ color: "var(--danger)" }}>{job.error}</dd>
+                      <dd style={{ color: "var(--danger)" }}>{jobErrorMessage(job.error)}</dd>
                     </>
                   ) : null}
                 </dl>

@@ -151,7 +151,8 @@ export function Settings() {
     const key = `${plugin.id}:${permission}`;
     setPluginBusy(key);
     try {
-      await api.setPluginPermission(plugin.id, permission, allow);
+      const applied = await api.setPluginPermission(plugin.id, permission, allow);
+      if (!applied) throw new Error(t("settingsSaveFailed"));
       pushToast(t("settingsPluginsSaved"), "success");
       await reloadPlugins();
     } catch (err) {

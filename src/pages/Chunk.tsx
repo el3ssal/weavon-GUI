@@ -3,6 +3,7 @@ import {
   api,
   basename,
   errMessage,
+  jobErrorMessage,
   isTerminalJob,
   pollJob,
   type Job,
@@ -132,7 +133,7 @@ export function Chunk() {
         }
         setChunks(parsed);
       } else {
-        setError(finished.error ?? t("toastJobFailed"));
+        setError(finished.error ? jobErrorMessage(finished.error) : t("toastJobFailed"));
       }
     } catch (err) {
       setError(errMessage(err));
@@ -193,7 +194,7 @@ export function Chunk() {
           />
         )}
         {error ? <p className="error-text" style={{ marginTop: 10 }}>{error}</p> : null}
-        {job?.error ? <p className="error-text" style={{ marginTop: 10 }}>{job.error}</p> : null}
+        {job?.error ? <p className="error-text" style={{ marginTop: 10 }}>{jobErrorMessage(job.error)}</p> : null}
       </section>
 
       <section className="card">

@@ -2,68 +2,30 @@ import { useCallback, useEffect, useState } from "react";
 import {
   api,
   errMessage,
+  jobErrorMessage,
   pollJob,
   type Job,
   type WorkflowDef,
-  type WorkflowStep,
 } from "../api";
 import { useApp } from "../app-context";
+import {
+  KINDS,
+  defaultParams,
+  deserializeStep,
+  needsAiConsent,
+  serializeStep,
+  stepProblem,
+  type DraftStep,
+  type StepKind,
+} from "../workflow-steps";
 import { useI18n } from "../i18n";
 import { Button } from "../components/Button";
 import { EmptyState } from "../components/EmptyState";
-import { Checkbox, Input } from "../components/Input";
+import { Checkbox, Input, TextArea } from "../components/Input";
 import { Modal } from "../components/Modal";
 import { Select } from "../components/Select";
 import { Spinner } from "../components/Spinner";
 import { StatusPill } from "../components/StatusPill";
-
-type StepKind =
-  | "convert" | "chunk" | "merge" | "split" | "build"
-  | "diff" | "lint" | "fmt" | "inspect" | "audit" | "extract" | "ocr" | "ai";
-
-const KINDS: StepKind[] = [
-  "convert", "chunk", "merge", "split", "build",
-  "diff", "lint", "fmt", "inspect", "audit", "extract", "ocr", "ai",
-];
-
-interface DraftStep {
-  key: string;
-  kind: StepKind;
-  params: Record<string, string>;
-}
-
-function defaultParams(kind: StepKind): Record<string, string> {
-  switch (kind) {
-    case "convert":
-      return { input_path: "", from_format: "md", to_format: "html", output_path: "" };
-    case "chunk":
-      // New steps default to the engine/Chunk-page overlap (64);
-      // steps saved before the option existed deserialize to 0.
-      return { input_path: "", max_tokens: "512", overlap: "64", output_path: "" };
-    case "merge":
-      return { input_paths: "", separator: "\n\n---\n\n", output_path: "" };
-    case "split":
-      return { input_path: "", level: "2", output_dir: "" };
-    case "build":
-      return { inputs: "", output_dir: "", target: "" };
-    case "diff":
-      return { a_path: "", b_path: "", format: "criticmarkup", word_level: "true", author: "", date: "", output_path: "", policy: "report" };
-    case "lint":
-      return { input_path: "", disabled_rules: "", fail_on: "warning", policy: "report" };
-    case "fmt":
-      return { input_path: "", wrap: "", columns: "", policy: "report" };
-    case "inspect":
-      return { input_path: "", section: "json" };
-    case "audit":
-      return { input_path: "", from_format: "", to_format: "plain", fail_on: "dropped", policy: "report" };
-    case "extract":
-      return { input_path: "", from_format: "", output_format: "markdown", clean: "false", main_content: "false", ocr_scanned_pdf: "false", ocr_language: "ara+eng", output_path: "", policy: "report" };
-    case "ocr":
-      return { input_path: "", language: "eng", output_path: "" };
-    case "ai":
-      return { input_path: "", provider_id: "local-stub", instruction: "", output_path: "" };
-  }
-}
 
 const KIND_LABEL_KEYS = {
   convert: "workflowsKindConvert",
@@ -83,95 +45,6 @@ const KIND_LABEL_KEYS = {
 
 function kindLabel(kind: StepKind, t: (k: (typeof KIND_LABEL_KEYS)[StepKind]) => string): string {
   return t(KIND_LABEL_KEYS[kind]);
-}
-
-/** Serialize draft params to the stored params_json shape (per-kind request fields). */
-function serializeStep(step: DraftStep): WorkflowStep {
-  const p = step.params;
-  const gate = p.policy === "fail";
-  let obj: Record<string, unknown>;
-  switch (step.kind) {
-    case "convert":
-      obj = { input_path: p.input_path, from_format: p.from_format, to_format: p.to_format, output_path: p.output_path || null };
-      break;
-    case "chunk":
-      obj = { input_path: p.input_path, max_tokens: Number(p.max_tokens) || 512, overlap: Math.max(0, Number(p.overlap) || 0), output_path: p.output_path || null };
-      break;
-    case "merge":
-      obj = { input_paths: p.input_paths.split(",").map((s) => s.trim()).filter(Boolean), separator: p.separator, output_path: p.output_path };
-      break;
-    case "split":
-      obj = { input_path: p.input_path, level: Number(p.level) || 2, output_dir: p.output_dir };
-      break;
-    case "build":
-      obj = { inputs: p.inputs.split(",").map((s) => s.trim()).filter(Boolean), output_dir: p.output_dir, target: p.target || null };
-      break;
-    case "diff":
-      obj = { a_path: p.a_path, b_path: p.b_path, format: p.format || "criticmarkup", word_level: p.word_level !== "false", author: p.author || null, date: p.date || null, output_path: p.output_path || null, fail_on_diff: gate };
-      break;
-    case "lint":
-      obj = { input_path: p.input_path, disabled_rules: (p.disabled_rules ?? "").split(",").map((s) => s.trim()).filter(Boolean), fail_on: p.fail_on || "warning", fail_on_findings: gate };
-      break;
-    case "fmt":
-      obj = { input_path: p.input_path, wrap: p.wrap || null, columns: Number(p.columns) || null, fail_on_findings: gate };
-      break;
-    case "inspect":
-      obj = { input_path: p.input_path, section: p.section || "json" };
-      break;
-    case "audit":
-      obj = { input_path: p.input_path, from_format: p.from_format || null, to_format: p.to_format || "plain", fail_on: p.fail_on || "dropped", fail_on_findings: gate };
-      break;
-    case "extract":
-      obj = { input_path: p.input_path, from_format: p.from_format || null, output_format: p.output_format || "markdown", clean: p.clean === "true", main_content: p.main_content === "true", ocr_scanned_pdf: p.ocr_scanned_pdf === "true", ocr_language: p.ocr_scanned_pdf === "true" ? p.ocr_language || null : null, output_path: p.output_path || null, fail_on_scanned_pages: gate };
-      break;
-    case "ocr":
-      obj = { input_path: p.input_path, language: p.language || "eng", output_path: p.output_path || null };
-      break;
-    case "ai":
-      obj = { input_path: p.input_path, provider_id: p.provider_id || "local-stub", instruction: p.instruction, output_path: p.output_path || null };
-      break;
-  }
-  return { kind: step.kind, params_json: JSON.stringify(obj) };
-}
-
-/** Parse a stored step back into draft params (stringified values). */
-function deserializeStep(step: WorkflowStep): DraftStep {
-  let raw: Record<string, unknown> = {};
-  try {
-    raw = JSON.parse(step.params_json) as Record<string, unknown>;
-  } catch {
-    raw = {};
-  }
-  const params: Record<string, string> = {};
-  for (const [k, v] of Object.entries(raw)) {
-    params[k] = Array.isArray(v) ? v.join(", ") : v === null || v === undefined ? "" : String(v);
-  }
-  const kind = (KINDS as string[]).includes(step.kind) ? (step.kind as StepKind) : "convert";
-  const merged = { ...defaultParams(kind), ...params };
-  // Legacy chunk steps have no overlap field: they ran with 0 and
-  // must keep 0 when edited, not silently gain the new default.
-  if (kind === "chunk" && raw.overlap === undefined) merged.overlap = "0";
-  // Gate policy is stored per kind (fail_on_diff / fail_on_findings
-  // / fail_on_scanned_pages); the builder shows one policy select.
-  const gateOn =
-    raw.fail_on_diff === true || raw.fail_on_findings === true || raw.fail_on_scanned_pages === true;
-  if ("policy" in merged) merged.policy = gateOn ? "fail" : "report";
-  return { key: `${Date.now()}-${Math.random().toString(36).slice(2)}`, kind, params: merged };
-}
-
-/** True when a saved workflow has an AI step that would send text
- * to a real provider (anything but the offline local stub). */
-function needsAiConsent(def: WorkflowDef): boolean {
-  return def.steps.some((step) => {
-    if (step.kind !== "ai") return false;
-    try {
-      const raw = JSON.parse(step.params_json) as Record<string, unknown>;
-      const provider = typeof raw.provider_id === "string" ? raw.provider_id : "local-stub";
-      return provider !== "local-stub";
-    } catch {
-      return true;
-    }
-  });
 }
 
 interface StepResult {
@@ -336,6 +209,9 @@ export function Workflows() {
     { id: "local-stub", label: "" },
   ]);
   const [deleteBusy, setDeleteBusy] = useState(false);
+  /* Saved workflow the user asked to run while the builder holds
+   * unsaved edits of it (FE-4). */
+  const [unsavedRunTarget, setUnsavedRunTarget] = useState<WorkflowDef | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -391,8 +267,16 @@ export function Workflows() {
     });
   };
 
-  const save = async () => {
-    if (!name.trim() || steps.length === 0) return;
+  const save = async (): Promise<WorkflowDef | null> => {
+    if (!name.trim() || steps.length === 0) return null;
+    const badIndex = steps.findIndex((step) => stepProblem(step) !== null);
+    if (badIndex >= 0) {
+      pushToast(
+        `${t("workflowsStepInvalid")}: ${badIndex + 1}. ${kindLabel(steps[badIndex].kind, t)} (${stepProblem(steps[badIndex])})`,
+        "error",
+      );
+      return null;
+    }
     setSaving(true);
     try {
       const def: WorkflowDef = {
@@ -409,12 +293,31 @@ export function Workflows() {
       setEditingId(savedDef.id);
       setEditingCreatedAt(savedDef.created_at);
       pushToast(t("workflowsSaved"), "success");
+      return savedDef;
     } catch (err) {
       pushToast(errMessage(err), "error");
+      return null;
     } finally {
       setSaving(false);
     }
   };
+
+  /* True when the builder differs from the saved definition being
+   * edited, so Run would silently execute the old version. */
+  const builderDirty = (() => {
+    if (!editingId) return false;
+    const savedDef = saved?.find((w) => w.id === editingId);
+    if (!savedDef) return false;
+    // Normalise the saved side through the same round trip, so
+    // legacy defaults filled in on load do not read as edits.
+    const savedNormalised = savedDef.steps.map((step) =>
+      serializeStep(deserializeStep(step)),
+    );
+    return (
+      name.trim() !== savedDef.name ||
+      JSON.stringify(steps.map(serializeStep)) !== JSON.stringify(savedNormalised)
+    );
+  })();
 
   const loadIntoBuilder = (def: WorkflowDef) => {
     setName(def.name);
@@ -430,7 +333,12 @@ export function Workflows() {
     setSteps([]);
   };
 
-  const run = async (def: WorkflowDef, aiConsent = false) => {
+  const run = async (def: WorkflowDef, aiConsent = false, skipUnsavedCheck = false) => {
+    // Unsaved builder edits are not what Run executes: ask first.
+    if (!skipUnsavedCheck && def.id === editingId && builderDirty) {
+      setUnsavedRunTarget(def);
+      return;
+    }
     // A real-provider AI step sends document text out: ask first,
     // every run. Approval covers this run only and is not stored.
     if (!aiConsent && needsAiConsent(def)) {
@@ -444,7 +352,7 @@ export function Workflows() {
       const done = await pollJob(job.id, { onUpdate: setRunJob });
       setRunJob(done);
       if (done.status === "succeeded") pushToast(t("workflowsRunDone"), "success");
-      else pushToast(done.error ?? t("workflowsRunFailed"), "error");
+      else pushToast(done.error ? jobErrorMessage(done.error) : t("workflowsRunFailed"), "error");
     } catch (err) {
       pushToast(errMessage(err), "error");
     } finally {
@@ -456,7 +364,8 @@ export function Workflows() {
     if (!deleteTarget) return;
     setDeleteBusy(true);
     try {
-      await api.deleteWorkflow(deleteTarget.id);
+      const deleted = await api.deleteWorkflow(deleteTarget.id);
+      if (!deleted) throw new Error(t("workflowsDelete"));
       setSaved((prev) => prev?.filter((w) => w.id !== deleteTarget.id) ?? null);
       if (editingId === deleteTarget.id) resetBuilder();
       setDeleteTarget(null);
@@ -507,7 +416,10 @@ export function Workflows() {
                   <div key={step.key} className="card" style={{ padding: 12 }}>
                     <div className="row-wrap" style={{ justifyContent: "space-between" }}>
                       <strong style={{ fontSize: 13 }}>
-                        {idx + 1}. {kindLabel(step.kind, t)}
+                        {idx + 1}.{" "}
+                        {step.rawKind !== undefined
+                          ? `${step.rawKind} · ${t("workflowsUnknownStep")}`
+                          : kindLabel(step.kind, t)}
                       </strong>
                       <div className="row-wrap">
                         <Button size="sm" variant="ghost" disabled={idx === 0} onClick={() => moveStep(step.key, true)} aria-label={t("workflowsMoveUp")}>↑</Button>
@@ -517,6 +429,11 @@ export function Workflows() {
                         </Button>
                       </div>
                     </div>
+                    {step.rawKind !== undefined ? (
+                      <p className="muted" role="note" style={{ fontSize: 13, marginTop: 10 }}>
+                        {t("workflowsUnknownStepHint")}
+                      </p>
+                    ) : (
                     <div className="form-grid" style={{ marginTop: 10 }}>
                       <Select
                         label={t("workflowsStepKind")}
@@ -545,7 +462,7 @@ export function Workflows() {
                       ) : null}
                       {step.kind === "merge" ? (
                         <>
-                          <Input label={t("workflowsParamInput")} hint={t("workflowsParamInputHint")} value={step.params.input_paths ?? ""} onChange={(e) => updateParam(step.key, "input_paths", e.currentTarget.value)} />
+                          <TextArea label={t("workflowsParamInput")} hint={t("workflowsParamInputHint")} rows={3} value={step.params.input_paths ?? ""} onChange={(e) => updateParam(step.key, "input_paths", e.currentTarget.value)} />
                           <Input label={t("workflowsParamSeparator")} value={step.params.separator ?? ""} onChange={(e) => updateParam(step.key, "separator", e.currentTarget.value)} />
                           <Input label={t("workflowsParamOutput")} value={step.params.output_path ?? ""} onChange={(e) => updateParam(step.key, "output_path", e.currentTarget.value)} />
                         </>
@@ -559,7 +476,7 @@ export function Workflows() {
                       ) : null}
                       {step.kind === "build" ? (
                         <>
-                          <Input label={t("workflowsParamInput")} hint={t("workflowsParamInputHint")} value={step.params.inputs ?? ""} onChange={(e) => updateParam(step.key, "inputs", e.currentTarget.value)} />
+                          <TextArea label={t("workflowsParamInput")} hint={t("workflowsParamInputHint")} rows={3} value={step.params.inputs ?? ""} onChange={(e) => updateParam(step.key, "inputs", e.currentTarget.value)} />
                           <Input label={t("workflowsParamOutput")} value={step.params.output_dir ?? ""} onChange={(e) => updateParam(step.key, "output_dir", e.currentTarget.value)} />
                           <Input label={t("workflowsParamTarget")} value={step.params.target ?? ""} onChange={(e) => updateParam(step.key, "target", e.currentTarget.value)} />
                         </>
@@ -660,6 +577,7 @@ export function Workflows() {
                         </>
                       ) : null}
                     </div>
+                    )}
                   </div>
                 ))}
               </div>
@@ -709,7 +627,7 @@ export function Workflows() {
                 <div className="file-row-main">
                   <div className="file-row-name">{w.name}</div>
                   <div className="file-row-meta">
-                    {w.steps.length} {t("workflowsSteps")} · {w.steps.map((s) => kindLabel((KINDS as string[]).includes(s.kind) ? (s.kind as StepKind) : "convert", t)).join(" → ")} · {new Date(w.created_at).toLocaleString()}
+                    {w.steps.length} {t("workflowsSteps")} · {w.steps.map((s) => ((KINDS as string[]).includes(s.kind) ? kindLabel(s.kind as StepKind, t) : s.kind)).join(" → ")} · {new Date(w.created_at).toLocaleString()}
                   </div>
                 </div>
                 <div className="file-row-actions">
@@ -728,7 +646,7 @@ export function Workflows() {
             <h3 className="card-title">{t("workflowsStepResults")}</h3>
             <div className="row-wrap" style={{ marginTop: 8 }}>
               <StatusPill status={runJob.status} />
-              {runJob.error ? <span className="error-text">{runJob.error}</span> : null}
+              {runJob.error ? <span className="error-text">{jobErrorMessage(runJob.error)}</span> : null}
               {runJob.output_path ? <span className="path" style={{ fontSize: 12 }}>{runJob.output_path}</span> : null}
             </div>
             {stepResults ? (
@@ -744,7 +662,7 @@ export function Workflows() {
                     <div key={i} className="file-row">
                       <div className="file-row-main">
                         <div className="file-row-name">{i + 1}. {kindName}</div>
-                        <div className="file-row-meta">{r.status ?? ""}{summary ? ` · ${summary}` : ""}{r.error ? ` · ${r.error}` : ""}{r.output_path ? ` · ${r.output_path}` : ""}{r.truncated_stdout || r.truncated_stderr ? ` · ${t("engineOutputTruncated")}` : ""}</div>
+                        <div className="file-row-meta">{r.status ?? ""}{summary ? ` · ${summary}` : ""}{r.error ? ` · ${jobErrorMessage(r.error)}` : ""}{r.output_path ? ` · ${r.output_path}` : ""}{r.truncated_stdout || r.truncated_stderr ? ` · ${t("engineOutputTruncated")}` : ""}</div>
                         {body ? (
                           <details style={{ marginTop: 6 }}>
                             <summary style={{ cursor: "pointer", fontSize: 13 }}>{t("workflowsStepReport")}</summary>
@@ -764,6 +682,44 @@ export function Workflows() {
           </div>
         ) : null}
       </section>
+
+      <Modal
+        open={unsavedRunTarget !== null}
+        title={t("workflowsUnsavedTitle")}
+        onClose={() => setUnsavedRunTarget(null)}
+        footer={
+          <>
+            <Button onClick={() => setUnsavedRunTarget(null)}>{t("commonCancel")}</Button>
+            <Button
+              onClick={() => {
+                const target = unsavedRunTarget;
+                setUnsavedRunTarget(null);
+                // Run the saved definition exactly as stored.
+                if (target) void run(target, false, true);
+              }}
+            >
+              {t("workflowsRunSaved")}
+            </Button>
+            <Button
+              variant="primary"
+              onClick={() => {
+                setUnsavedRunTarget(null);
+                void (async () => {
+                  const savedDef = await save();
+                  if (savedDef) void run(savedDef, false, true);
+                })();
+              }}
+            >
+              {t("workflowsSaveAndRun")}
+            </Button>
+          </>
+        }
+      >
+        <p>{t("workflowsUnsavedBody")}</p>
+        {unsavedRunTarget ? (
+          <p className="muted" style={{ marginTop: 8 }}>{unsavedRunTarget.name}</p>
+        ) : null}
+      </Modal>
 
       <Modal
         open={consentTarget !== null}

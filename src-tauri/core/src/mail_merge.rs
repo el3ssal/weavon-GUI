@@ -52,6 +52,8 @@ use crate::argv::mail_merge_argv;
 use crate::engine::{Engine, JOB_TIMEOUT, wait_child};
 use crate::models::{MailMergeFile, MailMergeRequest, MailMergeResult, MailMergeRowError};
 use crate::security;
+use sha2::{Digest, Sha256};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
@@ -232,6 +234,70 @@ pub fn prepare_mail_merge_request(
     Ok(prepared)
 }
 
+/// SHA-256 fingerprint of everything a mail-merge run reads: the
+/// prepared request (paths + options, fingerprint field cleared)
+/// and the exact bytes of template, data, layout and css files,
+/// streamed so a large dataset is never loaded whole. The preview
+/// returns it; the writing run must present the same value, so
+/// editing any input between preview and generate is refused
+/// instead of generating unpreviewed documents (FE-6).
+pub fn mail_merge_input_fingerprint(prepared: &MailMergeRequest) -> Result<String, String> {
+    let mut hasher = Sha256::new();
+    let mut bound = prepared.clone();
+    bound.preview_fingerprint = None;
+    // The output folder is excluded: preview resolves a missing
+    // folder through its parent while the run creates and
+    // canonicalizes it, so its spelling may legitimately differ.
+    // (The UI fingerprint still binds the chosen folder.)
+    bound.output_dir = String::new();
+    let request_json = serde_json::to_string(&bound)
+        .map_err(|e| format!("cannot fingerprint mail merge request: {e}"))?;
+    hasher.update(request_json.as_bytes());
+    for path in [
+        Some(prepared.template_path.as_str()),
+        Some(prepared.data_path.as_str()),
+        prepared.layout_template_path.as_deref(),
+        prepared.css_path.as_deref(),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        let mut file = std::fs::File::open(path)
+            .map_err(|e| format!("cannot read {path} for mail merge preview check: {e}"))?;
+        hasher.update(path.as_bytes());
+        let mut buf = [0u8; 64 * 1024];
+        loop {
+            let n = file
+                .read(&mut buf)
+                .map_err(|e| format!("cannot read {path} for mail merge preview check: {e}"))?;
+            if n == 0 {
+                break;
+            }
+            hasher.update(&buf[..n]);
+        }
+    }
+    Ok(hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect())
+}
+
+/// Refuse a writing run whose inputs no longer match the preview.
+fn verify_preview_fingerprint(prepared: &MailMergeRequest) -> Result<String, String> {
+    let expected = prepared.preview_fingerprint.as_deref().ok_or(
+        "mail merge needs a fresh preview before generating: \
+         preview the current template and data first",
+    )?;
+    let actual = mail_merge_input_fingerprint(prepared)?;
+    if actual != expected {
+        return Err("template, data or options changed since the preview; \
+             preview again before generating"
+            .to_string());
+    }
+    Ok(actual)
+}
+
 /// Parse the engine `merge --json` summary. Unknown fields are
 /// ignored; a shape mismatch is an error, never invented counts.
 /// `exit_code`/truncation are filled in by the caller.
@@ -318,6 +384,7 @@ pub fn parse_mail_merge_json(stdout: &str) -> Result<MailMergeResult, String> {
         exit_code: None,
         truncated_stdout: false,
         truncated_stderr: false,
+        input_fingerprint: String::new(),
     })
 }
 
@@ -342,6 +409,7 @@ pub fn preview_mail_merge(
     req: &MailMergeRequest,
 ) -> Result<MailMergeResult, String> {
     let prepared = prepare_mail_merge_request(req, false)?;
+    let fingerprint = mail_merge_input_fingerprint(&prepared)?;
     let argv = mail_merge_argv(&prepared, true);
     let out = engine.run(&argv, JOB_TIMEOUT)?;
     out.ensure_stdout_complete("mail merge preview")?;
@@ -353,9 +421,18 @@ pub fn preview_mail_merge(
     }
     match parse_mail_merge_json(&out.stdout) {
         Ok(mut result) => {
+            // Inputs edited while the preview ran: the report may
+            // not describe the files now on disk, so it must not
+            // unlock generation.
+            if mail_merge_input_fingerprint(&prepared)? != fingerprint {
+                return Err(
+                    "template or data changed during the preview; preview again".to_string()
+                );
+            }
             result.exit_code = out.status.code();
             result.truncated_stdout = out.truncated_stdout;
             result.truncated_stderr = out.truncated_stderr;
+            result.input_fingerprint = fingerprint;
             Ok(result)
         }
         Err(_) => Err(engine_error("mail merge preview", &out)),
@@ -384,6 +461,8 @@ pub fn run_mail_merge(
     cancel: &AtomicBool,
 ) -> Result<MailMergeRun, String> {
     let prepared = prepare_mail_merge_request(req, true)?;
+    // FE-6: only the exact previewed inputs may be generated.
+    let fingerprint = verify_preview_fingerprint(&prepared)?;
     let argv = mail_merge_argv(&prepared, false);
     // Engine::command is the spawn gate: allowlist + category
     // validation + hardening + explicit working directory, always.
@@ -401,6 +480,7 @@ pub fn run_mail_merge(
         r.exit_code = out.status.code();
         r.truncated_stdout = out.truncated_stdout;
         r.truncated_stderr = out.truncated_stderr;
+        r.input_fingerprint = fingerprint.clone();
         r
     });
     Ok(MailMergeRun {
@@ -581,6 +661,34 @@ mod tests {
             prepared.output_dir,
             out_dir.canonicalize().unwrap().display().to_string()
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn fingerprint_covers_input_contents() {
+        let dir = std::env::temp_dir().join(format!("weavon-mm-fp-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let template = dir.join("letter.md");
+        let data = dir.join("people.csv");
+        std::fs::write(&template, "Hi {{name}}").unwrap();
+        std::fs::write(&data, "name\nAlice\n").unwrap();
+        let request = MailMergeRequest {
+            template_path: template.display().to_string(),
+            data_path: data.display().to_string(),
+            output_dir: dir.join("out").display().to_string(),
+            ..Default::default()
+        };
+        let prepared = prepare_mail_merge_request(&request, false).unwrap();
+        let fingerprint = mail_merge_input_fingerprint(&prepared).unwrap();
+        // No preview fingerprint presented: writing run refused.
+        assert!(verify_preview_fingerprint(&prepared).is_err());
+        let mut bound = prepared.clone();
+        bound.preview_fingerprint = Some(fingerprint.clone());
+        assert_eq!(verify_preview_fingerprint(&bound).unwrap(), fingerprint);
+        // Editing the data after the preview breaks the binding.
+        std::fs::write(&data, "name\nMallory\n").unwrap();
+        assert!(verify_preview_fingerprint(&bound).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

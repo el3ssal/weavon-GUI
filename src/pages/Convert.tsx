@@ -3,6 +3,7 @@ import {
   api,
   errMessage,
   fileExtension,
+  jobErrorMessage,
   isTerminalJob,
   pollJob,
   type AuditResult,
@@ -11,6 +12,7 @@ import {
   type Preset,
 } from "../api";
 import { useApp } from "../app-context";
+import { plannedConvertOutputs } from "../paths";
 import { pickFiles, pickFolder, pickSaveFile } from "../dialog";
 import { useI18n } from "../i18n";
 import { Button } from "../components/Button";
@@ -146,13 +148,18 @@ export function Convert() {
       if (picked.length === 0) return;
       setFiles((prev) => {
         const existing = new Set(prev.map((f) => f.path));
-        return [...prev, ...picked.filter((p) => !existing.has(p)).map((path) => ({ path }))];
+        const fresh = picked.filter((p) => !existing.has(p));
+        // Pre-select the input format only when none is chosen yet,
+        // from the first actually-added file — never overwrite a
+        // user-chosen format, and never from a duplicate pick.
+        if (!fromFormat && fresh.length > 0) {
+          const ext = fileExtension(fresh[0]);
+          if (ext && inputFormats.includes(ext)) setFromFormat(ext);
+        }
+        return [...prev, ...fresh.map((path) => ({ path }))];
       });
-      // Pre-select the input format from the first new file's extension.
-      const ext = fileExtension(picked[0]);
-      if (ext && inputFormats.includes(ext)) setFromFormat(ext);
     },
-    [inputFormats],
+    [inputFormats, fromFormat],
   );
 
   const addFiles = async () => {
@@ -184,6 +191,7 @@ export function Convert() {
   };
 
   const applyPreset = (preset: Preset) => {
+    if (busy) return;
     setFromFormat(preset.from_format);
     setToFormat(preset.to_format);
     try {
@@ -191,7 +199,12 @@ export function Convert() {
       const patch: Partial<ConvertOptionsState> = {};
       if (typeof opts.standalone === "boolean") patch.standalone = opts.standalone;
       if (typeof opts.toc === "boolean") patch.toc = opts.toc;
-      if (typeof opts.pdf_engine === "string") patch.pdfEngine = opts.pdf_engine;
+      if (
+        typeof opts.pdf_engine === "string" &&
+        (pdfEngines.length === 0 || pdfEngines.includes(opts.pdf_engine))
+      ) {
+        patch.pdfEngine = opts.pdf_engine;
+      }
       patch.watermarkOn = typeof opts.pdf_watermark === "string" && !!opts.pdf_watermark;
       if (patch.watermarkOn) patch.watermarkText = opts.pdf_watermark as string;
       if (
@@ -364,6 +377,25 @@ export function Convert() {
     }
   };
 
+  /* Planned outputs mirror the backend naming; same-stem inputs
+   * are renamed (-2, -3, …) instead of racing onto one file. */
+  const plannedOutputs = useMemo(
+    () =>
+      toFormat
+        ? plannedConvertOutputs(
+            files.map((f) => f.path),
+            outputDir,
+            toFormat,
+          )
+        : [],
+    [files, outputDir, toFormat],
+  );
+  const hasCollisionRename = plannedOutputs.some((out, i) => {
+    const stem = files[i]?.path.replace(/\\/g, "/").split("/").pop() ?? "";
+    const base = stem.includes(".") ? stem.slice(0, stem.lastIndexOf(".")) : stem;
+    return !out.replace(/\\/g, "/").endsWith(`/${base}.${toFormat}`);
+  });
+
   const doConvert = useCallback(async () => {
     setConfirmOpen(false);
     setBusy(true);
@@ -372,7 +404,7 @@ export function Convert() {
     try {
       // Submit one job per file, then poll all of them concurrently.
       const submitted = await Promise.all(
-        files.map(async (f) => {
+        files.map(async (f, fileIndex) => {
           try {
             const isPdf = toFormat === "pdf";
             const isHtml = toFormat === "html" || toFormat === "html5";
@@ -380,8 +412,10 @@ export function Convert() {
               input_path: f.path,
               from_format: fromFormat,
               to_format: toFormat,
-              output_path: null,
-              output_dir: outputDir,
+              // Explicit planned path: same-stem batch inputs were
+              // disambiguated above, so no two jobs share an output.
+              output_path: plannedOutputs[fileIndex] ?? null,
+              output_dir: null,
               // The overwrite confirmation (when enabled) already happened
               // in the modal before this runs; when disabled, overwrite
               // directly without asking.
@@ -464,7 +498,7 @@ export function Convert() {
     } finally {
       if (runId.current === myRun) setBusy(false);
     }
-  }, [files, fromFormat, toFormat, outputDir, options]);
+  }, [files, fromFormat, toFormat, plannedOutputs, options]);
 
   const startConvert = () => {
     if (!canConvert) return;
@@ -491,7 +525,12 @@ export function Convert() {
     setPkgJob(null);
     setPkgResult(null);
     try {
-      const max = pkgMaxBytes.trim() === "" ? null : Math.max(0, Number(pkgMaxBytes) || 0);
+      const parsedMax = pkgMaxBytes.trim() === "" ? null : Number(pkgMaxBytes);
+      if (parsedMax !== null && (!Number.isInteger(parsedMax) || parsedMax < 0)) {
+        setPkgError(t("convertMaxFileBytesHint"));
+        return;
+      }
+      const max = parsedMax;
       const job = await api.packageRepo({
         dir_path: pkgDir,
         output_path: pkgOutput,
@@ -512,7 +551,7 @@ export function Convert() {
         }
         pushToast(t("convertPackageDone"), "success");
       } else {
-        setPkgError(done.error ?? t("toastJobFailed"));
+        setPkgError(done.error ? jobErrorMessage(done.error) : t("toastJobFailed"));
       }
     } catch (err) {
       setPkgError(errMessage(err));
@@ -687,7 +726,7 @@ export function Convert() {
               f.job && expandedJob === f.job.id ? (
                 <div key={`log-${f.job.id}`} className="card" style={{ marginTop: -4 }}>
                   <h3 className="card-title">{t("convertJobLog")}</h3>
-                  {f.job.error ? <p className="error-text">{f.job.error}</p> : null}
+                  {f.job.error ? <p className="error-text">{jobErrorMessage(f.job.error)}</p> : null}
                   {(() => {
                     const loss = lossReportFromJob(f.job.result_json);
                     return loss ? (
@@ -850,7 +889,7 @@ export function Convert() {
                   </div>
                 </div>
                 <div className="file-row-actions">
-                  <Button size="sm" onClick={() => applyPreset(p)}>
+                  <Button size="sm" onClick={() => applyPreset(p)} disabled={busy}>
                     {t("commonApply")}
                   </Button>
                   <Button size="sm" variant="ghost" onClick={() => void deletePresetById(p.id)}>
@@ -947,7 +986,7 @@ export function Convert() {
           {pkgJob ? (
             <div className="row-wrap">
               <StatusPill status={pkgJob.status} />
-              {pkgJob.error ? <span className="error-text">{pkgJob.error}</span> : null}
+              {pkgJob.error ? <span className="error-text">{jobErrorMessage(pkgJob.error)}</span> : null}
             </div>
           ) : null}
           {pkgJob?.log ? <pre className="mono-block">{pkgJob.log}</pre> : null}
@@ -978,6 +1017,21 @@ export function Convert() {
         }
       >
         <p>{t("convertOverwriteBody")}</p>
+        <div className="field-label" style={{ marginTop: 12 }}>
+          {t("convertPlannedOutputs")}
+        </div>
+        <ul className="outline-list" style={{ marginTop: 6 }}>
+          {plannedOutputs.map((out) => (
+            <li key={out}>
+              <span className="path" dir="ltr">{out}</span>
+            </li>
+          ))}
+        </ul>
+        {hasCollisionRename ? (
+          <p className="muted" style={{ fontSize: 13, marginTop: 8 }}>
+            {t("convertCollisionNote")}
+          </p>
+        ) : null}
       </Modal>
     </div>
   );

@@ -5,13 +5,14 @@
   "windows": ["main"],
   "permissions": [
     "core:default",
-    "opener:allow-open-path",
-    "opener:allow-open-url",
-    "opener:allow-reveal-item-in-dir",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        { "url": "https://github.com/UB-Mannheim/tesseract/wiki" },
+        { "url": "https://github.com/UB-Mannheim/tesseract/wiki/*" }
+      ]
+    },
     "dialog:allow-open",
-    "dialog:allow-save",
-    "dialog:allow-message",
-    "dialog:allow-confirm",
-    "dialog:allow-ask"
+    "dialog:allow-save"
   ]
 }

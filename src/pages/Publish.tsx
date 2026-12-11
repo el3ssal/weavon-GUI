@@ -3,6 +3,7 @@ import {
   api,
   basename,
   errMessage,
+  jobErrorMessage,
   guessFormatFromPath,
   pollJob,
   type Job,
@@ -99,7 +100,7 @@ export function Publish() {
       const done = await pollJob(job.id, { onUpdate: setExportJob });
       setExportJob(done);
       if (done.status === "succeeded") pushToast(t("publishDone"), "success");
-      else setExportError(done.error ?? t("toastJobFailed"));
+      else setExportError(done.error ? jobErrorMessage(done.error) : t("toastJobFailed"));
     } catch (err) {
       setExportError(errMessage(err));
     } finally {
@@ -268,7 +269,7 @@ export function Publish() {
             <div className="row-wrap">
               <StatusPill status={exportJob.status} />
               {exportJob.error ? (
-                <span className="error-text">{exportJob.error}</span>
+                <span className="error-text">{jobErrorMessage(exportJob.error)}</span>
               ) : null}
               {exportJob.output_path && exportJob.status === "succeeded" ? (
                 <>

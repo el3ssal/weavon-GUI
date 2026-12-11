@@ -1825,7 +1825,11 @@ fn mail_merge_preview_then_job_csv() {
         "preview must not create the output folder"
     );
 
-    // Real run as a background job.
+    // Real run as a background job, bound to the previewed inputs.
+    let req = MailMergeRequest {
+        preview_fingerprint: Some(preview.input_fingerprint.clone()),
+        ..req
+    };
     let db = Arc::new(Database::open_in_memory().unwrap());
     let manager = JobManager::new(engine, Arc::clone(&db));
     let job = manager.submit_mail_merge(req).unwrap();
@@ -1886,6 +1890,10 @@ fn mail_merge_strict_partial_failure_and_json_data() {
     assert!(!out_dir.exists());
 
     // The job writes the good row and reports the partial failure.
+    let req = MailMergeRequest {
+        preview_fingerprint: Some(preview.input_fingerprint.clone()),
+        ..req
+    };
     let db = Arc::new(Database::open_in_memory().unwrap());
     let manager = JobManager::new(engine, Arc::clone(&db));
     let job = manager.submit_mail_merge(req).unwrap();
