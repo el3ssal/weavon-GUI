@@ -8,7 +8,7 @@
 <link rel="icon" href="favicon.ico?v=22" type="image/x-icon">
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=22" sizes="180x180">
 <script>try{var t=localStorage.getItem('wg-theme');document.documentElement.dataset.theme=t||'dark'}catch(e){document.documentElement.dataset.theme='dark'}</script>
-<link rel="stylesheet" href="style.css?v=19"></head><body>
+<link rel="stylesheet" href="style.css?v=23"></head><body>
 <a class="skip" href="#main">Skip to content</a>
 <header><div class="header-in">
 <a class="brand" href="index.html"><svg class="logo logo-light" viewBox="6 2 20 28" aria-hidden="true"><path d="M9.0,3 H18.6 L25,9.4 V27.0 A2.0,2.0 0 0 1 23.0,29 H9.0 A2.0,2.0 0 0 1 7,27.0 V5.0 A2.0,2.0 0 0 1 9.0,3 Z" fill="#000000" fill-rule="evenodd"/><path d="M8,23 L23,11 L23,15 L8,27 Z" fill="#9a9a9a" fill-rule="evenodd"/></svg><svg class="logo logo-dark" viewBox="6 2 20 28" aria-hidden="true"><path d="M9.0,3 H18.6 L25,9.4 V27.0 A2.0,2.0 0 0 1 23.0,29 H9.0 A2.0,2.0 0 0 1 7,27.0 V5.0 A2.0,2.0 0 0 1 9.0,3 Z" fill="#ffffff" fill-rule="evenodd"/><path d="M8,23 L23,11 L23,15 L8,27 Z" fill="#9a9a9a" fill-rule="evenodd"/></svg>weavon-GUI</a>
@@ -20,7 +20,7 @@
 </div></div><div id="progress"></div></header>
 <main id="main">
 <section class="hero"><div class="wrap">
-<h1 class="rv in">weavon-GUI</h1>
+<h1 class="rv in">weavon-<span class="hero-gui">GUI</span></h1>
 <p class="lede rv in">A desktop workspace for converting, reading, comparing, chunking and publishing documents. Sixteen tools around the Weavon engine, in Arabic and English, entirely on your machine.</p>
 <p class="eyebrow rv in">For Windows 10 and 11, in Arabic and English</p>
 <div class="cta rv in"><a class="btn btn-solid" href="install.html">Get it</a>
@@ -31,8 +31,8 @@
 <section><div class="wrap"><h2 class="rv">by the numbers</h2>
 <div class="stats">
 <div class="stat"><p class="num" data-count="16">0</p><p class="lbl">tools in one window</p></div>
-<div class="stat"><p class="num" data-count="240">0</p><p class="lbl">core tests passing in Windows CI</p></div>
-<div class="stat"><p class="num" data-count="784">0</p><p class="lbl">interface strings per language</p></div>
+<div class="stat"><p class="num" data-count="373">0</p><p class="lbl">Rust tests passing in Windows CI</p></div>
+<div class="stat"><p class="num" data-count="1338">0</p><p class="lbl">interface strings per language</p></div>
 <div class="stat"><p class="num" data-count="0">0</p><p class="lbl">documents sent to a service</p></div>
 </div></div></section>
 <section class="inv"><div class="wrap">
@@ -44,21 +44,21 @@
 <section><div class="wrap"><h2 class="rv">get it</h2>
 <p class="lede rv">Windows 10 and 11, free and open source</p>
 <div class="getcard rv"><div><h3 style="font-size:clamp(32px,4vw,52px);line-height:1.08">One download.<br>Two ways to run it.</h3>
-<p>The first public release is being prepared now. Until it lands, every green Windows CI build carries the installer and the portable zip — and the full source is on GitHub.</p>
-<div class="cta"><a class="btn btn-solid" href="https://github.com/el3ssal/weavon-GUI/releases">Releases on GitHub</a>
+<p><strong>v0.1.0 is out</strong> — the first public release. Download the installer (<code>.exe</code> or <code>.msi</code>) or the portable zip from GitHub Releases, verify it against <code>SHA256SUMS.txt</code>, and read the SmartScreen note in the install guide: this release is not code-signed yet.</p>
+<div class="cta"><a class="btn btn-solid" href="https://github.com/el3ssal/weavon-GUI/releases/tag/v0.1.0">Releases on GitHub</a>
 <a class="btn btn-ghost" href="install.html">Read the install guide</a></div></div>
-<div><div class="seg" data-target="dl-text" role="tablist"><button role="tab" aria-selected="true" data-text="NSIS installer with Explorer context menu, Send To and file associations. Data lives in AppData; uninstall through Windows.">Installer</button><button role="tab" aria-selected="false" data-text="Unzip and run. Data lives in a data folder beside the app; delete the folder to remove everything. Needs WebView2.">Portable</button></div>
-<p id="dl-text">NSIS installer with Explorer context menu, Send To and file associations. Data lives in AppData; uninstall through Windows.</p>
-<span class="badge"><span class="dot" aria-hidden="true"></span>first release in preparation</span></div></div>
+<div><div class="seg" data-target="dl-text" role="tablist"><button role="tab" aria-selected="true" data-text="NSIS installer (.exe, recommended; .msi also available) with Explorer context menu, Send To and file associations. Data lives in AppData; uninstall through Windows.">Installer</button><button role="tab" aria-selected="false" data-text="Unzip and run. Data lives in a data folder beside the app; delete the folder to remove everything. Needs WebView2.">Portable</button></div>
+<p id="dl-text">NSIS installer (.exe, recommended; .msi also available) with Explorer context menu, Send To and file associations. Data lives in AppData; uninstall through Windows.</p>
+<span class="badge"><span class="dot" aria-hidden="true"></span>v0.1.0 — out now</span></div></div>
 </div></section>
 <div class="divider" aria-hidden="true">⊕</div>
 <section class="inv"><div class="wrap"><h2 class="rv">questions, answered straight</h2>
 <p class="lede rv">No marketing, only facts</p>
-<div class="faq rv"><details><summary>Is this the official Weavon app?</summary><div class="a">No. weavon-GUI is an independent project by Ahmed Ashraf Elassal. It wraps the Weavon engine; it is not made by or affiliated with the Weavon team.</div></details><details><summary>Which platforms does it run on?</summary><div class="a">Windows 10 and 11, 64-bit. The installer and a portable build are both produced by CI; Linux and Android are not shipped yet.</div></details><details><summary>Does OCR work out of the box?</summary><div class="a">OCR uses a local Tesseract install. The app detects it, shows the languages you have, and guides setup — nothing is sent to a service. Arabic OCR needs the ara language data.</div></details><details><summary>What about Arabic PDFs?</summary><div class="a">Arabic Markdown-to-PDF shaping works after installing the engine Arabic font (weavon setup --fonts arabic). Without it, the engine warns instead of silently producing broken text.</div></details><details><summary>Where do my documents and API keys go?</summary><div class="a">Documents stay on your machine. AI is optional and uses your own key, stored in the OS credential store, sent only to the endpoint you configured when you run an edit.</div></details><details><summary>What does it cost?</summary><div class="a">Nothing. It is free and open source. The first public release is in preparation; until then, green CI builds carry the installer and portable zip.</div></details></div></div></section></main><footer><div class="wrap"><div class="fgrid">
+<div class="faq rv"><details><summary>Is this the official Weavon app?</summary><div class="a">No. weavon-GUI is an independent project by Ahmed Ashraf Elassal. It wraps the Weavon engine; it is not made by or affiliated with the Weavon team.</div></details><details><summary>Which platforms does it run on?</summary><div class="a">Windows 10 and 11, 64-bit. v0.1.0 ships an installer (.exe and .msi) and a portable zip on GitHub Releases; Linux and Android are not shipped yet.</div></details><details><summary>Does OCR work out of the box?</summary><div class="a">OCR uses a local Tesseract install. The app detects it, shows the languages you have, and guides setup — nothing is sent to a service. Arabic OCR needs the ara language data.</div></details><details><summary>What about Arabic PDFs?</summary><div class="a">Arabic Markdown-to-PDF shaping works after the guided Arabic-font setup in Settings. Without it, the app warns instead of silently producing broken text.</div></details><details><summary>Where do my documents and API keys go?</summary><div class="a">Documents stay on your machine. AI is optional and uses your own key, stored in the OS credential store, sent only to the endpoint you configured when you run an edit.</div></details><details><summary>What does it cost?</summary><div class="a">Nothing. It is free and open source, and v0.1.0 is on GitHub Releases now.</div></details></div></div></section></main><footer><div class="wrap"><div class="fgrid">
  <div><h4>weavon-GUI</h4><p>A Windows document workspace by Ahmed Ashraf Elassal, wrapping the Weavon engine. Independent project — not affiliated with Weavon.</p></div>
  <div><h4>Product</h4><a href="index.html">Overview</a><a href="workspace.html">Workspace</a><a href="playground.html">Playground</a><a href="engine.html">Engine</a><a href="install.html">Install</a></div>
- <div><h4>Project</h4><a href="https://github.com/el3ssal/weavon-GUI">GitHub</a><a href="https://github.com/el3ssal/weavon-GUI/releases">Releases</a><a href="https://github.com/el3ssal/weavon-GUI/issues">Issues</a><a href="https://weavon.org/">Weavon engine</a></div>
- <div class="ed"><h4>Edition</h4><p>First public release in preparation</p><p>Engine: Weavon 0.3.0</p><p>Windows 10/11, 64-bit</p><p>MIT OR Apache-2.0</p></div>
+ <div><h4>Project</h4><a href="https://github.com/el3ssal/weavon-GUI">GitHub</a><a href="https://github.com/el3ssal/weavon-GUI/releases/tag/v0.1.0">Releases</a><a href="https://github.com/el3ssal/weavon-GUI/issues">Issues</a><a href="https://weavon.org/">Weavon engine</a></div>
+ <div class="ed"><h4>Edition</h4><p>v0.1.0 — first public release</p><p>Engine: Weavon 0.3.0</p><p>Windows 10/11, 64-bit</p><p>MIT OR Apache-2.0</p></div>
  <div><h4>Language</h4><a href="index.html">English</a><a href="ar.html">العربية</a></div>
  </div><div class="giant" aria-hidden="true">weavon-GUI</div></div></footer>
 <div class="palette" role="dialog" aria-modal="true" aria-label="Command palette"><div class="pal-box">
