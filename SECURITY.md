@@ -21,17 +21,14 @@ Report privately through one of these channels (in order of preference):
 
 1. **GitHub private vulnerability reporting** — use the *Report a
    vulnerability* button on the Security tab of
-   https://github.com/el3ssal/weavon-GUI if it is shown. Enabling it is a
-   repository Settings action (Settings → Code security → *Private
-   vulnerability reporting*) that only the owner can perform, and its
-   current state cannot be verified from this repository; if the button
-   is not shown, it is still pending owner enablement.
-2. **No public security contact address is published.** Until private
-   vulnerability reporting is confirmed enabled (or a contact address is
-   published here), there is no other private channel — in that case,
-   please open a public issue that says only that you have a security
-   report and asks for a private channel, **without** any vulnerability
-   details, proof of concept, or exploit information.
+   https://github.com/el3ssal/weavon-GUI. Private vulnerability reporting
+   is enabled on this repository (verified 2026-12-11), together with
+   Dependabot alerts and security updates, secret scanning, and push
+   protection.
+2. **No public security contact address is published.** Private
+   vulnerability reporting above is the private channel; please do not
+   put vulnerability details in public issues, pull requests, or
+   discussions.
 
 Include: a description of the issue, the affected version or commit, steps to
 reproduce, the impact you believe it has, and any suggested fix. Do not
@@ -53,7 +50,9 @@ frontend, installer/NSIS template, GitHub Actions workflow), the bundled
 Weavon sidecar invocation, secret handling (OS keyring), and the SQLite store.
 
 Out of scope: the upstream Weavon engine itself — vulnerabilities in the
-engine should be reported to https://github.com/weavon/weavon/security.
+engine belong to that separate project; report them through its own
+security channel, not here. Vulnerabilities in how weavon-GUI invokes or
+bundles the engine are in scope.
 Vulnerabilities in third-party dependencies are in scope when they affect
 weavon-GUI; they are usually fixed by upgrading the dependency.
 

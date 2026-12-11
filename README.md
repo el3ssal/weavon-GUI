@@ -35,8 +35,7 @@ interface, in English and Arabic (RTL).
 application, it does not own the Weavon engine, and the upstream Weavon
 maintainers do not endorse it.**
 
-The document engine is **Weavon** (https://github.com/weavon/weavon,
-https://weavon.org/), a clean-room Rust reimplementation compatible with
+The document engine is **Weavon**, a clean-room Rust reimplementation compatible with
 Pandoc 3.14, licensed **MIT OR Apache-2.0**. weavon-GUI bundles the pinned
 Weavon v0.3.0 binary as a sidecar and invokes it as a subprocess; all
 upstream copyright notices and license files are preserved (see
@@ -292,7 +291,7 @@ Only release artifacts built automatically by GitHub Actions from tagged commits
 
 All team members use multi-factor authentication for both GitHub and SignPath access.
 
-**Bundled components:** the installer includes the unmodified, unsigned [Weavon](https://github.com/weavon/weavon) engine binary (MIT OR Apache-2.0), pinned and SHA-256-verified in CI. It is an upstream open-source component and is not signed under this project's subscription. The Microsoft Edge WebView2 runtime is not bundled; the installer downloads it from Microsoft on demand if missing.
+**Bundled components:** the installer includes the unmodified, unsigned Weavon engine binary (MIT OR Apache-2.0), pinned and SHA-256-verified in CI. It is an upstream open-source component and is not signed under this project's subscription. The Microsoft Edge WebView2 runtime is not bundled; the installer downloads it from Microsoft on demand if missing.
 
 **Privacy policy:** This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. Optional AI features send only the text the user submits, to the endpoint the user configured, using the user's own API key. The optional OCR feature uses a locally installed Tesseract and sends nothing anywhere.
 
@@ -310,8 +309,9 @@ All team members use multi-factor authentication for both GitHub and SignPath ac
 
 ## Engine pin
 
-Weavon **v0.3.0** (`github.com/weavon/weavon`, MIT OR
-Apache-2.0).
+Weavon **v0.3.0** (MIT OR Apache-2.0), downloaded from the upstream
+project's official releases and verified against its published SHA-256
+checksums before bundling.
 SHA-256 (official `SHA256SUMS.txt`):
 
 - Windows `weavon-v0.3.0-x86_64-pc-windows-msvc.zip`:
