@@ -255,8 +255,19 @@ impl TransferManifest {
                 self.files.len()
             ));
         }
+        // Duplicate manifest names would let an extra received file
+        // hide behind the repeated entry (CORE-27 confirmed).
+        let mut manifest_names: std::collections::HashSet<&str> = std::collections::HashSet::new();
+        for expected in &self.files {
+            if !manifest_names.insert(expected.name.as_str()) {
+                return Err(format!("duplicate file in manifest: {:?}", expected.name));
+            }
+        }
         let mut seen: HashMap<&str, &[u8]> = HashMap::new();
         for (name, bytes) in received {
+            if !manifest_names.contains(name) {
+                return Err(format!("unexpected file in transfer: {name:?}"));
+            }
             if seen.insert(*name, *bytes).is_some() {
                 return Err(format!("duplicate file in transfer: {name:?}"));
             }

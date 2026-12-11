@@ -160,6 +160,10 @@ fn parse_objects(pdf: &[u8]) -> Result<Objects, String> {
             "PDF is encrypted; scanned-page OCR does not support encrypted PDFs".to_string(),
         );
     }
+    // Indirect stream lengths (`/Length 6 0 R`, CORE-7) point at a
+    // plain-integer object that may appear AFTER the stream, so
+    // collect those first in a pre-scan.
+    let int_objects = scan_int_objects(pdf);
     let mut objects: Objects = BTreeMap::new();
     let mut pos = 0usize;
     while let Some((num, body_start)) = next_object_header(pdf, pos) {
@@ -179,9 +183,7 @@ fn parse_objects(pdf: &[u8]) -> Result<Objects, String> {
             Some(s) if endobj_at.is_none_or(|e| s < e) => {
                 let dict = String::from_utf8_lossy(&pdf[body_start..s]).into_owned();
                 let data_start = skip_eol(pdf, s + 6);
-                let length = dict_int(&dict, "Length")
-                    .filter(|n| *n >= 0)
-                    .map(|n| n as usize);
+                let length = stream_length(&dict, &int_objects);
                 let (bytes, after) = match length {
                     Some(n) if data_start + n <= pdf.len() => {
                         (pdf[data_start..data_start + n].to_vec(), data_start + n)
@@ -270,6 +272,43 @@ fn next_object_header(pdf: &[u8], from: usize) -> Option<(u32, usize)> {
         }
     }
     None
+}
+
+/// Plain-integer indirect objects (`6 0 obj 12 endobj`), for
+/// resolving indirect `/Length` references. Later definitions win
+/// (incremental updates), matching the main object scan.
+fn scan_int_objects(pdf: &[u8]) -> BTreeMap<u32, i64> {
+    let mut out = BTreeMap::new();
+    let mut pos = 0usize;
+    while let Some((num, body_start)) = next_object_header(pdf, pos) {
+        let end = find_subslice(&pdf[body_start..], b"endobj")
+            .map(|i| body_start + i)
+            .unwrap_or(pdf.len());
+        let body = String::from_utf8_lossy(&pdf[body_start..end]);
+        if let Ok(n) = body.trim().parse::<i64>() {
+            out.insert(num, n);
+        }
+        pos = (end + 6).min(pdf.len()).max(body_start + 1);
+        if pos >= pdf.len() {
+            break;
+        }
+    }
+    out
+}
+
+/// Stream length from a dict: direct `/Length 12` or indirect
+/// `/Length 6 0 R` resolved through the integer-object pre-scan.
+/// `dict_int` alone would read the indirect form as `6` (CORE-7).
+fn stream_length(dict: &str, int_objects: &BTreeMap<u32, i64>) -> Option<usize> {
+    if let Some(r) = dict_ref(dict, "Length") {
+        return int_objects
+            .get(&r)
+            .filter(|n| **n >= 0)
+            .map(|n| *n as usize);
+    }
+    dict_int(dict, "Length")
+        .filter(|n| *n >= 0)
+        .map(|n| n as usize)
 }
 
 /// Expand `/ObjStm` object streams: page dictionaries of modern
@@ -460,8 +499,12 @@ fn image_info(object: &PdfObject) -> PageImageInfo {
         ),
     };
     PageImageInfo {
-        width: dict_int(&object.dict, "Width").unwrap_or(0).max(0) as u32,
-        height: dict_int(&object.dict, "Height").unwrap_or(0).max(0) as u32,
+        width: dict_int_any(&object.dict, &["Width", "W"])
+            .unwrap_or(0)
+            .max(0) as u32,
+        height: dict_int_any(&object.dict, &["Height", "H"])
+            .unwrap_or(0)
+            .max(0) as u32,
         filter,
         supported,
         unsupported_reason: reason,
@@ -471,11 +514,19 @@ fn image_info(object: &PdfObject) -> PageImageInfo {
 /// The single filter name of an image dict (`/Filter /DCTDecode` or
 /// `/Filter [/FlateDecode]`). Multiple chained filters return the
 /// joined names so the unsupported reason can name them.
-fn image_filter(dict: &str) -> Option<String> {
-    if let Some(name) = dict_name(dict, "Filter") {
-        return Some(name);
+fn normalize_filter_name(name: &str) -> String {
+    match name {
+        "Fl" => "FlateDecode".to_string(),
+        "DCT" => "DCTDecode".to_string(),
+        other => other.to_string(),
     }
-    let section = dict_array_section(dict, "Filter")?;
+}
+
+fn image_filter(dict: &str) -> Option<String> {
+    if let Some(name) = dict_name_any(dict, &["Filter", "F"]) {
+        return Some(normalize_filter_name(&name));
+    }
+    let section = dict_array_section(dict, "Filter").or_else(|| dict_array_section(dict, "F"))?;
     let names: Vec<String> = section
         .split('/')
         .skip(1)
@@ -487,13 +538,19 @@ fn image_filter(dict: &str) -> Option<String> {
             (!name.is_empty()).then_some(name)
         })
         .collect();
-    (!names.is_empty()).then(|| names.join("+"))
+    (!names.is_empty()).then(|| {
+        names
+            .iter()
+            .map(|n| normalize_filter_name(n))
+            .collect::<Vec<_>>()
+            .join("+")
+    })
 }
 
 fn decode_image(object: &PdfObject) -> Result<DecodedImage, String> {
     let dict = &object.dict;
-    let width = dict_int(dict, "Width").unwrap_or(0);
-    let height = dict_int(dict, "Height").unwrap_or(0);
+    let width = dict_int_any(dict, &["Width", "W"]).unwrap_or(0);
+    let height = dict_int_any(dict, &["Height", "H"]).unwrap_or(0);
     if width <= 0 || height <= 0 || width as u32 > MAX_DIMENSION || height as u32 > MAX_DIMENSION {
         return Err(format!(
             "page image has unsupported dimensions {width}x{height}"
@@ -555,7 +612,7 @@ fn inflate(data: &[u8]) -> Result<Vec<u8>, String> {
 /// Convert raw (already inflated) samples to a PNM image, applying
 /// the DecodeParms predictor first when present.
 fn raw_samples_to_pnm(dict: &str, width: u32, height: u32, raw: &[u8]) -> Result<Vec<u8>, String> {
-    let bpc = dict_int(dict, "BitsPerComponent").unwrap_or(8);
+    let bpc = dict_int_any(dict, &["BitsPerComponent", "BPC"]).unwrap_or(8);
     if !matches!(bpc, 1 | 2 | 4 | 8 | 16) {
         return Err(format!("unsupported BitsPerComponent {bpc}"));
     }
@@ -565,14 +622,33 @@ fn raw_samples_to_pnm(dict: &str, width: u32, height: u32, raw: &[u8]) -> Result
         return Err(format!("unsupported {bpc}-bit colour page image"));
     }
     let parms = dict_section(dict, "DecodeParms")
+        .or_else(|| dict_section(dict, "DP"))
         .or_else(|| dict_array_section(dict, "DecodeParms"))
+        .or_else(|| dict_array_section(dict, "DP"))
         .unwrap_or_default();
     let predictor = dict_int(&parms, "Predictor").unwrap_or(1);
     let columns = dict_int(&parms, "Columns").unwrap_or(width as i64).max(1) as u32;
     let colors = dict_int(&parms, "Colors")
         .unwrap_or(components as i64)
         .max(1) as u32;
-    let row_bytes = ((columns * colors * bpc) as usize).div_ceil(8);
+    let row_bytes = (columns as usize)
+        .checked_mul(colors as usize)
+        .and_then(|n| n.checked_mul(bpc as usize))
+        .map(|n| n.div_ceil(8))
+        .ok_or("page image dimensions are too large")?;
+    // Reject impossible dimensions before allocating from them: the
+    // raw data must actually hold the rows the dict claims.
+    let stride = if (10..=15).contains(&predictor) {
+        row_bytes + 1
+    } else {
+        row_bytes
+    };
+    if stride
+        .checked_mul(height as usize)
+        .is_none_or(|need| need > raw.len())
+    {
+        return Err("page image data is shorter than its dimensions".to_string());
+    }
     let rows = un_predict(raw, predictor, row_bytes, height as usize, colors, bpc)?;
     // Samples per row of the actual image (Columns usually = Width).
     let samples_per_row = width as usize * components as usize;
@@ -617,7 +693,8 @@ fn raw_samples_to_pnm(dict: &str, width: u32, height: u32, raw: &[u8]) -> Result
     // [1 0] means sample 0 is white. Only the gray inversion is
     // applied; colour decode arrays are left as-is.
     if components == 1
-        && let Some(decode) = dict_array_section(dict, "Decode")
+        && let Some(decode) =
+            dict_array_section(dict, "Decode").or_else(|| dict_array_section(dict, "D"))
     {
         let nums: Vec<f64> = decode
             .split_whitespace()
@@ -663,7 +740,7 @@ fn raw_samples_to_pnm(dict: &str, width: u32, height: u32, raw: &[u8]) -> Result
 /// image dict only, so ICCBased without a visible component count
 /// falls back to the DecodeParms `/Colors`, else RGB).
 fn colour_components(dict: &str) -> Result<u32, String> {
-    if let Some(name) = dict_name(dict, "ColorSpace") {
+    if let Some(name) = dict_name_any(dict, &["ColorSpace", "CS"]) {
         return match name.as_str() {
             "DeviceGray" | "G" => Ok(1),
             "DeviceRGB" | "RGB" => Ok(3),
@@ -671,14 +748,18 @@ fn colour_components(dict: &str) -> Result<u32, String> {
             other => Err(format!("unsupported page-image colour space {other}")),
         };
     }
-    if let Some(array) = dict_array_section(dict, "ColorSpace") {
+    if let Some(array) =
+        dict_array_section(dict, "ColorSpace").or_else(|| dict_array_section(dict, "CS"))
+    {
         if array.contains("ICCBased") {
             // Component count rides in DecodeParms /Colors for
             // predicted data; unpredicated ICC scans are RGB in
             // practice. The row-length check in the caller rejects
             // a wrong guess instead of producing garbage silently
             // only when data is short — document the assumption.
-            let parms = dict_section(dict, "DecodeParms").unwrap_or_default();
+            let parms = dict_section(dict, "DecodeParms")
+                .or_else(|| dict_section(dict, "DP"))
+                .unwrap_or_default();
             if let Some(colors) = dict_int(&parms, "Colors") {
                 return Ok(colors.max(1) as u32);
             }
@@ -857,6 +938,16 @@ fn dict_int(dict: &str, key: &str) -> Option<i64> {
     token.parse().ok()
 }
 
+/// First present of several equivalent keys (full name and the
+/// abbreviated image-dict form: `/W`, `/H`, `/BPC`, … — CORE-7).
+fn dict_int_any(dict: &str, keys: &[&str]) -> Option<i64> {
+    keys.iter().find_map(|k| dict_int(dict, k))
+}
+
+fn dict_name_any(dict: &str, keys: &[&str]) -> Option<String> {
+    keys.iter().find_map(|k| dict_name(dict, k))
+}
+
 /// `/Key N G R` → N.
 fn dict_ref(dict: &str, key: &str) -> Option<u32> {
     let value = dict_value(dict, key)?;
@@ -867,7 +958,7 @@ fn parse_ref(value: &str) -> Option<u32> {
     let mut parts = value.split_whitespace();
     let num: u32 = parts.next()?.parse().ok()?;
     let _gen: u32 = parts.next()?.parse().ok()?;
-    if parts.next()? == "R" {
+    if parts.next()?.trim_end_matches(['>', ']', ')']) == "R" {
         Some(num)
     } else {
         None
@@ -880,7 +971,9 @@ fn all_refs(fragment: &str) -> Vec<u32> {
     let mut refs = Vec::new();
     let mut i = 0;
     while i + 2 < tokens.len() {
-        if tokens[i + 2] == "R"
+        // `4 0 R>>` (no space before the dict close) is common in
+        // producer output; strip trailing delimiters from the R.
+        if tokens[i + 2].trim_end_matches(['>', ']', ')']) == "R"
             && let Ok(num) = tokens[i].parse::<u32>()
             && tokens[i + 1].parse::<u32>().is_ok()
         {
@@ -1200,6 +1293,36 @@ mod tests {
         let inv = inventory(&pdf).unwrap();
         assert_eq!(inv.pages[0].images.len(), 1, "SMask excluded");
         assert_eq!(inv.pages[0].images[0].filter, "DCTDecode");
+    }
+
+    #[test]
+    fn indirect_length_and_abbreviated_keys_decode() {
+        // CORE-7 confirmed shape: 2x2 RGB, /Length 6 0 R (object 6
+        // is 12), abbreviated image keys.
+        let data: [u8; 12] = [255, 0, 0, 0, 255, 0, 0, 0, 255, 9, 9, 9];
+        let mut image =
+            b"<< /Subtype /Image /W 2 /H 2 /CS /RGB /BPC 8 /Length 6 0 R >>\nstream\n".to_vec();
+        image.extend_from_slice(&data);
+        image.extend_from_slice(b"\nendstream");
+        let pdf = make_pdf(&[
+            (1, b"<< /Type /Catalog /Pages 2 0 R >>".to_vec()),
+            (2, b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec()),
+            (
+                3,
+                b"<< /Type /Page /Parent 2 0 R /Resources << /XObject << /Im1 4 0 R>> >> >>"
+                    .to_vec(),
+            ),
+            (4, image),
+            (6, b"12".to_vec()),
+        ]);
+        let inv = inventory(&pdf).unwrap();
+        assert_eq!(
+            (inv.pages[0].images[0].width, inv.pages[0].images[0].height),
+            (2, 2)
+        );
+        let pnm = decode_page_images(&pdf, 1).unwrap();
+        assert!(pnm[0].bytes.starts_with(b"P6\n2 2\n255\n"));
+        assert_eq!(&pnm[0].bytes[11..], &data);
     }
 
     #[test]

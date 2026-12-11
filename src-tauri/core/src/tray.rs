@@ -115,7 +115,7 @@ pub fn file_args_from_argv(argv: &[String], cwd: &str) -> Vec<String> {
     let cwd = Path::new(cwd);
     argv.iter()
         .skip(1)
-        .filter(|arg| !arg.starts_with('-'))
+        .filter(|arg| !arg.is_empty() && !arg.starts_with('-'))
         .take(MAX_FORWARDED_FILES)
         .map(|arg| {
             let path = PathBuf::from(arg);
