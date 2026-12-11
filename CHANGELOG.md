@@ -3,12 +3,12 @@
 All notable changes to weavon-GUI are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-> **v0.1.0 is the first public release (2026-12-10).** It is unsigned;
+> **v0.1.0 is the first public release (2026-12-11).** It is unsigned;
 > Windows installers and a portable zip are published on GitHub Releases.
 
 ## [Unreleased]
 
-## [0.1.0] - 2026-12-10
+## [0.1.0] - 2026-12-11
 
 ### Fixed — Tauri argument contract + frontend tests + localised errors (2026-12-10)
 
