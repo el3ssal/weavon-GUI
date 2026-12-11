@@ -133,12 +133,13 @@ fn append_log(job: &mut Job, text: &str) {
     }
     job.log.push_str(text);
     if job.log.len() > MAX_JOB_LOG_CHARS {
-        let tail_start = job.log.len() - MAX_JOB_LOG_CHARS;
-        let cut = job.log[tail_start..]
-            .char_indices()
-            .next()
-            .map(|(i, _)| tail_start + i)
-            .unwrap_or(tail_start);
+        // Find a char boundary BEFORE slicing (CORE-6): slicing at
+        // a byte offset inside a multibyte character (routine in
+        // Arabic logs) panicked and killed the only worker thread.
+        let mut cut = job.log.len() - MAX_JOB_LOG_CHARS;
+        while cut < job.log.len() && !job.log.is_char_boundary(cut) {
+            cut += 1;
+        }
         job.log = format!("…(truncated)\n{}", &job.log[cut..]);
     }
 }
@@ -212,6 +213,26 @@ impl JobManager {
             .unwrap_or_else(|e| e.into_inner())
             .insert(job_id.to_string(), Arc::clone(&flag));
         flag
+    }
+
+    /// Hand a job to the worker. If the worker is gone (channel
+    /// closed), the job is marked failed and persisted instead of
+    /// sitting `queued` forever while submit reports success
+    /// (CORE-6).
+    fn enqueue(&self, msg: JobMessage, job: Job) -> Result<Job, String> {
+        match self.tx.send(msg) {
+            Ok(()) => Ok(job),
+            Err(_) => {
+                let mut job = job;
+                let message = "job worker is not running; the job was not started".to_string();
+                job.status = "failed".to_string();
+                job.finished_at = Some(now_iso());
+                job.error = Some(message.clone());
+                append_log(&mut job, &format!("error: {message}"));
+                let _ = self.db.update_job(&job);
+                Ok(job)
+            }
+        }
     }
 
     /// Submit a conversion. Returns the created `Job` (in `queued` state),
@@ -344,11 +365,13 @@ impl JobManager {
 
         self.db.insert_job(&job, &request_json)?;
         self.register_cancel_flag(&job.id);
-        let _ = self.tx.send(JobMessage::Convert {
-            job_id: job.id.clone(),
-            req: Box::new(req),
-        });
-        Ok(job)
+        self.enqueue(
+            JobMessage::Convert {
+                job_id: job.id.clone(),
+                req: Box::new(req),
+            },
+            job,
+        )
     }
 
     /// Resolve the effective output path for a conversion, validating it.
@@ -435,11 +458,13 @@ impl JobManager {
 
         self.db.insert_job(&job, &request_json)?;
         self.register_cancel_flag(&job.id);
-        let _ = self.tx.send(JobMessage::Chunk {
-            job_id: job.id.clone(),
-            req,
-        });
-        Ok(job)
+        self.enqueue(
+            JobMessage::Chunk {
+                job_id: job.id.clone(),
+                req,
+            },
+            job,
+        )
     }
 
     /// Submit a merge job (pure-Rust merge of Markdown documents).
@@ -497,11 +522,13 @@ impl JobManager {
 
         self.db.insert_job(&job, &request_json)?;
         self.register_cancel_flag(&job.id);
-        let _ = self.tx.send(JobMessage::Merge {
-            job_id: job.id.clone(),
-            req,
-        });
-        Ok(job)
+        self.enqueue(
+            JobMessage::Merge {
+                job_id: job.id.clone(),
+                req,
+            },
+            job,
+        )
     }
 
     /// Submit a mail-merge job (item 9; engine `merge`: one output
@@ -538,11 +565,13 @@ impl JobManager {
         }
         self.db.insert_job(&job, &request_json)?;
         self.register_cancel_flag(&job.id);
-        let _ = self.tx.send(JobMessage::MailMerge {
-            job_id: job.id.clone(),
-            req: Box::new(stored),
-        });
-        Ok(job)
+        self.enqueue(
+            JobMessage::MailMerge {
+                job_id: job.id.clone(),
+                req: Box::new(stored),
+            },
+            job,
+        )
     }
 
     /// Submit a split job (pure-Rust split by heading level).
@@ -587,11 +616,13 @@ impl JobManager {
 
         self.db.insert_job(&job, &request_json)?;
         self.register_cancel_flag(&job.id);
-        let _ = self.tx.send(JobMessage::Split {
-            job_id: job.id.clone(),
-            req,
-        });
-        Ok(job)
+        self.enqueue(
+            JobMessage::Split {
+                job_id: job.id.clone(),
+                req,
+            },
+            job,
+        )
     }
 
     /// Submit a batch build job (`weavon build` over explicit inputs).
@@ -635,11 +666,13 @@ impl JobManager {
 
         self.db.insert_job(&job, &request_json)?;
         self.register_cancel_flag(&job.id);
-        let _ = self.tx.send(JobMessage::Build {
-            job_id: job.id.clone(),
-            req,
-        });
-        Ok(job)
+        self.enqueue(
+            JobMessage::Build {
+                job_id: job.id.clone(),
+                req,
+            },
+            job,
+        )
     }
 
     /// Submit a project build job (item 10): book multi-target,
@@ -676,11 +709,13 @@ impl JobManager {
         }
         self.db.insert_job(&job, &request_json)?;
         self.register_cancel_flag(&job.id);
-        let _ = self.tx.send(JobMessage::ProjectBuild {
-            job_id: job.id.clone(),
-            req: Box::new(stored),
-        });
-        Ok(job)
+        self.enqueue(
+            JobMessage::ProjectBuild {
+                job_id: job.id.clone(),
+                req: Box::new(stored),
+            },
+            job,
+        )
     }
 
     /// Submit a saved workflow for execution. The job's `request_json`
@@ -718,12 +753,14 @@ impl JobManager {
 
         self.db.insert_job(&job, &request_json)?;
         self.register_cancel_flag(&job.id);
-        let _ = self.tx.send(JobMessage::Workflow {
-            job_id: job.id.clone(),
-            workflow_id: workflow_id.to_string(),
-            ai_consent,
-        });
-        Ok(job)
+        self.enqueue(
+            JobMessage::Workflow {
+                job_id: job.id.clone(),
+                workflow_id: workflow_id.to_string(),
+                ai_consent,
+            },
+            job,
+        )
     }
 
     /// Submit an OCR job (external Tesseract; fails honestly when no
@@ -753,11 +790,13 @@ impl JobManager {
         }
         self.db.insert_job(&job, &request_json)?;
         self.register_cancel_flag(&job.id);
-        let _ = self.tx.send(JobMessage::Ocr {
-            job_id: job.id.clone(),
-            req,
-        });
-        Ok(job)
+        self.enqueue(
+            JobMessage::Ocr {
+                job_id: job.id.clone(),
+                req,
+            },
+            job,
+        )
     }
 
     /// Submit a repo-packaging job (pure Rust; per-file progress in the
@@ -796,11 +835,13 @@ impl JobManager {
         }
         self.db.insert_job(&job, &request_json)?;
         self.register_cancel_flag(&job.id);
-        let _ = self.tx.send(JobMessage::PackageRepo {
-            job_id: job.id.clone(),
-            req,
-        });
-        Ok(job)
+        self.enqueue(
+            JobMessage::PackageRepo {
+                job_id: job.id.clone(),
+                req,
+            },
+            job,
+        )
     }
 
     /// Submit a publish export: resolves the target id to a format and
@@ -847,11 +888,13 @@ impl JobManager {
         job.output_path = Some(output.display().to_string());
         self.db.insert_job(&job, &request_json)?;
         self.register_cancel_flag(&job.id);
-        let _ = self.tx.send(JobMessage::PublishExport {
-            job_id: job.id.clone(),
-            req,
-        });
-        Ok(job)
+        self.enqueue(
+            JobMessage::PublishExport {
+                job_id: job.id.clone(),
+                req,
+            },
+            job,
+        )
     }
 
     /// Request cancellation of a job. Returns `true` when the job existed
@@ -985,62 +1028,106 @@ fn worker_loop(
     rx: mpsc::Receiver<JobMessage>,
 ) {
     while let Ok(msg) = rx.recv() {
-        match msg {
-            JobMessage::Convert { job_id, req } => {
-                let flag = take_flag(&flags, &job_id);
-                run_convert(&engine, &db, &job_id, &req, &flag);
-                drop_flag(&flags, &job_id);
+        // One panicking job must not kill the only worker thread
+        // (CORE-6): catch, mark that job failed, keep serving.
+        let job_id = msg.job_id().to_string();
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            dispatch_job(&engine, &db, &flags, msg);
+        }));
+        if result.is_err() {
+            if let Ok(Some(mut job)) = db.get_job(&job_id)
+                && !matches!(job.status.as_str(), "succeeded" | "failed" | "cancelled")
+            {
+                job.status = "failed".to_string();
+                job.finished_at = Some(now_iso());
+                job.error = Some("internal error while running the job".to_string());
+                append_log(&mut job, "error: internal error while running the job");
+                let _ = db.update_job(&job);
             }
-            JobMessage::Chunk { job_id, req } => {
-                let flag = take_flag(&flags, &job_id);
-                run_chunk(&engine, &db, &job_id, &req, &flag);
-                drop_flag(&flags, &job_id);
-            }
-            JobMessage::Merge { job_id, req } => {
-                run_merge(&db, &job_id, &req);
-                drop_flag(&flags, &job_id);
-            }
-            JobMessage::MailMerge { job_id, req } => {
-                let flag = take_flag(&flags, &job_id);
-                run_mail_merge_job(&engine, &db, &job_id, &req, &flag);
-                drop_flag(&flags, &job_id);
-            }
-            JobMessage::Split { job_id, req } => {
-                run_split(&db, &job_id, &req);
-                drop_flag(&flags, &job_id);
-            }
-            JobMessage::Build { job_id, req } => {
-                let flag = take_flag(&flags, &job_id);
-                run_build(&engine, &db, &job_id, &req, &flag);
-                drop_flag(&flags, &job_id);
-            }
-            JobMessage::ProjectBuild { job_id, req } => {
-                let flag = take_flag(&flags, &job_id);
-                run_project_build(&engine, &db, &job_id, &req, &flag);
-                drop_flag(&flags, &job_id);
-            }
-            JobMessage::Workflow {
-                job_id,
-                workflow_id,
-                ai_consent,
-            } => {
-                let flag = take_flag(&flags, &job_id);
-                run_workflow_job(&engine, &db, &job_id, &workflow_id, &flag, ai_consent);
-                drop_flag(&flags, &job_id);
-            }
-            JobMessage::Ocr { job_id, req } => {
-                run_ocr(&db, &job_id, &req);
-                drop_flag(&flags, &job_id);
-            }
-            JobMessage::PackageRepo { job_id, req } => {
-                run_package_repo(&db, &job_id, &req);
-                drop_flag(&flags, &job_id);
-            }
-            JobMessage::PublishExport { job_id, req } => {
-                let flag = take_flag(&flags, &job_id);
-                run_publish_export(&engine, &db, &job_id, &req, &flag);
-                drop_flag(&flags, &job_id);
-            }
+            drop_flag(&flags, &job_id);
+        }
+    }
+}
+
+impl JobMessage {
+    fn job_id(&self) -> &str {
+        match self {
+            JobMessage::Convert { job_id, .. }
+            | JobMessage::Chunk { job_id, .. }
+            | JobMessage::Merge { job_id, .. }
+            | JobMessage::MailMerge { job_id, .. }
+            | JobMessage::Split { job_id, .. }
+            | JobMessage::Build { job_id, .. }
+            | JobMessage::ProjectBuild { job_id, .. }
+            | JobMessage::Workflow { job_id, .. }
+            | JobMessage::Ocr { job_id, .. }
+            | JobMessage::PackageRepo { job_id, .. }
+            | JobMessage::PublishExport { job_id, .. } => job_id,
+        }
+    }
+}
+
+fn dispatch_job(
+    engine: &Engine,
+    db: &Arc<Database>,
+    flags: &Arc<Mutex<std::collections::HashMap<String, Arc<AtomicBool>>>>,
+    msg: JobMessage,
+) {
+    match msg {
+        JobMessage::Convert { job_id, req } => {
+            let flag = take_flag(flags, &job_id);
+            run_convert(engine, db, &job_id, &req, &flag);
+            drop_flag(flags, &job_id);
+        }
+        JobMessage::Chunk { job_id, req } => {
+            let flag = take_flag(flags, &job_id);
+            run_chunk(engine, db, &job_id, &req, &flag);
+            drop_flag(flags, &job_id);
+        }
+        JobMessage::Merge { job_id, req } => {
+            run_merge(db, &job_id, &req);
+            drop_flag(flags, &job_id);
+        }
+        JobMessage::MailMerge { job_id, req } => {
+            let flag = take_flag(flags, &job_id);
+            run_mail_merge_job(engine, db, &job_id, &req, &flag);
+            drop_flag(flags, &job_id);
+        }
+        JobMessage::Split { job_id, req } => {
+            run_split(db, &job_id, &req);
+            drop_flag(flags, &job_id);
+        }
+        JobMessage::Build { job_id, req } => {
+            let flag = take_flag(flags, &job_id);
+            run_build(engine, db, &job_id, &req, &flag);
+            drop_flag(flags, &job_id);
+        }
+        JobMessage::ProjectBuild { job_id, req } => {
+            let flag = take_flag(flags, &job_id);
+            run_project_build(engine, db, &job_id, &req, &flag);
+            drop_flag(flags, &job_id);
+        }
+        JobMessage::Workflow {
+            job_id,
+            workflow_id,
+            ai_consent,
+        } => {
+            let flag = take_flag(flags, &job_id);
+            run_workflow_job(engine, db, &job_id, &workflow_id, &flag, ai_consent);
+            drop_flag(flags, &job_id);
+        }
+        JobMessage::Ocr { job_id, req } => {
+            run_ocr(db, &job_id, &req);
+            drop_flag(flags, &job_id);
+        }
+        JobMessage::PackageRepo { job_id, req } => {
+            run_package_repo(db, &job_id, &req);
+            drop_flag(flags, &job_id);
+        }
+        JobMessage::PublishExport { job_id, req } => {
+            let flag = take_flag(flags, &job_id);
+            run_publish_export(engine, db, &job_id, &req, &flag);
+            drop_flag(flags, &job_id);
         }
     }
 }
@@ -2487,6 +2574,25 @@ mod tests {
     use super::*;
 
     const LINT_JSON: &str = r#"[{"code":"W001","severity":"warning","message":"heading level skips from H1 to H3: \"Skipped heading\"","location":{"file":"dirty.md","start_line":3,"start_col":5,"end_line":3,"end_col":20},"secondary":[],"help":"use H2 here","suggestion":null},{"code":"W006","severity":"warning","message":"the image target pic.png is not a file (pic.png)","location":{"file":"dirty.md","start_line":7,"start_col":10,"end_line":7,"end_col":17},"secondary":[],"help":"fix the path","suggestion":null}]"#;
+
+    #[test]
+    fn append_log_truncates_multibyte_text_without_panicking() {
+        // CORE-6: Arabic log over the cap; the byte cut lands
+        // inside a 2-byte character for most lengths.
+        for extra in 0..4 {
+            let mut job = Job::new(
+                "job-test".to_string(),
+                "convert",
+                "/tmp/in.md".to_string(),
+                "markdown".to_string(),
+                now_iso(),
+            );
+            let text = "ع".repeat(MAX_JOB_LOG_CHARS / 2 + 100 + extra);
+            append_log(&mut job, &text);
+            assert!(job.log.starts_with("…(truncated)"), "extra={extra}");
+            assert!(job.log.len() <= MAX_JOB_LOG_CHARS + 32);
+        }
+    }
 
     #[test]
     fn lint_json_parses_captured_real_output() {

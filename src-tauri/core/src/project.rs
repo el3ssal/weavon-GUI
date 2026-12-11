@@ -54,6 +54,11 @@ const MAX_CONFIG_TEXT_CHARS: usize = 64_000;
 const MAX_OUTPUT_LIST: usize = 200;
 /// Settings key holding the trust registry (path → SHA-256 hex).
 const TRUST_SETTING_KEY: &str = "project_trust_v1";
+/// Settings key holding the last inspected hash per config path
+/// (path → SHA-256 hex): a trust grant binds to the bytes the user
+/// actually reviewed, never to whatever is on disk at grant time
+/// (CORE-5).
+const INSPECTED_SETTING_KEY: &str = "project_inspected_v1";
 
 /// Keys that make a config dangerous under trust: they run code
 /// (filters), read/write arbitrary paths, or inject content.
@@ -78,6 +83,25 @@ pub const DANGEROUS_KEYS: &[&str] = &[
     "pdf-engine",
     "x_include",
     "x_charts",
+    // CORE-5: every other file-reading / file-writing / network
+    // key the engine honours (resource-path verified live: accepted
+    // silently and honoured).
+    "resource-path",
+    "extract-media",
+    "data-dir",
+    "cover-image",
+    "epub-cover-image",
+    "epub-metadata",
+    "epub-embed-font",
+    "request-header",
+    "no-check-certificate",
+    "mathjax",
+    "katex",
+    "webtex",
+    "gladtex",
+    "abbreviations",
+    "x_diagrams",
+    "x_crossref",
 ];
 
 /// Top-level keys this app recognizes for the unknown-key warning.
@@ -151,7 +175,8 @@ const KNOWN_KEYS: &[&str] = &[
     "sec-prefix",
     "eqn-prefix",
     "data-dir",
-    "defaults",
+    // `defaults:` is NOT known: the engine warns unknown-key on it
+    // (verified live, CORE-5), so it must surface as unknown here.
     "fail-if-warnings",
     "verbosity",
     "trace",
@@ -240,16 +265,60 @@ pub fn trust_state(db: &Database, config_path: &str, sha256: &str) -> String {
     }
 }
 
-/// Grant or revoke trust. Granting re-reads the file and binds the
-/// grant to the bytes on disk right now — the UI shows the
-/// dangerous keys from the same content, and any later edit flips
-/// the state to `changed`. Returns the fresh [`ProjectInfo`].
+fn load_inspected(db: &Database) -> BTreeMap<String, String> {
+    db.get_setting_value(INSPECTED_SETTING_KEY)
+        .ok()
+        .flatten()
+        .and_then(|json| serde_json::from_str(&json).ok())
+        .unwrap_or_default()
+}
+
+fn record_inspected(db: &Database, config_path: &str, sha256: &str) {
+    let mut inspected = load_inspected(db);
+    inspected.insert(config_path.to_string(), sha256.to_string());
+    // Bound the registry; the entry just recorded is kept.
+    while inspected.len() > 64 {
+        let Some(oldest) = inspected
+            .keys()
+            .find(|k| k.as_str() != config_path)
+            .cloned()
+        else {
+            break;
+        };
+        inspected.remove(&oldest);
+    }
+    if let Ok(json) = serde_json::to_string(&inspected) {
+        let _ = db.set_setting_value(INSPECTED_SETTING_KEY, &json);
+    }
+}
+
+/// Grant or revoke trust. Granting binds to the exact bytes from
+/// the most recent [`inspect_project`] of this path — the content
+/// whose dangerous keys the user reviewed. If the file changed
+/// since inspection (or was never inspected), the grant is
+/// refused (CORE-5). Returns the fresh [`ProjectInfo`].
 pub fn set_trust(db: &Database, config_path: &str, trusted: bool) -> Result<ProjectInfo, String> {
     let path = security::absolutize_input(Path::new(config_path))?;
     let mut registry = load_registry(db);
     if trusted {
         let bytes = read_config_bytes(&path)?;
-        registry.insert(path.display().to_string(), sha256_hex(&bytes));
+        let sha = sha256_hex(&bytes);
+        match load_inspected(db).get(&path.display().to_string()) {
+            Some(reviewed) if *reviewed == sha => {}
+            Some(_) => {
+                return Err(
+                    "weavon.yaml changed since it was reviewed; inspect it again and grant trust for the new content explicitly"
+                        .to_string(),
+                );
+            }
+            None => {
+                return Err(
+                    "inspect this project's weavon.yaml and review its dangerous keys before granting trust"
+                        .to_string(),
+                );
+            }
+        }
+        registry.insert(path.display().to_string(), sha);
     } else {
         registry.remove(&path.display().to_string());
     }
@@ -375,6 +444,7 @@ pub fn inspect_project(db: &Database, path: &str) -> Result<ProjectInfo, String>
     };
     let bytes = read_config_bytes(&config)?;
     let sha = sha256_hex(&bytes);
+    record_inspected(db, &config.display().to_string(), &sha);
     info.trust_state = trust_state(db, &config.display().to_string(), &sha);
     info.config_sha256 = Some(sha);
     info.config_path = Some(config.display().to_string());
@@ -403,6 +473,16 @@ pub fn inspect_project(db: &Database, path: &str) -> Result<ProjectInfo, String>
             }
         }
         info.dangerous_keys = collect_dangerous(map);
+        if !info.parse_warnings.is_empty() {
+            // The subset parser could not read everything: union in
+            // the conservative line scan so a parse miss can never
+            // hide a dangerous key from the trust prompt (CORE-5).
+            for scanned in scan_dangerous_lines(&text) {
+                if !info.dangerous_keys.iter().any(|d| d.key == scanned.key) {
+                    info.dangerous_keys.push(scanned);
+                }
+            }
+        }
     } else {
         info.parse_warnings
             .push("weavon.yaml top level is not a mapping; showing the raw file only".to_string());
@@ -463,11 +543,15 @@ fn profile_list(node: &Yaml) -> Vec<ProjectProfile> {
                 .as_map()
                 .map(|m| m.iter().map(|(k, _)| k.clone()).collect())
                 .unwrap_or_default();
-            let dangerous_keys = keys
-                .iter()
-                .filter(|k| DANGEROUS_KEYS.contains(&k.as_str()))
-                .cloned()
-                .collect();
+            let dangerous_keys = value
+                .as_map()
+                .map(|pairs| {
+                    collect_dangerous(pairs)
+                        .into_iter()
+                        .map(|d| d.key)
+                        .collect()
+                })
+                .unwrap_or_default();
             ProjectProfile {
                 name: name.clone(),
                 keys,
@@ -477,74 +561,110 @@ fn profile_list(node: &Yaml) -> Vec<ProjectProfile> {
         .collect()
 }
 
+/// Every dangerous key anywhere in the parsed tree (CORE-5):
+/// top level, profiles/targets in map OR list form, `metadata:`,
+/// `variables:`, and any deeper nesting. A merge key (`<<`) is
+/// itself flagged: it can pull a whole anchored mapping (filters
+/// included) into a profile without naming the keys there.
 fn collect_dangerous(root: &[(String, Yaml)]) -> Vec<DangerousKey> {
-    let mut out = Vec::new();
-    let push_from = |pairs: &[(String, Yaml)], scope: &str, out: &mut Vec<DangerousKey>| {
+    fn walk_pairs(pairs: &[(String, Yaml)], scope: &str, out: &mut Vec<DangerousKey>) {
         for (key, value) in pairs {
-            if DANGEROUS_KEYS.contains(&key.as_str()) {
+            if key == "<<" {
+                out.push(DangerousKey {
+                    key: "<< (merge key)".to_string(),
+                    scope: scope.to_string(),
+                    value_preview: preview_value(value),
+                });
+            } else if DANGEROUS_KEYS.contains(&key.as_str())
                 // `pdf-engine: embedded` is the safe engine this app
                 // itself pins; only other values are dangerous.
-                if key == "pdf-engine" && value.as_scalar() == Some("embedded") {
-                    continue;
-                }
+                && !(key == "pdf-engine" && value.as_scalar() == Some("embedded"))
+            {
                 out.push(DangerousKey {
                     key: key.clone(),
                     scope: scope.to_string(),
                     value_preview: preview_value(value),
                 });
             }
-            // header-includes commonly hides under metadata:.
-            if key == "metadata"
-                && let Some(meta) = value.as_map()
-            {
-                for (mk, mv) in meta {
-                    if DANGEROUS_KEYS.contains(&mk.as_str()) {
-                        out.push(DangerousKey {
-                            key: mk.clone(),
-                            scope: format!("{scope} metadata"),
-                            value_preview: preview_value(mv),
-                        });
-                    }
-                }
-            }
+            walk_value(key, value, scope, out);
         }
-    };
-    push_from(root, "top-level", &mut out);
-    for (key, value) in root {
-        match key.as_str() {
-            "profiles" => {
-                if let Some(profiles) = value.as_map() {
-                    for (name, profile) in profiles {
-                        if let Some(pairs) = profile.as_map() {
-                            push_from(pairs, &format!("profile:{name}"), &mut out);
+    }
+    fn walk_value(key: &str, value: &Yaml, scope: &str, out: &mut Vec<DangerousKey>) {
+        match value {
+            Yaml::Map(pairs) => {
+                if matches!(key, "profiles" | "targets") {
+                    let kind = if key == "profiles" {
+                        "profile"
+                    } else {
+                        "target"
+                    };
+                    for (name, sub) in pairs {
+                        if let Some(sub_pairs) = sub.as_map() {
+                            walk_pairs(sub_pairs, &format!("{kind}:{name}"), out);
+                        } else {
+                            walk_value(name, sub, &format!("{kind}:{name}"), out);
                         }
                     }
+                } else {
+                    let child = if scope == "top-level" {
+                        format!("top-level {key}")
+                    } else {
+                        format!("{scope} {key}")
+                    };
+                    walk_pairs(pairs, &child, out);
                 }
             }
-            "targets" => {
-                if let Some(targets) = value.as_map() {
-                    for (name, target) in targets {
-                        if let Some(pairs) = target.as_map() {
-                            push_from(pairs, &format!("target:{name}"), &mut out);
-                        }
+            Yaml::List(items) => {
+                // List-form targets/profiles: each item is a mapping
+                // of options directly (`targets: [{css: x}]`).
+                let item_scope = match key {
+                    "targets" => "target".to_string(),
+                    "profiles" => "profile".to_string(),
+                    _ => scope.to_string(),
+                };
+                for item in items {
+                    match item.as_map() {
+                        Some(pairs) => walk_pairs(pairs, &item_scope, out),
+                        None => walk_value(key, item, scope, out),
                     }
                 }
             }
             _ => {}
         }
     }
+    let mut out = Vec::new();
+    walk_pairs(root, "top-level", &mut out);
+    out.dedup_by(|a, b| a.key == b.key && a.scope == b.scope && a.value_preview == b.value_preview);
     out
 }
 
 fn scan_dangerous_lines(text: &str) -> Vec<DangerousKey> {
-    let mut out = Vec::new();
+    let mut out: Vec<DangerousKey> = Vec::new();
     for line in text.lines() {
-        let trimmed = line.trim_start_matches([' ', '-', '\t']);
-        if let Some((key, rest)) = trimmed.split_once(':') {
-            let key = key.trim().trim_matches(['"', '\'']);
-            if DANGEROUS_KEYS.contains(&key) && !out.iter().any(|d: &DangerousKey| d.key == key) {
+        // Flow collections and list items hide keys mid-line:
+        // `{draft: {filters: [x]}}`, `- filters: [x]`.
+        for segment in line.split([',', '{', '}']) {
+            let segment = segment.trim().trim_start_matches("- ").trim();
+            // Explicit key alone on its line (`? filters`).
+            if let Some(explicit) = segment.strip_prefix("? ") {
+                let key = normalize_key(explicit.trim());
+                if DANGEROUS_KEYS.contains(&key.as_str())
+                    && !out.iter().any(|d: &DangerousKey| d.key == key)
+                {
+                    out.push(DangerousKey {
+                        key,
+                        scope: "file".to_string(),
+                        value_preview: String::new(),
+                    });
+                }
+                continue;
+            }
+            if let Some((key, rest)) = split_key(segment)
+                && DANGEROUS_KEYS.contains(&key.as_str())
+                && !out.iter().any(|d: &DangerousKey| d.key == key)
+            {
                 out.push(DangerousKey {
-                    key: key.to_string(),
+                    key,
                     scope: "file".to_string(),
                     value_preview: rest.trim().chars().take(120).collect(),
                 });
@@ -626,6 +746,23 @@ fn parse_yaml_subset(text: &str) -> (Yaml, Vec<String>) {
             text: trimmed.trim_start().to_string(),
         });
     }
+    // Explicit keys (`? filters` with `: value` on the next line)
+    // merge into one mapping entry (CORE-5).
+    let mut merged: Vec<Line> = Vec::with_capacity(lines.len());
+    let mut iter = lines.into_iter().peekable();
+    while let Some(line) = iter.next() {
+        if line.text.starts_with("? ") && iter.peek().is_some_and(|next| next.text.starts_with(':'))
+        {
+            let next = iter.next().unwrap();
+            merged.push(Line {
+                indent: line.indent,
+                text: format!("{}{}", line.text, next.text),
+            });
+        } else {
+            merged.push(line);
+        }
+    }
+    let lines = merged;
     if lines.is_empty() {
         return (Yaml::Null, warnings);
     }
@@ -720,6 +857,17 @@ fn parse_map_entry(
     let (key, value) = split_key(entry).expect("caller checked split_key");
     *pos += 1;
     let value = value.trim();
+    // Anchor/tag prefix (`base: &b` + nested map, `x: !!str y`):
+    // strip it; an anchor alone means the value is the nested
+    // block below (CORE-5 anchor/merge hiding).
+    let value = if value.starts_with(['&', '!']) {
+        match value.split_once(char::is_whitespace) {
+            Some((_, rest)) => rest.trim(),
+            None => "",
+        }
+    } else {
+        value
+    };
     if value.is_empty() {
         // Nested block, or null when the next line is not deeper.
         if *pos < lines.len() && lines[*pos].indent > indent {
@@ -749,29 +897,98 @@ fn parse_map_entry(
     }
 }
 
+/// Decode YAML double-quoted escapes (`\u0065`, `\x63`,
+/// `\U00000065`, `\n`, …) — the engine decodes them, so
+/// `"filt\u0065rs"` IS the `filters` key (CORE-5).
+fn decode_yaml_escapes(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        if c != '\\' {
+            out.push(c);
+            continue;
+        }
+        match chars.next() {
+            Some('n') => out.push('\n'),
+            Some('t') => out.push('\t'),
+            Some('r') => out.push('\r'),
+            Some('0') => out.push('\0'),
+            Some(kind @ ('x' | 'u' | 'U')) => {
+                let digits = match kind {
+                    'x' => 2,
+                    'u' => 4,
+                    _ => 8,
+                };
+                let hex: String = chars.by_ref().take(digits).collect();
+                match u32::from_str_radix(&hex, 16).ok().and_then(char::from_u32) {
+                    Some(decoded) => out.push(decoded),
+                    None => {
+                        out.push('\\');
+                        out.push(kind);
+                        out.push_str(&hex);
+                    }
+                }
+            }
+            Some(other) => out.push(other),
+            None => out.push('\\'),
+        }
+    }
+    out
+}
+
+/// Normalize a raw mapping key the way YAML would: strip an
+/// explicit-key `?`, a tag (`!!str`, `!foo`), an anchor, and
+/// decode quoted forms (double-quoted escapes, single-quote
+/// doubling) so obfuscated dangerous keys compare equal to their
+/// plain spelling (CORE-5).
+fn normalize_key(raw: &str) -> String {
+    let mut key = raw.trim();
+    if let Some(rest) = key.strip_prefix('?') {
+        key = rest.trim();
+    }
+    // Tag or anchor prefix before the key itself.
+    if key.starts_with(['!', '&'])
+        && let Some((_, rest)) = key.split_once(char::is_whitespace)
+    {
+        key = rest.trim();
+    }
+    if key.len() >= 2 && key.starts_with('"') && key.ends_with('"') {
+        return decode_yaml_escapes(&key[1..key.len() - 1]);
+    }
+    if key.len() >= 2 && key.starts_with('\'') && key.ends_with('\'') {
+        return key[1..key.len() - 1].replace("''", "'");
+    }
+    key.to_string()
+}
+
 /// Split `key: value` / `key:` at the first unquoted colon that is
 /// followed by a space or end-of-line (so URLs stay intact).
 fn split_key(text: &str) -> Option<(String, String)> {
     let bytes = text.as_bytes();
     let mut in_single = false;
     let mut in_double = false;
-    for (i, &b) in bytes.iter().enumerate() {
-        match b {
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'\\' if in_double => i += 1, // escaped char inside quotes
             b'\'' if !in_double => in_single = !in_single,
             b'"' if !in_single => in_double = !in_double,
             b':' if !in_single && !in_double && (i + 1 == bytes.len() || bytes[i + 1] == b' ') => {
-                let key = text[..i].trim().trim_matches(['"', '\'']).to_string();
-                if key.is_empty() || key.contains(' ') && !text[..i].trim().starts_with('"') {
-                    // A space before the colon means this is prose,
-                    // not a mapping entry (quoted keys exempt).
-                    if key.contains(' ') {
-                        return None;
-                    }
+                let raw_key = text[..i].trim();
+                let key = normalize_key(raw_key);
+                if key.is_empty() {
+                    return None;
+                }
+                // A space in an unquoted, untagged key means prose,
+                // not a mapping entry.
+                if key.contains(' ') && !raw_key.starts_with(['"', '\'', '?', '!', '&']) {
+                    return None;
                 }
                 return Some((key, text[i + 1..].to_string()));
             }
             _ => {}
         }
+        i += 1;
     }
     None
 }
@@ -830,11 +1047,11 @@ fn split_flow(inner: &str) -> Vec<String> {
 
 fn unquote(text: &str) -> String {
     let text = text.trim();
-    if text.len() >= 2
-        && ((text.starts_with('"') && text.ends_with('"'))
-            || (text.starts_with('\'') && text.ends_with('\'')))
-    {
-        return text[1..text.len() - 1].to_string();
+    if text.len() >= 2 && text.starts_with('"') && text.ends_with('"') {
+        return decode_yaml_escapes(&text[1..text.len() - 1]);
+    }
+    if text.len() >= 2 && text.starts_with('\'') && text.ends_with('\'') {
+        return text[1..text.len() - 1].replace("''", "'");
     }
     // Anchor/tag prefixes (`&a value`, `!!str value`) are display
     // noise; plain scalars keep their spaces (`title: My Book`).
@@ -1194,6 +1411,7 @@ unknown-thing: 1
         let cfg = write_project(dir.path(), SAMPLE);
         let cfg_str = cfg.display().to_string();
         assert!(verify_trusted(&db, &cfg_str).is_err());
+        inspect_project(&db, &cfg_str).unwrap();
         let info = set_trust(&db, &cfg_str, true).unwrap();
         assert_eq!(info.trust_state, "trusted");
         let token = verify_trusted(&db, &cfg_str).unwrap();
@@ -1222,6 +1440,7 @@ unknown-thing: 1
             ..Default::default()
         };
         assert!(prepare_project_build(&db, &req).is_err());
+        inspect_project(&db, &cfg.display().to_string()).unwrap();
         set_trust(&db, &cfg.display().to_string(), true).unwrap();
         let prepared = prepare_project_build(&db, &req).unwrap();
         assert!(prepared.argv.contains(&"--trust-config".to_string()));
@@ -1256,6 +1475,7 @@ unknown-thing: 1
     fn prepare_rejects_engine_invalid_combinations() {
         let (dir, db) = temp_db();
         let cfg = write_project(dir.path(), SAMPLE);
+        inspect_project(&db, &cfg.display().to_string()).unwrap();
         set_trust(&db, &cfg.display().to_string(), true).unwrap();
         let base = ProjectBuildRequest {
             project_dir: dir.path().display().to_string(),
@@ -1293,6 +1513,71 @@ unknown-thing: 1
             ..base
         };
         assert!(prepare_project_build(&db, &req).is_err());
+    }
+
+    #[test]
+    fn trust_review_catches_obfuscated_and_nested_dangerous_keys() {
+        // CORE-5 confirmed bypasses.
+        for (yaml, expected) in [
+            ("\"filt\\u0065rs\": [evil.lua]\n", "filters"),
+            (
+                "base: &b\n  filters: [evil.lua]\nprofiles:\n  draft:\n    <<: *b\n",
+                "filters",
+            ),
+            ("resource-path: [/etc]\n", "resource-path"),
+            ("? filters\n: [evil.lua]\n", "filters"),
+            ("!!str filters: [evil.lua]\n", "filters"),
+            ("variables:\n  template: x.html\n", "template"),
+            ("targets:\n  - css: style.css\n", "css"),
+            ("extract-media: /tmp/media\n", "extract-media"),
+            ("mathjax: https://example.com/m.js\n", "mathjax"),
+        ] {
+            let (dir, db) = temp_db();
+            write_project(dir.path(), yaml);
+            let info = inspect_project(&db, &dir.path().display().to_string()).unwrap();
+            assert!(
+                info.dangerous_keys.iter().any(|d| d.key == expected),
+                "{yaml:?} must flag {expected}, got {:?}",
+                info.dangerous_keys
+            );
+        }
+        // Merge key itself is flagged.
+        let (dir, db) = temp_db();
+        write_project(
+            dir.path(),
+            "base: &b\n  to: html\nprofiles:\n  draft:\n    <<: *b\n",
+        );
+        let info = inspect_project(&db, &dir.path().display().to_string()).unwrap();
+        assert!(
+            info.dangerous_keys.iter().any(|d| d.key.contains("merge")),
+            "{:?}",
+            info.dangerous_keys
+        );
+        // `defaults:` surfaces as unknown (engine warns on it).
+        let (dir, db) = temp_db();
+        write_project(dir.path(), "defaults: x\n");
+        let info = inspect_project(&db, &dir.path().display().to_string()).unwrap();
+        assert_eq!(info.unknown_keys, vec!["defaults"]);
+    }
+
+    #[test]
+    fn trust_grant_binds_to_reviewed_bytes() {
+        // CORE-5: content changed between inspect and grant must
+        // not be trusted unreviewed; grant without inspect refuses.
+        let (dir, db) = temp_db();
+        let cfg = write_project(dir.path(), "title: Safe\n");
+        let cfg_str = cfg.display().to_string();
+        assert!(set_trust(&db, &cfg_str, true).is_err(), "no inspection yet");
+        inspect_project(&db, &cfg_str).unwrap();
+        std::fs::write(&cfg, "title: Safe\nfilters: [evil.lua]\n").unwrap();
+        let err = set_trust(&db, &cfg_str, true).unwrap_err();
+        assert!(err.contains("changed since it was reviewed"), "{err}");
+        // Re-inspecting the new content makes the grant possible.
+        inspect_project(&db, &cfg_str).unwrap();
+        assert_eq!(
+            set_trust(&db, &cfg_str, true).unwrap().trust_state,
+            "trusted"
+        );
     }
 
     #[test]

@@ -345,6 +345,12 @@ pub fn preview_mail_merge(
     let argv = mail_merge_argv(&prepared, true);
     let out = engine.run(&argv, JOB_TIMEOUT)?;
     out.ensure_stdout_complete("mail merge preview")?;
+    // Exit 0/1 carry the JSON report (1 = row failures); any other
+    // exit is an engine failure even if stdout happens to parse
+    // (CORE-22).
+    if !matches!(out.status.code(), Some(0 | 1)) {
+        return Err(engine_error("mail merge preview", &out));
+    }
     match parse_mail_merge_json(&out.stdout) {
         Ok(mut result) => {
             result.exit_code = out.status.code();
@@ -386,7 +392,12 @@ pub fn run_mail_merge(
         .spawn()
         .map_err(|e| format!("failed to start engine: {e}"))?;
     let out = wait_child(&mut child, JOB_TIMEOUT, Some(cancel))?;
-    let result = parse_mail_merge_json(&out.stdout).ok().map(|mut r| {
+    let result = if matches!(out.status.code(), Some(0 | 1)) {
+        parse_mail_merge_json(&out.stdout).ok()
+    } else {
+        None
+    }
+    .map(|mut r| {
         r.exit_code = out.status.code();
         r.truncated_stdout = out.truncated_stdout;
         r.truncated_stderr = out.truncated_stderr;

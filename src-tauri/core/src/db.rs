@@ -191,6 +191,36 @@ impl Database {
     /// database upgrades in place; the v1 SQL is kept intact.
     fn migrate(&self) -> Result<(), String> {
         let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        // CORE-17: enforce foreign keys, wait briefly on locks
+        // instead of failing, and use WAL for file databases
+        // (a no-op returning "memory" for in-memory databases).
+        conn.execute_batch(
+            "PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL;",
+        )
+        .map_err(|e| format!("database pragma setup failed: {e}"))?;
+        // Refuse a database written by a newer schema instead of
+        // opening it with older code (CORE-17).
+        let migrations_exist: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'migrations'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap_or(0);
+        if migrations_exist > 0 {
+            let newest: i64 = conn
+                .query_row(
+                    "SELECT COALESCE(MAX(version), 0) FROM migrations",
+                    [],
+                    |row| row.get(0),
+                )
+                .map_err(|e| format!("reading schema version failed: {e}"))?;
+            if newest > 3 {
+                return Err(format!(
+                    "database schema version {newest} is newer than this app supports (3); update weavon-GUI"
+                ));
+            }
+        }
         let applied = |conn: &Connection, version: i64| -> bool {
             conn.query_row(
                 "SELECT COUNT(*) FROM migrations WHERE version = ?1",
@@ -747,6 +777,19 @@ impl Database {
 
     pub fn remove_library_item(&self, id: &str) -> Result<bool, String> {
         let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        // Delete the FTS row too, or search keeps returning the
+        // removed item until the next reindex (CORE-17).
+        let fts_exists: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'library_fts'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap_or(0);
+        if fts_exists > 0 {
+            conn.execute("DELETE FROM library_fts WHERE item_id = ?1", params![id])
+                .map_err(|e| format!("remove library item FTS row failed: {e}"))?;
+        }
         conn.execute(
             "DELETE FROM library_item_tags WHERE item_id = ?1",
             params![id],
@@ -766,6 +809,28 @@ impl Database {
         collection_id: Option<&str>,
     ) -> Result<bool, String> {
         let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(collection_id) = collection_id {
+            let item_exists: i64 = conn
+                .query_row(
+                    "SELECT COUNT(*) FROM library_items WHERE id = ?1",
+                    params![id],
+                    |row| row.get(0),
+                )
+                .map_err(|e| format!("library item check failed: {e}"))?;
+            if item_exists == 0 {
+                return Ok(false);
+            }
+            let exists: i64 = conn
+                .query_row(
+                    "SELECT COUNT(*) FROM collections WHERE id = ?1",
+                    params![collection_id],
+                    |row| row.get(0),
+                )
+                .map_err(|e| format!("collection check failed: {e}"))?;
+            if exists == 0 {
+                return Err(format!("collection does not exist: {collection_id}"));
+            }
+        }
         let n = conn
             .execute(
                 "UPDATE library_items SET collection_id = ?2 WHERE id = ?1",

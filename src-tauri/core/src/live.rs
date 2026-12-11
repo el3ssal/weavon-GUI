@@ -572,6 +572,7 @@ fn apply_engine_line(session: &Arc<SessionInner>, line: &str, is_stderr: bool) {
     }
     if info.kind == "preview"
         && is_stderr
+        && info.url.is_none()
         && let Some(url) = extract_preview_url(line)
     {
         if let Some(port) = parse_loopback_preview_url(&url) {
@@ -612,12 +613,22 @@ fn apply_engine_line(session: &Arc<SessionInner>, line: &str, is_stderr: bool) {
 }
 
 /// `weavon preview: <file> at http://127.0.0.1:<port>/` (stderr,
-/// verified live v0.3.0). Returns the URL token if present.
+/// verified live v0.3.0). Returns the URL only from that exact
+/// ready-line shape: the line must start with `weavon preview: `
+/// and END with the URL token after the last ` at ` (CORE-8).
+/// A URL inside document-derived diagnostic text must never be
+/// trusted as the preview address — sync content is POSTed to it —
+/// and must not kill the session either. The last ` at ` wins so a
+/// file name containing ` at http://…` cannot spoof the address.
 fn extract_preview_url(line: &str) -> Option<String> {
-    let idx = line.find("http://")?;
-    let rest = &line[idx..];
-    let end = rest.find(|c: char| c.is_whitespace()).unwrap_or(rest.len());
-    Some(rest[..end].to_string())
+    let line = line.trim_end();
+    line.strip_prefix("weavon preview: ")?;
+    let idx = line.rfind(" at http://")? + " at ".len();
+    let url = &line[idx..];
+    if url.chars().any(char::is_whitespace) {
+        return None;
+    }
+    Some(url.to_string())
 }
 
 /// Strict loopback URL check: exactly `http://127.0.0.1:<port>/`
@@ -753,6 +764,16 @@ mod tests {
         assert_eq!(
             extract_preview_url("weavon preview: doc.md at http://127.0.0.1:34959/"),
             Some("http://127.0.0.1:34959/".to_string())
+        );
+        // CORE-8: only the documented ready line counts; a URL in
+        // document-derived diagnostic text is not the preview URL.
+        assert_eq!(
+            extract_preview_url("warning: see http://127.0.0.1:9999/ for details"),
+            None
+        );
+        assert_eq!(
+            extract_preview_url("weavon preview: doc.md at http://127.0.0.1:34959/ extra"),
+            None
         );
         assert_eq!(extract_preview_url("Built out.html in 1 ms"), None);
     }

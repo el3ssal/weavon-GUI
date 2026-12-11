@@ -123,7 +123,7 @@ pub fn chart_external_source_line(text: &str) -> Option<usize> {
             Some((ch, len, is_chart, start)) => {
                 if fence_close(line, *ch, *len) {
                     fence = None;
-                } else if *is_chart && chart_body_may_read_file(line) {
+                } else if *is_chart && chart_body_may_read_file(strip_container_prefix(line)) {
                     return Some(*start);
                 }
             }
@@ -183,16 +183,54 @@ pub fn check_file_chart_external_sources(path: &std::path::Path) -> Result<(), S
     check_chart_external_sources(&text, false)
 }
 
-/// Parse a fence opener: up to 3 leading spaces, then 3+ backticks
-/// or tildes, then the info string. Returns (fence byte, run
-/// length, info). A backtick fence's info may not contain backticks
-/// (CommonMark), which keeps inline-code lines from opening fences.
+/// Strip blockquote markers (`>`, nested `>>`) and list markers
+/// (`-`, `*`, `+`, `1.`, `1)`) plus indentation from a line, so a
+/// chart fence nested in a blockquote or list is seen exactly as
+/// the engine sees it (CORE-2: the engine renders those fences and
+/// reads the external file). Indentation is stripped without the
+/// CommonMark 3-space limit: an indented code block that merely
+/// documents a chart fence will also be flagged — failing closed
+/// (consent prompt) beats silently embedding a local file.
+fn strip_container_prefix(line: &str) -> &str {
+    let mut rest = line;
+    loop {
+        rest = rest.trim_start_matches([' ', '\t']);
+        if let Some(after) = rest.strip_prefix('>') {
+            rest = after;
+            continue;
+        }
+        let bytes = rest.as_bytes();
+        // Bullet marker followed by whitespace.
+        if bytes.len() > 1
+            && matches!(bytes[0], b'-' | b'*' | b'+')
+            && matches!(bytes[1], b' ' | b'\t')
+        {
+            rest = &rest[1..];
+            continue;
+        }
+        // Ordered marker: digits then '.' or ')' then whitespace.
+        let digits = bytes.iter().take_while(|b| b.is_ascii_digit()).count();
+        if digits > 0
+            && digits + 1 < bytes.len()
+            && matches!(bytes[digits], b'.' | b')')
+            && matches!(bytes[digits + 1], b' ' | b'\t')
+        {
+            rest = &rest[digits + 1..];
+            continue;
+        }
+        return rest;
+    }
+}
+
+/// Parse a fence opener: optional blockquote/list container prefix
+/// (see [`strip_container_prefix`]), then 3+ backticks or tildes,
+/// then the info string. Returns (fence byte, run length, info).
+/// A backtick fence's info may not contain backticks (CommonMark),
+/// which keeps inline-code lines from opening fences.
 fn fence_open(line: &str) -> Option<(u8, usize, String)> {
+    let line = strip_container_prefix(line);
     let bytes = line.as_bytes();
     let mut i = 0;
-    while i < bytes.len() && i < 3 && bytes[i] == b' ' {
-        i += 1;
-    }
     if i >= bytes.len() || (bytes[i] != b'`' && bytes[i] != b'~') {
         return None;
     }
@@ -212,14 +250,12 @@ fn fence_open(line: &str) -> Option<(u8, usize, String)> {
     Some((ch, len, info))
 }
 
-/// A closing fence: up to 3 leading spaces, a run of the same fence
-/// character at least as long as the opener, then only spaces.
+/// A closing fence: optional container prefix, a run of the same
+/// fence character at least as long as the opener, then only spaces.
 fn fence_close(line: &str, ch: u8, open_len: usize) -> bool {
+    let line = strip_container_prefix(line);
     let bytes = line.as_bytes();
     let mut i = 0;
-    while i < bytes.len() && i < 3 && bytes[i] == b' ' {
-        i += 1;
-    }
     let start = i;
     while i < bytes.len() && bytes[i] == ch {
         i += 1;
@@ -231,9 +267,17 @@ fn fence_close(line: &str, ch: u8, open_len: usize) -> bool {
 /// `weavon-chart`, `{.chart}`, `{.weavon-chart .wide}`, … (all
 /// verified live). Other classes/words do not count.
 fn is_chart_info(info: &str) -> bool {
+    // Case-insensitive (CORE-2): if the engine treats `CHART` as a
+    // chart, the consent scan must too; if it does not, flagging
+    // it only costs a consent prompt.
     info.split(|c: char| c.is_whitespace() || c == '{' || c == '}')
         .filter(|tok| !tok.is_empty())
-        .any(|tok| matches!(tok, "chart" | "weavon-chart" | ".chart" | ".weavon-chart"))
+        .any(|tok| {
+            matches!(
+                tok.to_ascii_lowercase().as_str(),
+                "chart" | "weavon-chart" | ".chart" | ".weavon-chart"
+            )
+        })
 }
 
 /// One chart-spec line that may pull in an external file: a
@@ -353,6 +397,30 @@ mod tests {
         // Unclosed chart fence: body still scanned.
         let doc = "```chart\nsource: data.csv\n";
         assert_eq!(chart_external_source_line(doc), Some(1));
+    }
+
+    #[test]
+    fn blockquote_and_list_chart_fences_are_caught() {
+        // CORE-2: the engine renders chart fences nested in
+        // blockquotes and lists; the consent scan must see them.
+        assert_eq!(
+            chart_external_source_line("> ```chart\n> source: data.csv\n> ```\n"),
+            Some(1)
+        );
+        assert_eq!(
+            chart_external_source_line("- item\n\n    ```chart\n    source: data.csv\n    ```\n"),
+            Some(3)
+        );
+        assert_eq!(
+            chart_external_source_line("> quote\n>\n> ```CHART\n> file: data.csv\n> ```\n"),
+            Some(3)
+        );
+        assert_eq!(
+            chart_external_source_line(
+                "> ```yaml\n> source: x\n> ```\n\n```chart\nsource: data.csv\n```\n"
+            ),
+            Some(5)
+        );
     }
 
     #[test]

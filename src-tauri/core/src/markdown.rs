@@ -181,8 +181,42 @@ pub fn parse_frontmatter_fields(text: &str) -> (Vec<FrontmatterField>, String) {
 /// of 7+ `#` is not a heading.
 pub fn extract_outline(text: &str) -> Vec<Heading> {
     let mut out = Vec::new();
+    // Fence-aware (CORE-23): headings inside fenced code blocks are
+    // code, not outline entries — split/move rely on this.
+    let mut fence: Option<(u8, usize)> = None;
     for (idx, line) in text.lines().enumerate() {
+        let indent = line.len() - line.trim_start_matches(' ').len();
         let trimmed = line.trim_start();
+        if indent <= 3 {
+            let bytes = trimmed.as_bytes();
+            if !bytes.is_empty() && (bytes[0] == b'`' || bytes[0] == b'~') {
+                let ch = bytes[0];
+                let run = bytes.iter().take_while(|b| **b == ch).count();
+                if run >= 3 {
+                    match fence {
+                        None => {
+                            // Backtick fence info may not contain backticks.
+                            if ch != b'`' || !trimmed[run..].contains('`') {
+                                fence = Some((ch, run));
+                            }
+                            continue;
+                        }
+                        Some((open_ch, open_len))
+                            if ch == open_ch
+                                && run >= open_len
+                                && trimmed[run..].trim().is_empty() =>
+                        {
+                            fence = None;
+                            continue;
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+        if fence.is_some() || indent > 3 {
+            continue;
+        }
         let hashes = trimmed.chars().take_while(|c| *c == '#').count();
         if hashes == 0 || hashes > 6 {
             continue;
@@ -196,7 +230,14 @@ pub fn extract_outline(text: &str) -> Vec<Heading> {
                 line: (idx + 1) as u32,
             });
         } else if rest.starts_with(' ') || rest.starts_with('\t') {
-            let title = rest.trim().trim_end_matches('#').trim().to_string();
+            // Only a closing sequence preceded by a space is
+            // stripped: `## C#` keeps its `#` (CORE-23).
+            let mut title = rest.trim();
+            let closing = title.len() - title.trim_end_matches('#').len();
+            if closing > 0 && title[..title.len() - closing].ends_with([' ', '\t']) {
+                title = title[..title.len() - closing].trim_end();
+            }
+            let title = title.to_string();
             out.push(Heading {
                 level: hashes as u32,
                 title,
@@ -396,20 +437,25 @@ pub fn split_by_heading(text: &str, level: u32) -> Vec<(String, String)> {
     parts
 }
 
-/// Lowercase slug: spaces → `-`, keep only `[a-z0-9-_]`, collapse
+/// Lowercase slug: spaces → `-`, keep alphanumerics (incl. Arabic) and `[-_]`, collapse
 /// repeated `-`, trim leading/trailing `-`. Returns "" for a title with
 /// no usable characters; the caller falls back to `part-N`.
 pub fn slugify(title: &str) -> String {
     let mut out = String::new();
     let mut last_dash = false;
     for c in title.to_lowercase().chars() {
-        if c == ' ' || c == '_' {
+        if c == ' ' {
             if !out.is_empty() && !last_dash {
                 out.push('-');
                 last_dash = true;
             }
-        } else if c.is_ascii_alphanumeric() || c == '-' {
-            if c == '-' {
+        } else if c.is_alphanumeric() || c == '-' || c == '_' {
+            // Keep `_` (documented) and non-ASCII letters (Arabic
+            // titles slug to themselves, not "" — CORE-23).
+            if c == '_' {
+                out.push('_');
+                last_dash = false;
+            } else if c == '-' {
                 if !out.is_empty() && !last_dash {
                     out.push('-');
                     last_dash = true;
@@ -419,7 +465,7 @@ pub fn slugify(title: &str) -> String {
                 last_dash = false;
             }
         }
-        // All other characters (including non-ASCII letters) are dropped.
+        // All other characters are dropped.
     }
     while out.ends_with('-') {
         out.pop();
@@ -606,14 +652,26 @@ mod tests {
     }
 
     #[test]
+    fn outline_ignores_fenced_code_and_keeps_c_sharp() {
+        // CORE-23 confirmed shape.
+        let outline =
+            extract_outline("# Real\n\n```\n# NotAHeading\n```\n\n## C#\n\n## Closed ##\n");
+        let titles: Vec<(u32, &str, u32)> = outline
+            .iter()
+            .map(|h| (h.level, h.title.as_str(), h.line))
+            .collect();
+        assert_eq!(titles, vec![(1, "Real", 1), (2, "C#", 7), (2, "Closed", 9)]);
+    }
+
+    #[test]
     fn slugify_rules() {
         assert_eq!(slugify("Hello World"), "hello-world");
         assert_eq!(slugify("  Multiple   Spaces  "), "multiple-spaces");
         assert_eq!(slugify("C++ & Rust!"), "c-rust");
-        assert_eq!(slugify("under_score"), "under-score");
+        assert_eq!(slugify("under_score"), "under_score");
         assert_eq!(slugify("!!!"), "");
         assert_eq!(slugify("Already-slugged"), "already-slugged");
-        assert_eq!(slugify("مرحبا"), "");
+        assert_eq!(slugify("مرحبا بالعالم"), "مرحبا-بالعالم");
     }
 
     #[test]

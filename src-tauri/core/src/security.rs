@@ -514,15 +514,25 @@ pub fn validate_flag(flag: &str) -> Result<(), String> {
                  inside extract; refusing"
                     .to_string(),
             ),
+            ("jobs", v) => match v.and_then(|s| s.parse::<u32>().ok()) {
+                Some(n) if (1..=32).contains(&n) => Ok(()),
+                _ => Err("only --jobs=1..32 is allowed".to_string()),
+            },
             _ => Ok(()),
         }
     } else if let Some(short) = flag.strip_prefix('-') {
-        // Short flags: allow one char, or a char glued to its value (e.g. `-fmarkdown`).
+        // Short flags: one char, or a value flag glued to its value
+        // (e.g. `-fmarkdown`). Bare short flags (-s/-w/-h) must be
+        // exact: `-s<value>` would otherwise smuggle an unchecked
+        // token past the gate (CORE-9).
         let c = short.chars().next().unwrap_or('\0');
         if !ALLOWED_SHORT_FLAGS.contains(&c) {
             return Err(format!(
                 "flag -{c} is not on the verified allowlist for Weavon v0.3.0; refusing"
             ));
+        }
+        if short.len() > 1 && !matches!(c, 'f' | 't' | 'o' | 'j') {
+            return Err(format!("only bare -{c} is allowed, got {flag}; refusing"));
         }
         Ok(())
     } else {
@@ -1703,9 +1713,14 @@ fn validate_watch_category(argv: &[String]) -> Result<(), String> {
                 continue;
             }
         };
+        // Arity is explicit (CORE-1): bare flags consume NOTHING.
+        // Treating the next token as their value let a forbidden
+        // flag hide behind --no-config/--offline/--standalone.
         let (value, advance) = match &inline {
             Some(v) => (Some(v.clone()), 1),
-            None if name == "s" => (None, 1),
+            None if matches!(name.as_str(), "s" | "standalone" | "no-config" | "offline") => {
+                (None, 1)
+            }
             None => (argv.get(i + 1).cloned(), 2),
         };
         match name.as_str() {
@@ -2076,6 +2091,115 @@ pub fn validate_argv(argv: &[String]) -> Result<(), String> {
     let mut i = 0;
     while i < argv.len() {
         let arg = &argv[i];
+        // CORE-9: the default (conversion/chunk/init/setup) path
+        // must not carry trust-bearing or category-only flags.
+        // `--config` is full trust (build category + recorded grant
+        // only); template reads an arbitrary path and no
+        // default-path builder emits it (mail-merge template has
+        // its own category; init's `--template NAME` separate form
+        // is handled below). resource-path/extract-media ARE built
+        // by asset extraction, but only as absolute local paths.
+        if let Some(long) = arg.strip_prefix("--") {
+            let name = long.split('=').next().unwrap_or(long);
+            let first = argv.first().map(String::as_str).unwrap_or("");
+            if matches!(
+                name,
+                "config"
+                    | "print-config"
+                    | "write"
+                    | "target"
+                    | "base-url"
+                    | "from-old"
+                    | "from-new"
+            ) || (name == "template" && !(first == "init" && !long.contains('=')))
+                || name == "profile"
+            {
+                return Err(format!(
+                    "flag --{name} is not allowed outside its category; refusing"
+                ));
+            }
+        }
+        if let Some(long) = arg.strip_prefix("--") {
+            let (name, inline) = match long.split_once('=') {
+                Some((n, v)) => (n, Some(v)),
+                None => (long, None),
+            };
+            if matches!(name, "resource-path" | "extract-media")
+                && !inline.is_some_and(is_absolute_path_value)
+            {
+                return Err(format!(
+                    "only --{name}=<absolute local path> is allowed; refusing"
+                ));
+            }
+        }
+        if arg == "-w" {
+            return Err("flag -w is not allowed outside fmt; refusing".to_string());
+        }
+        // URL positionals are network inputs, never local files.
+        let lower_arg = arg.to_ascii_lowercase();
+        if lower_arg.starts_with("http://") || lower_arg.starts_with("https://") {
+            return Err(format!(
+                "URL input {arg:?} is not allowed; inputs must be local files"
+            ));
+        }
+        // Separate-value flags the default-path builders emit:
+        // consume and validate the value token so gate parsing
+        // cannot diverge from engine parsing (CORE-9).
+        if matches!(arg.as_str(), "--output-dir" | "--dir") {
+            match argv.get(i + 1).map(String::as_str) {
+                Some(path) if is_absolute_path_value(path) => {
+                    i += 2;
+                    continue;
+                }
+                other => {
+                    return Err(format!(
+                        "{arg} requires an absolute path, got {arg}{}",
+                        other.map(|v| format!(" {v}")).unwrap_or_default()
+                    ));
+                }
+            }
+        }
+        if matches!(arg.as_str(), "--max-tokens" | "--overlap") {
+            match argv.get(i + 1).and_then(|v| v.parse::<u32>().ok()) {
+                Some(_) => {
+                    i += 2;
+                    continue;
+                }
+                None => return Err(format!("{arg} requires a non-negative integer value")),
+            }
+        }
+        if arg == "--template" && argv.first().map(String::as_str) == Some("init") {
+            // init template NAME: a bounded token, never a path/URL.
+            match argv.get(i + 1).map(String::as_str) {
+                Some(name)
+                    if !name.is_empty()
+                        && name
+                            .bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') =>
+                {
+                    i += 2;
+                    continue;
+                }
+                other => {
+                    return Err(format!(
+                        "init --template requires a template name, got --template{}",
+                        other.map(|v| format!(" {v}")).unwrap_or_default()
+                    ));
+                }
+            }
+        }
+        if arg == "-o" || arg == "-j" {
+            let value = argv
+                .get(i + 1)
+                .ok_or_else(|| format!("{arg} requires a value"))?;
+            if arg == "-j" {
+                validate_jobs_value(value)?;
+            } else if value.starts_with('-') {
+                return Err(format!("-o requires an output path, got {value:?}"));
+            }
+            i += 2;
+            continue;
+        }
         if arg == "--fonts" {
             // Separate-value form (the shape argv builders produce):
             // only the list probe and the Arabic pack.
@@ -2858,6 +2982,63 @@ mod tests {
         ] {
             assert!(validate_argv(&bad).is_err(), "{bad:?} must be refused");
         }
+        // CORE-1: a bare flag consumes nothing, so a forbidden flag
+        // after it must still be seen by the gate.
+        for bare in ["--no-config", "--offline", "--standalone", "-s"] {
+            let bad = argv(&[
+                "watch",
+                "/tmp/in.md",
+                "-o",
+                "/tmp/o.html",
+                bare,
+                "--trust-config",
+            ]);
+            assert!(
+                validate_argv(&bad).is_err(),
+                "{bare} must not hide --trust-config"
+            );
+        }
+        // CORE-9: --config is full trust and belongs to build only;
+        // URL positionals are not local inputs.
+        assert!(
+            validate_argv(&argv(&[
+                "/tmp/in.md",
+                "-o",
+                "/tmp/o.html",
+                "--config=/tmp/evil.yaml"
+            ]))
+            .is_err()
+        );
+        assert!(
+            validate_argv(&argv(&["https://example.com/evil.md", "-o", "/tmp/o.html"])).is_err()
+        );
+        assert!(
+            validate_argv(&argv(&[
+                "/tmp/in.md",
+                "-o",
+                "/tmp/o.html",
+                "--template=https://example.com/t.html"
+            ]))
+            .is_err()
+        );
+        assert!(
+            validate_argv(&argv(&[
+                "/tmp/in.md",
+                "-o",
+                "/tmp/o.html",
+                "--resource-path=https://example.com"
+            ]))
+            .is_err()
+        );
+        assert!(
+            validate_argv(&argv(&[
+                "/tmp/in.md",
+                "-o",
+                "/tmp/o.html",
+                "--extract-media=relative"
+            ]))
+            .is_err()
+        );
         // Generic gate: interval/port value rules; open/once stay
         // off the allowlist entirely.
         assert!(validate_flag("--interval=250").is_ok());

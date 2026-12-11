@@ -5,11 +5,15 @@
 //! - NEVER includes `.git/`, `node_modules/`, `target/`, `dist/`,
 //!   `build/`, `.venv/`, `__pycache__/` or other build/dependency dirs.
 //! - NEVER includes secrets: `.env` files, `*.pem`, `*.key`, files whose
-//!   name contains `secret` / `credential` / `password`, or the bundled
+//!   name contains `secret` / `credential` / `password` / `token` /
+//!   `apikey` / `api_key`, credential dotfiles (`.npmrc`, `.netrc`,
+//!   `.pypirc`, `.git-credentials`), anything under a `secrets/`,
+//!   `.aws/`, `.ssh/` or `.gnupg/` directory, or the bundled
 //!   engine binary. (Heuristic name matching — it cannot prove a file
 //!   holds no secret; the generated document must still be treated as
 //!   potentially sensitive and never shared blindly.)
-//! - Respects `.gitignore`-style ignores in the repo root: blank lines
+//! - Respects `.gitignore`-style ignores in the repo root and in
+//!   nested directories (rules apply below their own folder): blank lines
 //!   and `#` comments are skipped; `dir/` ignores a directory;
 //!   `*.ext` ignores by extension; `name` ignores a file/dir of that
 //!   name anywhere; `/name` anchors to the root. Negations (`!…`) are
@@ -45,13 +49,25 @@ pub const ALWAYS_SKIP_DIRS: &[&str] = &[
     "coverage",
     ".next",
     ".nuxt",
+    // Secret-bearing directories (CORE-4): their contents are
+    // credentials whatever the individual file names look like.
+    "secrets",
+    ".aws",
+    ".ssh",
+    ".gnupg",
 ];
+
+/// Credential dotfiles that carry tokens in plain text (CORE-4).
+pub const SECRET_FILENAMES: &[&str] = &[".npmrc", ".netrc", ".pypirc", ".git-credentials"];
 
 /// File-name patterns that mark a file as a secret / credential carrier.
 pub const SECRET_NAME_FRAGMENTS: &[&str] = &[
     "secret",
     "credential",
     "password",
+    "token",
+    "apikey",
+    "api_key",
     "passwd",
     ".pem",
     ".key",
@@ -195,8 +211,22 @@ fn glob_match_inner(p: &[char], mut pi: usize, t: &[char], mut ti: usize) -> boo
     ti == t.len()
 }
 
+/// Match pattern segments against path segments, where a `**`
+/// segment matches zero or more whole segments (gitignore rule).
+fn segments_match(pat: &[&str], segs: &[&str]) -> bool {
+    if pat.is_empty() {
+        return segs.is_empty();
+    }
+    if pat[0] == "**" {
+        return (0..=segs.len()).any(|skip| segments_match(&pat[1..], &segs[skip..]));
+    }
+    !segs.is_empty() && glob_segment_match(pat[0], segs[0]) && segments_match(&pat[1..], &segs[1..])
+}
+
 /// Does `rel` (slash-separated, relative to the repo root) match any rule?
 /// Negated rules never match (unsupported — documented in the module docs).
+/// A rule also matches when it matches a leading directory prefix of
+/// `rel` (ignoring a directory ignores everything under it).
 pub fn is_ignored(rel: &str, is_dir: bool, rules: &[IgnoreRule]) -> bool {
     let segments: Vec<&str> = rel.split('/').collect();
     for rule in rules {
@@ -212,12 +242,9 @@ pub fn is_ignored(rel: &str, is_dir: bool, rules: &[IgnoreRule]) -> bool {
         // ignored directory (e.g. `/docs` ignores `docs/x.md`).
         if rule.anchored {
             let pat_segs: Vec<&str> = rule.pattern.split('/').collect();
-            if pat_segs.len() <= segments.len()
-                && pat_segs
-                    .iter()
-                    .zip(segments.iter())
-                    .all(|(p, s)| glob_segment_match(p, s))
-            {
+            // Prefix match: the pattern may name a directory above
+            // the path (e.g. `/docs` ignores `docs/x.md`).
+            if (1..=segments.len()).any(|n| segments_match(&pat_segs, &segments[..n])) {
                 return true;
             }
             continue;
@@ -231,17 +258,14 @@ pub fn is_ignored(rel: &str, is_dir: bool, rules: &[IgnoreRule]) -> bool {
                 return true;
             }
         } else {
-            // Unanchored multi-segment pattern: match any suffix of the path.
+            // Unanchored multi-segment pattern: match any suffix of
+            // the path, or a directory prefix of a suffix.
             let pat_segs: Vec<&str> = rule.pattern.split('/').collect();
-            if pat_segs.len() <= segments.len() {
-                for start in 0..=(segments.len() - pat_segs.len()) {
-                    if pat_segs
-                        .iter()
-                        .zip(segments[start..].iter())
-                        .all(|(p, s)| glob_segment_match(p, s))
-                    {
-                        return true;
-                    }
+            for start in 0..segments.len() {
+                if (1..=(segments.len() - start))
+                    .any(|n| segments_match(&pat_segs, &segments[start..start + n]))
+                {
+                    return true;
                 }
             }
         }
@@ -249,9 +273,25 @@ pub fn is_ignored(rel: &str, is_dir: bool, rules: &[IgnoreRule]) -> bool {
     false
 }
 
+/// [`is_ignored`] with per-rule directory prefixes (nested
+/// `.gitignore` files): a rule only applies to paths under its
+/// prefix, matched relative to that prefix.
+fn is_ignored_prefixed(rel: &str, is_dir: bool, rules: &[(String, IgnoreRule)]) -> bool {
+    rules.iter().any(|(prefix, rule)| {
+        let sub = if prefix.is_empty() {
+            Some(rel)
+        } else {
+            rel.strip_prefix(prefix.as_str())
+                .and_then(|rest| rest.strip_prefix('/'))
+        };
+        sub.is_some_and(|sub| is_ignored(sub, is_dir, std::slice::from_ref(rule)))
+    })
+}
+
 fn looks_like_secret(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
-    SECRET_NAME_FRAGMENTS.iter().any(|f| lower.contains(f))
+    SECRET_FILENAMES.contains(&lower.as_str())
+        || SECRET_NAME_FRAGMENTS.iter().any(|f| lower.contains(f))
 }
 
 fn is_binary_sample(bytes: &[u8]) -> bool {
@@ -280,9 +320,15 @@ pub fn collect_repo_files(root: &Path) -> (Vec<PathBuf>, Vec<(PathBuf, String)>)
             format!("negated gitignore pattern {n:?} is not supported and was ignored"),
         ));
     }
-    let mut stack: Vec<PathBuf> = vec![root.to_path_buf()];
+    // Each stack entry carries the ignore rules in force for that
+    // directory: (prefix, rule) pairs, where a nested `.gitignore`
+    // adds rules prefixed by its own relative directory (CORE-4).
+    let root_rules: Vec<(String, IgnoreRule)> =
+        rules.into_iter().map(|r| (String::new(), r)).collect();
+    let mut stack: Vec<(PathBuf, Vec<(String, IgnoreRule)>)> =
+        vec![(root.to_path_buf(), root_rules)];
     let mut seen_dirs: HashSet<PathBuf> = HashSet::new();
-    while let Some(dir) = stack.pop() {
+    while let Some((dir, dir_rules)) = stack.pop() {
         let entries = match std::fs::read_dir(&dir) {
             Ok(e) => e,
             Err(err) => {
@@ -312,12 +358,17 @@ pub fn collect_repo_files(root: &Path) -> (Vec<PathBuf>, Vec<(PathBuf, String)>)
                     skipped.push((path, format!("always-skipped directory {name}")));
                     continue;
                 }
-                if is_ignored(&rel, true, &rules) {
+                if is_ignored_prefixed(&rel, true, &dir_rules) {
                     skipped.push((path, "ignored by .gitignore".to_string()));
                     continue;
                 }
                 if seen_dirs.insert(path.clone()) {
-                    stack.push(path);
+                    let mut child_rules = dir_rules.clone();
+                    if let Ok(text) = std::fs::read_to_string(path.join(".gitignore")) {
+                        child_rules
+                            .extend(parse_gitignore(&text).into_iter().map(|r| (rel.clone(), r)));
+                    }
+                    stack.push((path, child_rules));
                 }
                 continue;
             }
@@ -332,7 +383,7 @@ pub fn collect_repo_files(root: &Path) -> (Vec<PathBuf>, Vec<(PathBuf, String)>)
                 skipped.push((path, "possible secret/credential file".to_string()));
                 continue;
             }
-            if is_ignored(&rel, false, &rules) {
+            if is_ignored_prefixed(&rel, false, &dir_rules) {
                 skipped.push((path, "ignored by .gitignore".to_string()));
                 continue;
             }
@@ -486,6 +537,48 @@ mod tests {
         assert!(!names.contains(&"x.js".to_string()));
         assert!(skipped.iter().any(|(_, w)| w.contains("secret")));
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn collect_skips_secret_dirs_dotfiles_and_nested_gitignore() {
+        // CORE-4 confirmed tree: only src/main.rs may be included.
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        for sub in ["secrets", ".aws", ".ssh", "config", "src", "docs"] {
+            fs::create_dir_all(root.join(sub)).unwrap();
+        }
+        fs::write(root.join("secrets/prod.txt"), "x").unwrap();
+        fs::write(root.join(".npmrc"), "//registry/:_authToken=x").unwrap();
+        fs::write(root.join(".netrc"), "machine x password y").unwrap();
+        fs::write(root.join(".aws/credentials"), "x").unwrap();
+        fs::write(root.join(".ssh/config"), "x").unwrap();
+        fs::write(root.join("config/api_token.txt"), "x").unwrap();
+        fs::write(root.join("config/APIKEY.txt"), "x").unwrap();
+        fs::write(root.join("src/main.rs"), "fn main() {}").unwrap();
+        fs::write(root.join(".env"), "KEY=1").unwrap();
+        // Nested .gitignore applies below its own folder only.
+        fs::write(root.join("docs/.gitignore"), "draft.md\n**/deep.txt\n").unwrap();
+        fs::write(root.join("docs/draft.md"), "x").unwrap();
+        fs::write(root.join("docs/keep.md"), "x").unwrap();
+        fs::create_dir_all(root.join("docs/a/b")).unwrap();
+        fs::write(root.join("docs/a/b/deep.txt"), "x").unwrap();
+        fs::write(root.join("draft.md"), "root draft stays").unwrap();
+        let (included, _skipped) = collect_repo_files(root);
+        let rels: Vec<String> = included
+            .iter()
+            .map(|p| {
+                p.strip_prefix(root)
+                    .unwrap()
+                    .to_string_lossy()
+                    .replace('\\', "/")
+            })
+            .collect();
+        assert_eq!(rels, vec!["docs/keep.md", "draft.md", "src/main.rs"]);
+        // `**` in a root pattern.
+        let rules = parse_gitignore("a/**/b.txt\n");
+        assert!(is_ignored("a/b.txt", false, &rules));
+        assert!(is_ignored("a/x/y/b.txt", false, &rules));
+        assert!(!is_ignored("a/x/y/c.txt", false, &rules));
     }
 
     #[test]
