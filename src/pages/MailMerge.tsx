@@ -4,12 +4,14 @@ import {
   errMessage,
   fileExtension,
   isTerminalJob,
+  jobErrorMessage,
   pollJob,
   type Job,
   type MailMergeRequest,
   type MailMergeResult,
 } from "../api";
 import { useApp } from "../app-context";
+import { duplicateValues } from "../paths";
 import { pickFile, pickFolder } from "../dialog";
 import { useI18n } from "../i18n";
 import { Button } from "../components/Button";
@@ -216,12 +218,22 @@ export function MailMerge() {
     }
   };
 
+  /* Duplicate planned names would overwrite each other in one run. */
+  const duplicateOutputs = preview
+    ? duplicateValues(preview.files.map((f) => f.relative))
+    : [];
+
   const runGenerate = async () => {
-    if (!request || !previewCurrent || busy) return;
+    if (!request || !previewCurrent || busy || duplicateOutputs.length > 0) return;
     setError(null);
     setResult(null);
     try {
-      const submitted = await api.submitMailMerge(request);
+      /* Bind generation to the previewed file contents: the backend
+       * refuses if template/data/layout/css changed since (FE-6). */
+      const submitted = await api.submitMailMerge({
+        ...request,
+        preview_fingerprint: preview?.input_fingerprint ?? null,
+      });
       setJob(submitted);
       const done = await pollJob(submitted.id, { onUpdate: setJob });
       if (done.result_json) {
@@ -233,9 +245,11 @@ export function MailMerge() {
       }
       if (done.status === "succeeded") {
         pushToast(t("mailMergeDone"), "success");
+      } else if (done.status === "cancelled") {
+        pushToast(t("mailMergeCancelled"), "info");
       } else if (done.status === "failed") {
         pushToast(t("mailMergePartial"), "error");
-        if (done.error) setError(done.error);
+        if (done.error) setError(jobErrorMessage(done.error));
       }
     } catch (err) {
       setError(errMessage(err));
@@ -245,7 +259,8 @@ export function MailMerge() {
   const cancel = async () => {
     if (!job) return;
     try {
-      await api.cancelJob(job.id);
+      const cancelled = await api.cancelJob(job.id);
+      if (!cancelled) pushToast(t("toastJobFailed"), "error");
     } catch (err) {
       pushToast(errMessage(err), "error");
     }
@@ -562,13 +577,15 @@ export function MailMerge() {
           <Button
             variant="primary"
             onClick={() => void runGenerate()}
-            disabled={!previewCurrent || busy}
+            disabled={!previewCurrent || busy || duplicateOutputs.length > 0}
             reason={
-              previewStale
-                ? t("mailMergePreviewStale")
-                : !preview
-                  ? t("mailMergePreviewFirst")
-                  : undefined
+              duplicateOutputs.length > 0
+                ? t("mailMergeDuplicateOutputs")
+                : previewStale
+                  ? t("mailMergePreviewStale")
+                  : !preview
+                    ? t("mailMergePreviewFirst")
+                    : undefined
             }
           >
             {running ? <Spinner /> : null}{" "}
@@ -593,6 +610,20 @@ export function MailMerge() {
           <p className="card-sub" style={{ marginTop: 8 }}>
             {t("mailMergePreviewFirst")}
           </p>
+        ) : null}
+        {duplicateOutputs.length > 0 && reportIsPreview ? (
+          <div className="banner banner-warning" role="alert" style={{ marginTop: 12 }}>
+            <div className="banner-body">
+              <p>{t("mailMergeDuplicateOutputs")}</p>
+              <ul className="outline-list" style={{ marginTop: 6 }}>
+                {duplicateOutputs.map((name) => (
+                  <li key={name}>
+                    <span className="path" dir="ltr">{name}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
         ) : null}
         {error ? (
           <div className="banner banner-error" role="alert" style={{ marginTop: 12 }}>

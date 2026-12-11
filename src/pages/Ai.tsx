@@ -14,6 +14,7 @@ import { useI18n } from "../i18n";
 import { Button } from "../components/Button";
 import { Checkbox, Input, TextArea } from "../components/Input";
 import { Select } from "../components/Select";
+import { Modal } from "../components/Modal";
 import { Spinner } from "../components/Spinner";
 
 const LOCAL_STUB_ID = "local-stub";
@@ -64,6 +65,7 @@ export function Ai() {
   const [decision, setDecision] = useState<AiEditDecision | null>(null);
   const [resolving, setResolving] = useState<"accept" | "reject" | null>(null);
   const [decisionError, setDecisionError] = useState<string | null>(null);
+  const [consentOpen, setConsentOpen] = useState(false);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -125,13 +127,15 @@ export function Ai() {
         enabled: form.enabled,
       };
       await api.aiSaveProvider(provider, keyToSend === "" ? null : keyToSend);
+      setApiKey("");
       pushToast(t("aiProviderSaved"), "success");
       startAdd();
       await loadAll();
     } catch (err) {
+      // Keep the typed key so a transient failure does not force
+      // re-entering it; it is cleared on success / form reset.
       setSaveError(errMessage(err));
     } finally {
-      setApiKey("");
       setSaving(false);
     }
   };
@@ -162,6 +166,18 @@ export function Ai() {
     } catch (err) {
       setPreviewError(errMessage(err));
     }
+  };
+
+  const requestPreview = () => {
+    if (!reviewPath || !instruction.trim() || !reviewText.trim()) return;
+    // A real provider receives the text: explicit per-preview
+    // consent, like fonts/citations/workflows (FE-7). The local
+    // stub never leaves the device.
+    if (reviewProviderId !== LOCAL_STUB_ID) {
+      setConsentOpen(true);
+      return;
+    }
+    void runPreview();
   };
 
   const runPreview = async () => {
@@ -204,8 +220,13 @@ export function Ai() {
 
   const formValid =
     form.id.trim() !== "" && form.provider.trim() !== "" && form.model.trim() !== "";
+  const reviewProvider = providers.find((p) => p.id === reviewProviderId);
   const canPreview =
-    !!reviewPath && instruction.trim() !== "" && reviewText.trim() !== "" && !previewing;
+    !!reviewPath &&
+    instruction.trim() !== "" &&
+    reviewText.trim() !== "" &&
+    !previewing &&
+    (reviewProviderId === LOCAL_STUB_ID || reviewProvider?.enabled === true);
   const resolved = decision !== null;
 
   return (
@@ -290,8 +311,10 @@ export function Ai() {
                               ? t("aiApiKeySet")
                               : t("aiApiKeyNotSet")
                             : ""}
-                          {" · "}
-                          {t("aiProviderConnected")}
+                          {status?.has_key && p.enabled
+                            ? ` · ${t("aiProviderConnected")}`
+                            : ""}
+                          {!p.enabled ? ` · ${t("aiDisabled")}` : ""}
                         </>
                       )}
                     </div>
@@ -395,10 +418,18 @@ export function Ai() {
               setPreview(null);
               setDecision(null);
             }}
-            options={providers.map((p) => ({
-              value: p.id,
-              label: p.id === LOCAL_STUB_ID ? t("aiProviderLocal") : `${p.provider} (${p.model})`,
-            }))}
+            options={
+              providers.length === 0
+                ? [{ value: LOCAL_STUB_ID, label: t("aiProviderLocal") }]
+                : providers.map((p) => ({
+                    value: p.id,
+                    label:
+                      p.id === LOCAL_STUB_ID
+                        ? t("aiProviderLocal")
+                        : `${p.provider} (${p.model})${p.enabled ? "" : ` (${t("aiDisabled")})`}`,
+                    disabled: !p.enabled && p.id !== LOCAL_STUB_ID,
+                  }))
+            }
           />
           <div className="field">
             <span className="field-label">{t("aiReviewFile")}</span>
@@ -420,7 +451,11 @@ export function Ai() {
             label={t("aiReviewText")}
             value={reviewText}
             rows={6}
-            onChange={(e) => setReviewText(e.currentTarget.value)}
+            onChange={(e) => {
+              setReviewText(e.currentTarget.value);
+              setPreview(null);
+              setDecision(null);
+            }}
           />
         </div>
         <div style={{ marginTop: 12, maxWidth: 560 }}>
@@ -428,11 +463,15 @@ export function Ai() {
             label={t("aiReviewInstruction")}
             hint={t("aiReviewInstructionHint")}
             value={instruction}
-            onChange={(e) => setInstruction(e.currentTarget.value)}
+            onChange={(e) => {
+              setInstruction(e.currentTarget.value);
+              setPreview(null);
+              setDecision(null);
+            }}
           />
         </div>
         <div className="row-wrap" style={{ marginTop: 12 }}>
-          <Button variant="primary" onClick={() => void runPreview()} disabled={!canPreview}>
+          <Button variant="primary" onClick={requestPreview} disabled={!canPreview}>
             {previewing ? <Spinner /> : null} {t("aiPreviewEdit")}
           </Button>
         </div>
@@ -481,6 +520,41 @@ export function Ai() {
           <p className="muted" style={{ fontSize: 13, marginTop: 12 }}>{t("aiNoPreview")}</p>
         )}
       </section>
+
+      <Modal
+        open={consentOpen}
+        title={t("aiConsentTitle")}
+        onClose={() => setConsentOpen(false)}
+        footer={
+          <>
+            <Button onClick={() => setConsentOpen(false)}>{t("commonCancel")}</Button>
+            <Button
+              variant="primary"
+              onClick={() => {
+                setConsentOpen(false);
+                void runPreview();
+              }}
+            >
+              {t("aiConsentApprove")}
+            </Button>
+          </>
+        }
+      >
+        <p>{t("aiConsentBody")}</p>
+        {reviewProvider ? (
+          <p className="muted" style={{ marginTop: 8, fontSize: 13 }}>
+            {reviewProvider.provider} · <span className="mono">{reviewProvider.model}</span>
+            {reviewProvider.endpoint ? (
+              <>
+                {" · "}
+                <span dir="ltr">{reviewProvider.endpoint}</span>
+              </>
+            ) : null}
+            {" · "}
+            {reviewText.length} {t("commonChars")}
+          </p>
+        ) : null}
+      </Modal>
     </div>
   );
 }

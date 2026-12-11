@@ -4,6 +4,7 @@ import { Field } from "./Input";
 export interface SelectOption {
   value: string;
   label: string;
+  disabled?: boolean;
 }
 
 interface SelectProps extends Omit<SelectHTMLAttributes<HTMLSelectElement>, "children"> {
@@ -23,7 +24,7 @@ export function Select({ label, hint, options, placeholder, ...rest }: SelectPro
           </option>
         ) : null}
         {options.map((o) => (
-          <option key={o.value} value={o.value}>
+          <option key={o.value} value={o.value} disabled={o.disabled}>
             {o.label}
           </option>
         ))}

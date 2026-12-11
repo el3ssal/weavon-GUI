@@ -47,6 +47,7 @@ const APP_ERROR_KEYS: Record<string, keyof Dict> = {
   timeout: "appErrTimeout",
   cancelled: "appErrCancelled",
   internal: "appErrInternal",
+  changed_on_disk: "appErrChangedOnDisk",
 };
 
 /**
@@ -54,6 +55,7 @@ const APP_ERROR_KEYS: Record<string, keyof Dict> = {
  * classifier in lib.rs. Order matters: specific before generic.
  */
 const RAW_PATTERNS: [RegExp, keyof Dict][] = [
+  [/changed on disk/i, "appErrChangedOnDisk"],
   [/engine (binary )?(not found|missing)|weavon (binary )?(not found|missing)/i, "appErrEngineMissing"],
   [/permission denied|access is denied|operation not permitted/i, "appErrPermission"],
   [/already exists/i, "appErrAlreadyExists"],

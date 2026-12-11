@@ -13,6 +13,12 @@ import {
 import { findMatches } from "../src/find.ts";
 import { localiseDiagnostic, localiseError } from "../src/errors.ts";
 import { en } from "../src/i18n/en.ts";
+import { duplicateValues, plannedConvertOutputs, samePath } from "../src/paths.ts";
+import {
+  deserializeStep,
+  serializeStep,
+  stepProblem,
+} from "../src/workflow-steps.ts";
 import { ar } from "../src/i18n/ar.ts";
 
 /* ---------------- diff.ts ---------------- */
@@ -139,4 +145,88 @@ test("no dictionary value is empty", () => {
       assert.ok(value.trim().length > 0, `${name}.${key} is empty`);
     }
   }
+});
+
+/* ---------------- paths.ts (FE-3/FE-5/FE-6) ---------------- */
+
+test("samePath is separator- and case-insensitive", () => {
+  assert.ok(samePath("C:\\Docs\\A.md", "c:/docs/a.md"));
+  assert.ok(!samePath("/docs/a.md", "/docs/b.md"));
+});
+
+test("plannedConvertOutputs disambiguates same-stem inputs", () => {
+  assert.deepEqual(
+    plannedConvertOutputs(["/a/note.md", "/b/note.txt", "/c/NOTE.md"], "/out", "html"),
+    ["/out/note.html", "/out/note-2.html", "/out/NOTE-3.html"],
+  );
+  assert.deepEqual(plannedConvertOutputs(["/a/note.md"], null, "pdf"), ["/a/note.pdf"]);
+});
+
+test("duplicateValues reports case-insensitive duplicates once", () => {
+  assert.deepEqual(duplicateValues(["a.pdf", "b.pdf", "A.PDF", "a.pdf"]), ["A.PDF"]);
+  assert.deepEqual(duplicateValues(["a.pdf", "b.pdf"]), []);
+});
+
+/* ---------------- workflow-steps.ts (FE-4) ---------------- */
+
+test("unknown workflow step kind survives a load/save round trip", () => {
+  const stored = { kind: "future-step", params_json: '{"input_path":"/x.md","level":3}' };
+  const draft = deserializeStep(stored);
+  assert.equal(draft.rawKind, "future-step");
+  assert.deepEqual(serializeStep(draft), stored);
+  assert.equal(stepProblem(draft), null);
+});
+
+test("unparseable workflow params survive verbatim", () => {
+  const stored = { kind: "convert", params_json: "{not json" };
+  assert.deepEqual(serializeStep(deserializeStep(stored)), stored);
+});
+
+test("unknown extra params on a known kind are preserved", () => {
+  const stored = {
+    kind: "convert",
+    params_json: JSON.stringify({
+      input_path: "/x.md",
+      from_format: "md",
+      to_format: "html",
+      output_path: null,
+      future_option: { nested: true },
+    }),
+  };
+  const out = JSON.parse(serializeStep(deserializeStep(stored)).params_json);
+  assert.deepEqual(out.future_option, { nested: true });
+  assert.equal(out.input_path, "/x.md");
+});
+
+test("path lists keep commas inside paths (one per line)", () => {
+  const stored = {
+    kind: "merge",
+    params_json: JSON.stringify({
+      input_paths: ["/docs/a,b.md", "/docs/c.md"],
+      separator: "\n",
+      output_path: "/out.md",
+    }),
+  };
+  const draft = deserializeStep(stored);
+  assert.equal(draft.params.input_paths, "/docs/a,b.md\n/docs/c.md");
+  const out = JSON.parse(serializeStep(draft).params_json);
+  assert.deepEqual(out.input_paths, ["/docs/a,b.md", "/docs/c.md"]);
+});
+
+test("stepProblem rejects empty required paths and fractional numbers", () => {
+  const empty = deserializeStep({
+    kind: "convert",
+    params_json: '{"input_path":"","from_format":"md","to_format":"html"}',
+  });
+  assert.equal(stepProblem(empty), "input_path");
+  const fractional = deserializeStep({
+    kind: "chunk",
+    params_json: '{"input_path":"/x.md","max_tokens":512.5,"overlap":0}',
+  });
+  assert.equal(stepProblem(fractional), "max_tokens");
+});
+
+test("localiseError translates changed_on_disk", () => {
+  const msg = localiseError("app_error:changed_on_disk:document changed on disk", ar);
+  assert.ok(msg.startsWith(ar.appErrChangedOnDisk));
 });

@@ -3,6 +3,7 @@ import {
   api,
   basename,
   errMessage,
+  jobErrorMessage,
   pollJob,
   wordCount,
   type CitationKey,
@@ -55,6 +56,11 @@ export function Editor() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [truncated, setTruncated] = useState(false);
+  /* Partial/lossy load (over cap or non-UTF-8): never editable,
+   * never autosaved over the original (APP-1/FE-1). */
+  const [readOnly, setReadOnly] = useState(false);
+  /* File the user asked to open while edits are unsaved (FE-2). */
+  const [pendingOpen, setPendingOpen] = useState<string | null>(null);
   const [snapshotBusy, setSnapshotBusy] = useState(false);
   const [restoreTarget, setRestoreTarget] = useState<SnapshotInfo | null>(null);
   const [restoreBusy, setRestoreBusy] = useState(false);
@@ -80,6 +86,13 @@ export function Editor() {
   const [citeBusyKey, setCiteBusyKey] = useState<string | null>(null);
 
   const loadToken = useRef(0);
+  const savingRef = useRef(false);
+  /* Latest editor state for unmount flush / async guards. */
+  const stateRef = useRef({ path, content, savedContent, docHash, readOnly });
+  stateRef.current = { path, content, savedContent, docHash, readOnly };
+  const dirty = path !== null && !readOnly && content !== savedContent;
+  /* flushSave is defined below the live-preview callbacks. */
+  const flushSaveRef = useRef<() => Promise<boolean>>(async () => true);
 
   /* Live preview (item 11): engine preview session for the open
    * file, with editor→preview scroll sync on cursor move and a
@@ -96,6 +109,9 @@ export function Editor() {
 
   const toggleLivePreview = useCallback(async () => {
     if (!path) return;
+    // The preview session reads the file from disk: flush first so
+    // it cannot show (or sync against) a stale version.
+    if (!(await flushSaveRef.current())) return;
     setLiveBusy(true);
     try {
       if (liveSession && liveForPath === path && liveSession.state === "running") {
@@ -181,10 +197,11 @@ export function Editor() {
     setSavedContent(doc.content);
     setDocHash(doc.hash);
     setTruncated(doc.truncated);
+    setReadOnly(doc.read_only);
     setSaveStatus("idle");
   }, []);
 
-  const loadFile = useCallback(
+  const loadFileNow = useCallback(
     async (filePath: string) => {
       const token = ++loadToken.current;
       setPath(filePath);
@@ -210,16 +227,79 @@ export function Editor() {
     [applyDocument, loadOutline, loadFrontmatter, loadSnapshots],
   );
 
+  /* Save pending edits now; resolves false (and toasts) when the
+   * save is refused, e.g. the file changed on disk (FE-2). */
+  const flushSave = useCallback(async (): Promise<boolean> => {
+    const cur = stateRef.current;
+    if (!cur.path || cur.readOnly || cur.content === cur.savedContent) return true;
+    if (!cur.docHash || savingRef.current) return false;
+    savingRef.current = true;
+    setSaveStatus("saving");
+    try {
+      const hash = await api.saveDocument(cur.path, cur.content, cur.docHash);
+      if (stateRef.current.path === cur.path) {
+        setDocHash(hash);
+        setSavedContent(cur.content);
+        setSavedAt(new Date().toLocaleTimeString());
+        setSaveStatus("saved");
+      }
+      return true;
+    } catch (err) {
+      setSaveStatus("error");
+      pushToast(`${t("editorSaveFailed")}: ${errMessage(err)}`, "error");
+      return false;
+    } finally {
+      savingRef.current = false;
+    }
+  }, [pushToast, t]);
+
+  flushSaveRef.current = flushSave;
+
+  /* Opening another file with unsaved edits asks first instead of
+   * silently discarding them when the autosave timer is cancelled. */
+  const loadFile = useCallback(
+    (filePath: string) => {
+      const cur = stateRef.current;
+      if (
+        cur.path &&
+        cur.path !== filePath &&
+        !cur.readOnly &&
+        cur.content !== cur.savedContent
+      ) {
+        setPendingOpen(filePath);
+        return;
+      }
+      void loadFileNow(filePath);
+    },
+    [loadFileNow],
+  );
+
+  /* Leaving the page flushes a pending autosave instead of
+   * cancelling it with the timer cleanup. */
+  useEffect(
+    () => () => {
+      const cur = stateRef.current;
+      if (cur.path && !cur.readOnly && cur.docHash && cur.content !== cur.savedContent) {
+        void api
+          .saveDocument(cur.path, cur.content, cur.docHash)
+          .catch((err: unknown) =>
+            pushToast(`${t("editorSaveFailed")}: ${errMessage(err)}`, "error"),
+          );
+      }
+    },
+    [pushToast, t],
+  );
+
   // A Markdown file dropped on the window opens here.
   useEffect(() => {
     const dropped = consumeDrop("editor");
-    if (dropped?.[0]) void loadFile(dropped[0]);
+    if (dropped?.[0]) loadFile(dropped[0]);
   }, [pendingDrop, consumeDrop, loadFile]);
 
   const browse = async () => {
     try {
       const picked = await pickFile([{ name: "Markdown", extensions: ["md", "markdown"] }]);
-      if (picked) void loadFile(picked);
+      if (picked) loadFile(picked);
     } catch (err) {
       setError(errMessage(err));
     }
@@ -231,28 +311,19 @@ export function Editor() {
   }, [content, path, setStatusInfo]);
   useEffect(() => () => setStatusInfo({}), [setStatusInfo]);
 
-  /* Autosave ~1.5s after the last keystroke, only when changed. */
+  /* Autosave ~1.5s after the last keystroke, only when changed.
+   * Read-only (partial/lossy) documents never autosave, and every
+   * save carries the loaded hash so an external edit is refused
+   * instead of clobbered (APP-1/FE-1/FE-2). */
   useEffect(() => {
-    if (!path) return;
+    if (!path || readOnly || !docHash) return;
     if (content === savedContent) return;
     setSaveStatus("idle");
     const timer = window.setTimeout(() => {
-      setSaveStatus("saving");
-      api
-        .saveDocument(path, content)
-        .then((hash) => {
-          setDocHash(hash);
-          setSavedContent(content);
-          setSavedAt(new Date().toLocaleTimeString());
-          setSaveStatus("saved");
-        })
-        .catch((err: unknown) => {
-          setSaveStatus("error");
-          pushToast(`${t("editorSaveFailed")}: ${errMessage(err)}`, "error");
-        });
+      void flushSave();
     }, 1500);
     return () => window.clearTimeout(timer);
-  }, [content, savedContent, path, pushToast, t]);
+  }, [content, savedContent, path, readOnly, docHash, flushSave]);
 
   /* Live preview, debounced ~800ms. */
   useEffect(() => {
@@ -294,7 +365,8 @@ export function Editor() {
   }, [runningJobs, setActiveJobs]);
 
   const moveHeading = async (heading: Heading, up: boolean) => {
-    if (!path) return;
+    if (!path || readOnly) return;
+    if (!(await flushSave())) return;
     try {
       const doc = await api.moveHeadingBlock(path, heading.line, up);
       applyDocument(doc);
@@ -310,7 +382,8 @@ export function Editor() {
   };
 
   const saveFm = async () => {
-    if (!path) return;
+    if (!path || readOnly) return;
+    if (!(await flushSave())) return;
     setFmSaving(true);
     try {
       const ok = await api.saveFrontmatter(path, fmFields);
@@ -346,7 +419,7 @@ export function Editor() {
       const ok = await api.restoreSnapshot(restoreTarget.id);
       if (!ok) throw new Error(t("editorSaveFailed"));
       setRestoreTarget(null);
-      await loadFile(path);
+      await loadFileNow(path);
       pushToast(t("editorRestored"), "success");
     } catch (err) {
       pushToast(errMessage(err), "error");
@@ -368,7 +441,7 @@ export function Editor() {
       const done = await pollJob(job.id, { onUpdate: setMergeJob });
       setMergeJob(done);
       if (done.status === "succeeded") pushToast(t("editorMergeDone"), "success");
-      else pushToast(done.error ?? t("toastJobFailed"), "error");
+      else pushToast(done.error ? jobErrorMessage(done.error) : t("toastJobFailed"), "error");
     } catch (err) {
       pushToast(errMessage(err), "error");
     } finally {
@@ -378,6 +451,7 @@ export function Editor() {
 
   const runSplit = async () => {
     if (!path || !splitDir) return;
+    if (!(await flushSave())) return;
     setSplitRunning(true);
     setSplitJob(null);
     try {
@@ -389,7 +463,7 @@ export function Editor() {
       const done = await pollJob(job.id, { onUpdate: setSplitJob });
       setSplitJob(done);
       if (done.status === "succeeded") pushToast(t("editorSplitDone"), "success");
-      else pushToast(done.error ?? t("toastJobFailed"), "error");
+      else pushToast(done.error ? jobErrorMessage(done.error) : t("toastJobFailed"), "error");
     } catch (err) {
       pushToast(errMessage(err), "error");
     } finally {
@@ -418,7 +492,8 @@ export function Editor() {
   };
 
   const insertCitation = async (key: string) => {
-    if (!path) return;
+    if (!path || readOnly) return;
+    if (!(await flushSave())) return;
     setCiteBusyKey(key);
     try {
       const line = citeLine.trim() === "" ? null : Math.max(1, Number(citeLine) || 1);
@@ -446,9 +521,11 @@ export function Editor() {
         ? `${t("editorSaved")}${savedAt ? ` ${savedAt}` : ""}`
         : saveStatus === "error"
           ? t("editorSaveFailed")
-          : savedAt
-            ? `${t("editorSaved")} ${savedAt}`
-            : "";
+          : dirty
+            ? t("editorUnsavedTitle")
+            : savedAt
+              ? `${t("editorSaved")} ${savedAt}`
+              : "";
 
   return (
     <div className="page page-wide" style={{ height: "100%" }}>
@@ -531,6 +608,7 @@ export function Editor() {
                     className="textarea"
                     style={{ flex: 1, minHeight: 0, fontFamily: "var(--font-mono)", resize: "none" }}
                     value={content}
+                    readOnly={readOnly}
                     onChange={(e) => {
                       setContent(e.currentTarget.value);
                       syncLiveLine(e.currentTarget);
@@ -541,9 +619,9 @@ export function Editor() {
                     dir="auto"
                     aria-label={t("editorEditor")}
                   />
-                  {truncated ? (
-                    <p className="muted" style={{ fontSize: 12, marginTop: 8 }}>
-                      {t("editorTruncated")}
+                  {readOnly ? (
+                    <p className="muted" role="note" style={{ fontSize: 12, marginTop: 8 }}>
+                      {t(truncated ? "editorTruncated" : "editorReadOnlyEncoding")}
                     </p>
                   ) : null}
                 </div>
@@ -611,10 +689,10 @@ export function Editor() {
                         </div>
                       </div>
                       <div className="file-row-actions">
-                        <Button size="sm" variant="ghost" disabled={i === 0} onClick={() => void moveHeading(h, true)} aria-label={t("editorMoveUp")}>
+                        <Button size="sm" variant="ghost" disabled={i === 0 || readOnly} onClick={() => void moveHeading(h, true)} aria-label={t("editorMoveUp")}>
                           ↑
                         </Button>
-                        <Button size="sm" variant="ghost" disabled={i === outline.length - 1} onClick={() => void moveHeading(h, false)} aria-label={t("editorMoveDown")}>
+                        <Button size="sm" variant="ghost" disabled={i === outline.length - 1 || readOnly} onClick={() => void moveHeading(h, false)} aria-label={t("editorMoveDown")}>
                           ↓
                         </Button>
                       </div>
@@ -653,10 +731,10 @@ export function Editor() {
                 </div>
               )}
               <div className="row-wrap" style={{ marginTop: 12 }}>
-                <Button size="sm" onClick={() => setFmFields((prev) => [...prev, { key: "", value: "" }])}>
+                <Button size="sm" disabled={readOnly} onClick={() => setFmFields((prev) => [...prev, { key: "", value: "" }])}>
                   {t("editorAddField")}
                 </Button>
-                <Button size="sm" variant="primary" onClick={() => void saveFm()} disabled={fmSaving || !fmLoaded}>
+                <Button size="sm" variant="primary" onClick={() => void saveFm()} disabled={fmSaving || !fmLoaded || readOnly}>
                   {fmSaving ? <Spinner /> : null} {t("editorSaveFrontmatter")}
                 </Button>
               </div>
@@ -736,7 +814,7 @@ export function Editor() {
                           <Button
                             size="sm"
                             onClick={() => void insertCitation(k.key)}
-                            disabled={citeBusyKey !== null}
+                            disabled={citeBusyKey !== null || readOnly}
                           >
                             {citeBusyKey === k.key ? <Spinner /> : null} {t("citeInsert")}
                           </Button>
@@ -820,7 +898,7 @@ export function Editor() {
           {mergeJob ? (
             <div className="row-wrap">
               <StatusPill status={mergeJob.status} />
-              {mergeJob.error ? <span className="error-text">{mergeJob.error}</span> : null}
+              {mergeJob.error ? <span className="error-text">{jobErrorMessage(mergeJob.error)}</span> : null}
               {mergeJob.output_path ? <span className="path" style={{ fontSize: 12 }}>{mergeJob.output_path}</span> : null}
             </div>
           ) : null}
@@ -868,11 +946,53 @@ export function Editor() {
           {splitJob ? (
             <div className="row-wrap">
               <StatusPill status={splitJob.status} />
-              {splitJob.error ? <span className="error-text">{splitJob.error}</span> : null}
+              {splitJob.error ? <span className="error-text">{jobErrorMessage(splitJob.error)}</span> : null}
               {splitJob.output_path ? <span className="path" style={{ fontSize: 12 }}>{splitJob.output_path}</span> : null}
             </div>
           ) : null}
         </div>
+      </Modal>
+
+      <Modal
+        open={pendingOpen !== null}
+        title={t("editorUnsavedTitle")}
+        onClose={() => setPendingOpen(null)}
+        footer={
+          <>
+            <Button onClick={() => setPendingOpen(null)}>{t("commonCancel")}</Button>
+            <Button
+              variant="danger"
+              onClick={() => {
+                const target = pendingOpen;
+                setPendingOpen(null);
+                if (target) void loadFileNow(target);
+              }}
+            >
+              {t("editorDiscardChanges")}
+            </Button>
+            <Button
+              variant="primary"
+              onClick={() => {
+                const target = pendingOpen;
+                void (async () => {
+                  if (await flushSave()) {
+                    setPendingOpen(null);
+                    if (target) void loadFileNow(target);
+                  }
+                })();
+              }}
+            >
+              {t("commonSave")}
+            </Button>
+          </>
+        }
+      >
+        <p>{t("editorUnsavedBody")}</p>
+        {path ? (
+          <p className="muted" style={{ marginTop: 8, fontSize: 13 }}>
+            <span dir="ltr">{path}</span>
+          </p>
+        ) : null}
       </Modal>
 
       <Modal

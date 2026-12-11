@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   api,
   errMessage,
+  jobErrorMessage,
   pollJob,
   type Job,
   type OcrDiagnostics,
@@ -112,7 +113,7 @@ export function Ocr() {
           setResult({ text: "", chars: 0, truncated: false });
         }
       } else {
-        setError(done.error ?? t("ocrJobFailed"));
+        setError(done.error ? jobErrorMessage(done.error) : t("ocrJobFailed"));
       }
     } catch (err) {
       setError(errMessage(err));
@@ -208,7 +209,11 @@ export function Ocr() {
                 <div className="row-wrap" style={{ marginTop: 8 }}>
                   <Button
                     size="sm"
-                    onClick={() => void openUrl(TESSERACT_INSTALLER_URL).catch(() => undefined)}
+                    onClick={() =>
+                      void openUrl(TESSERACT_INSTALLER_URL).catch((err: unknown) =>
+                        pushToast(errMessage(err), "error"),
+                      )
+                    }
                   >
                     {t("ocrOpenInstaller")}
                   </Button>
@@ -265,7 +270,7 @@ export function Ocr() {
         {job ? (
           <div className="row-wrap" style={{ marginTop: 12 }}>
             <StatusPill status={job.status} />
-            {job.error ? <span className="error-text">{job.error}</span> : null}
+            {job.error ? <span className="error-text">{jobErrorMessage(job.error)}</span> : null}
           </div>
         ) : null}
         {job?.log ? (

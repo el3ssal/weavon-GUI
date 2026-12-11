@@ -218,7 +218,7 @@ export function Compare() {
         },
         markdown,
       );
-      await api.saveDocument(target, report);
+      await api.writeTextFile(target, report);
       pushToast(t("compareExported"), "success");
     } catch (err) {
       setError(errMessage(err));

@@ -17,6 +17,7 @@ import {
   type SanitizeResult,
 } from "../api";
 import { pickFile, pickFolder, pickSaveFile } from "../dialog";
+import { samePath } from "../paths";
 import { useI18n } from "../i18n";
 import { Button } from "../components/Button";
 import { EmptyState } from "../components/EmptyState";
@@ -94,6 +95,11 @@ export function Inspect() {
   const [redactError, setRedactError] = useState<string | null>(null);
   const [redactOutput, setRedactOutput] = useState<string | null>(null);
   const [redactConfirmOpen, setRedactConfirmOpen] = useState(false);
+  /* True only between a redact preview and the next input change:
+   * Write requires a preview of exactly this setup (FE-5). */
+  const [redactPreviewed, setRedactPreviewed] = useState(false);
+  const [sanConfirmOpen, setSanConfirmOpen] = useState(false);
+  const [originalTruncated, setOriginalTruncated] = useState(false);
 
   const run = async (filePath: string) => {
     setLoading(true);
@@ -112,10 +118,26 @@ export function Inspect() {
     setSarifDone(null);
     setFmtError(null);
     setRedactResult(null);
+    setRedactPreviewed(false);
     setRedactError(null);
     setRedactOutput(null);
+    setRedactPreviewed(false);
+    /* Every tool preview belongs to the previous file: reset them
+     * all so Apply/Strip/Write can never act on a stale preview
+     * against a different file (FE-5). */
+    setRegexResult(null);
+    setRegexError(null);
+    setRegexApplied(null);
+    setMetaPreview(null);
+    setMetaError(null);
+    setMetaOutput(null);
+    setMetaStripped(null);
+    setSanResult(null);
+    setSanError(null);
+    setOriginalTruncated(false);
     try {
-      const [insp, lintRes, fmt, text] = await Promise.all([
+      const columns = Number(fmtColumns);
+      const [inspR, lintR, fmtR, textR] = await Promise.allSettled([
         api.inspectDocument(filePath),
         api.lintDocument(filePath, {
           disabled_rules: lintDisabled,
@@ -123,15 +145,28 @@ export function Inspect() {
         }),
         api.formatPreview(filePath, {
           wrap: fmtWrap,
-          columns: fmtWrap === "auto" ? Number(fmtColumns) || 80 : null,
+          columns:
+            fmtWrap === "auto" && Number.isInteger(columns) && columns >= 20 && columns <= 500
+              ? columns
+              : null,
         }),
         api.readTextFile(filePath),
       ]);
-      setInspect(insp);
-      setLint(lintRes);
-      setFormatted(fmt);
-      setOriginal(text.content);
-      setStatusInfo({ format: insp.format, wordCount: wordCount(text.content) });
+      /* One failure must not hide the other results (FE-16). */
+      if (inspR.status === "fulfilled") setInspect(inspR.value);
+      else setError(errMessage(inspR.reason));
+      if (lintR.status === "fulfilled") setLint(lintR.value);
+      else setLintError(errMessage(lintR.reason));
+      if (fmtR.status === "fulfilled") setFormatted(fmtR.value);
+      else setFmtError(errMessage(fmtR.reason));
+      if (textR.status === "fulfilled") {
+        setOriginal(textR.value.content);
+        setOriginalTruncated(textR.value.truncated);
+      }
+      setStatusInfo({
+        format: inspR.status === "fulfilled" ? inspR.value.format : null,
+        wordCount: textR.status === "fulfilled" ? wordCount(textR.value.content) : null,
+      });
       // Link inventory is best-effort: a format the engine can inspect
       // but not turn into an AST must not fail the whole page.
       try {
@@ -206,9 +241,11 @@ export function Inspect() {
     setRegexError(null);
     try {
       const result = await api.regexApply(path, regexPattern, regexReplacement);
-      setRegexApplied(result);
       pushToast(t("toolsApplied"), "success");
-      void run(path);
+      await run(path);
+      // run() resets tool previews for the changed file; restore
+      // only the applied summary.
+      setRegexApplied(result);
     } catch (err) {
       setRegexError(errMessage(err));
     } finally {
@@ -232,7 +269,11 @@ export function Inspect() {
   };
 
   const stripMetadata = async () => {
-    if (!path || !metaOutput) return;
+    if (!path || !metaOutput || !metaPreview) return;
+    if (samePath(metaOutput, path)) {
+      setMetaError(t("inspectOutputSameAsInput"));
+      return;
+    }
     setMetaBusy("strip");
     setMetaError(null);
     try {
@@ -261,7 +302,8 @@ export function Inspect() {
   };
 
   const applySanitize = async () => {
-    if (!path) return;
+    if (!path || !sanResult) return;
+    setSanConfirmOpen(false);
     setSanBusy("apply");
     setSanError(null);
     try {
@@ -323,7 +365,13 @@ export function Inspect() {
       setFormatted(
         await api.formatPreview(path, {
           wrap: fmtWrap,
-          columns: fmtWrap === "auto" ? Number(fmtColumns) || 80 : null,
+          columns:
+            fmtWrap === "auto" &&
+            Number.isInteger(Number(fmtColumns)) &&
+            Number(fmtColumns) >= 20 &&
+            Number(fmtColumns) <= 500
+              ? Number(fmtColumns)
+              : null,
         }),
       );
     } catch (err) {
@@ -358,6 +406,7 @@ export function Inspect() {
     setList([...list, trimmed]);
     clear();
     setRedactResult(null);
+    setRedactPreviewed(false);
   };
 
   const redactRequest = (outputPath: string | null) => ({
@@ -377,16 +426,22 @@ export function Inspect() {
     setRedactError(null);
     try {
       setRedactResult(await api.redactDocument(redactRequest(null)));
+      setRedactPreviewed(true);
     } catch (err) {
       setRedactError(errMessage(err));
       setRedactResult(null);
+    setRedactPreviewed(false);
     } finally {
       setRedactBusy(null);
     }
   };
 
   const writeRedact = async () => {
-    if (!path || !redactOutput) return;
+    if (!path || !redactOutput || !redactPreviewed) return;
+    if (samePath(redactOutput, path)) {
+      setRedactError(t("inspectOutputSameAsInput"));
+      return;
+    }
     setRedactConfirmOpen(false);
     setRedactBusy("write");
     setRedactError(null);
@@ -395,6 +450,7 @@ export function Inspect() {
       setRedactResult(result);
       if (result.output_path) {
         pushToast(t("redactWritten"), "success");
+        setRedactPreviewed(false);
       }
     } catch (err) {
       setRedactError(errMessage(err));
@@ -911,6 +967,13 @@ export function Inspect() {
                     <pre className="mono-block" style={{ marginTop: 10 }}>
                       {tab === "formatted" ? formatted.formatted : (original ?? "")}
                     </pre>
+                    {(tab === "original" && originalTruncated) ||
+                    formatted.truncated_stdout ||
+                    formatted.truncated_stderr ? (
+                      <p className="muted" role="note" style={{ fontSize: 12, marginTop: 6 }}>
+                        {t("engineOutputTruncated")}
+                      </p>
+                    ) : null}
                   </>
                 ) : null}
               </section>
@@ -925,12 +988,20 @@ export function Inspect() {
                   <Input
                     label={t("toolsPattern")}
                     value={regexPattern}
-                    onChange={(e) => setRegexPattern(e.currentTarget.value)}
+                    onChange={(e) => {
+                      setRegexPattern(e.currentTarget.value);
+                      setRegexResult(null);
+                      setRegexApplied(null);
+                    }}
                   />
                   <Input
                     label={t("toolsReplacement")}
                     value={regexReplacement}
-                    onChange={(e) => setRegexReplacement(e.currentTarget.value)}
+                    onChange={(e) => {
+                      setRegexReplacement(e.currentTarget.value);
+                      setRegexResult(null);
+                      setRegexApplied(null);
+                    }}
                   />
                 </div>
                 <div className="row-wrap" style={{ marginTop: 12 }}>
@@ -1060,7 +1131,8 @@ export function Inspect() {
                       <Button
                         variant="primary"
                         onClick={() => void stripMetadata()}
-                        disabled={!metaOutput || metaBusy !== null}
+                        disabled={!metaOutput || metaBusy !== null || samePath(metaOutput, path)}
+                        reason={metaOutput && samePath(metaOutput, path) ? t("inspectOutputSameAsInput") : undefined}
                       >
                         {metaBusy === "strip" ? <Spinner /> : null} {t("toolsMetadataStrip")}
                       </Button>
@@ -1096,6 +1168,7 @@ export function Inspect() {
                         onChange={() => {
                           setRedactProfile(value);
                           setRedactResult(null);
+    setRedactPreviewed(false);
                         }}
                       />
                       <span>
@@ -1144,6 +1217,7 @@ export function Inspect() {
                             onClick={() => {
                               setRedactTerms(redactTerms.filter((x) => x !== term));
                               setRedactResult(null);
+    setRedactPreviewed(false);
                             }}
                           >
                             ×
@@ -1190,6 +1264,7 @@ export function Inspect() {
                             onClick={() => {
                               setRedactPatterns(redactPatterns.filter((x) => x !== pattern));
                               setRedactResult(null);
+    setRedactPreviewed(false);
                             }}
                           >
                             ×
@@ -1206,6 +1281,7 @@ export function Inspect() {
                     onChange={(v) => {
                       setRedactIgnoreCase(v);
                       setRedactResult(null);
+    setRedactPreviewed(false);
                     }}
                   />
                   <Checkbox
@@ -1215,6 +1291,7 @@ export function Inspect() {
                     onChange={(v) => {
                       setRedactScrub(v);
                       setRedactResult(null);
+    setRedactPreviewed(false);
                     }}
                   />
                   <Checkbox
@@ -1254,13 +1331,28 @@ export function Inspect() {
                   <Button
                     variant="primary"
                     onClick={() => setRedactConfirmOpen(true)}
-                    disabled={!redactOutput || redactBusy !== null}
-                    reason={!redactOutput ? t("redactChooseOutputFirst") : undefined}
+                    disabled={
+                      !redactOutput ||
+                      redactBusy !== null ||
+                      !redactPreviewed ||
+                      samePath(redactOutput, path)
+                    }
+                    reason={
+                      !redactOutput
+                        ? t("redactChooseOutputFirst")
+                        : samePath(redactOutput, path)
+                          ? t("inspectOutputSameAsInput")
+                          : !redactPreviewed
+                            ? t("redactPreviewFirst")
+                            : undefined
+                    }
                   >
                     {redactBusy === "write" ? <Spinner /> : null} {t("redactWrite")}
                   </Button>
                   {!redactOutput ? (
                     <span className="field-hint">{t("redactChooseOutputFirst")}</span>
+                  ) : !redactPreviewed ? (
+                    <span className="field-hint">{t("redactPreviewFirst")}</span>
                   ) : null}
                 </div>
                 {redactError ? (
@@ -1383,7 +1475,7 @@ export function Inspect() {
                   </Button>
                   <Button
                     variant="primary"
-                    onClick={() => void applySanitize()}
+                    onClick={() => setSanConfirmOpen(true)}
                     disabled={!sanResult || !sanResult.changed || sanBusy !== null}
                   >
                     {sanBusy === "apply" ? <Spinner /> : null} {t("toolsSanitizeApply")}
@@ -1443,6 +1535,33 @@ export function Inspect() {
       </Modal>
 
       <Modal
+        open={sanConfirmOpen}
+        title={t("toolsSanitizeApply")}
+        onClose={() => setSanConfirmOpen(false)}
+        footer={
+          <>
+            <Button onClick={() => setSanConfirmOpen(false)}>{t("commonCancel")}</Button>
+            <Button
+              variant="primary"
+              onClick={() => void applySanitize()}
+              disabled={sanBusy !== null}
+            >
+              {sanBusy === "apply" ? <Spinner /> : null} {t("commonConfirm")}
+            </Button>
+          </>
+        }
+      >
+        <p>{t("toolsSanitizeConfirmBody")}</p>
+        {sanResult && sanResult.removed.length > 0 ? (
+          <ul style={{ marginTop: 8, paddingInlineStart: 18, fontSize: 13 }}>
+            {sanResult.removed.map((r, i) => (
+              <li key={i} className="mono">{r}</li>
+            ))}
+          </ul>
+        ) : null}
+      </Modal>
+
+      <Modal
         open={redactConfirmOpen}
         title={t("redactWriteTitle")}
         onClose={() => setRedactConfirmOpen(false)}
@@ -1452,7 +1571,7 @@ export function Inspect() {
             <Button
               variant="primary"
               onClick={() => void writeRedact()}
-              disabled={!redactOutput || redactBusy !== null}
+              disabled={!redactOutput || redactBusy !== null || !redactPreviewed}
               reason={!redactOutput ? t("redactChooseOutputFirst") : undefined}
             >
               {redactBusy === "write" ? <Spinner /> : null} {t("commonConfirm")}

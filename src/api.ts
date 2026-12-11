@@ -393,6 +393,9 @@ export interface DocumentContent {
   content: string;
   hash: string;
   truncated: boolean;
+  /** True when content is partial (over the read cap) or lossy
+   * (not valid UTF-8): never write it back over the file. */
+  read_only: boolean;
 }
 
 export interface MergeRequest {
@@ -979,6 +982,9 @@ export interface MailMergeRequest {
   css_path?: string | null;
   pdf_preset?: string | null;
   pdf_standard?: string | null;
+  /** Copied from the preview result; the writing run refuses when
+   * the template/data contents changed since the preview. */
+  preview_fingerprint?: string | null;
 }
 
 export interface MailMergeFile {
@@ -1007,6 +1013,8 @@ export interface MailMergeResult {
   exit_code: number | null;
   truncated_stdout: boolean;
   truncated_stderr: boolean;
+  /** Fingerprint of the previewed input contents + options. */
+  input_fingerprint: string;
 }
 
 
@@ -1252,7 +1260,13 @@ export const api = {
 
   /* --- Phase 2: editor --- */
   getDocument: (path: string) => invoke<DocumentContent>("get_document", { path }),
-  saveDocument: (path: string, content: string) => invoke<string>("save_document", { path, content }),
+  /** `expectedHash` is the hash from load/last save; the backend
+   * refuses when the file changed on disk since (no clobber). */
+  saveDocument: (path: string, content: string, expectedHash: string) =>
+    invoke<string>("save_document", { path, content, expectedHash }),
+  /** Plain export write to a user-picked target (save-dialog consent). */
+  writeTextFile: (path: string, content: string) =>
+    invoke<string>("write_text_file", { path, content }),
   renderMarkdownText: (
     text: string,
     from_format: string,
@@ -1473,6 +1487,12 @@ let errorDict: Dict = en;
 
 export function setErrorLanguage(lang: Language): void {
   errorDict = lang === "ar" ? ar : en;
+}
+
+/** Localised message for a job's stored error string (FE-14):
+ * job errors go through the same localisation as invoke errors. */
+export function jobErrorMessage(error: string | null | undefined): string {
+  return error ? errMessage(error) : "";
 }
 
 /** Human-readable, localised error message from an unknown thrown value. */
