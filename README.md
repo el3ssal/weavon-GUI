@@ -14,7 +14,7 @@ interface, in English and Arabic (RTL).
 > jobs succeeding in History, the global hotkey active, Tesseract
 > detected (Arabic tessdata not yet installed), and the AI review working
 > with a real provider key. **The first public release, v0.1.0, was
-> published on 2026-12-10 on GitHub Releases.** It is unsigned, so
+> published on 2026-12-11 on GitHub Releases.** It is unsigned, so
 > Windows SmartScreen warns on first run — see Install below. The
 > repository is public.
 > See `docs/IMPLEMENTATION_PLAN.md` and `IMPLEMENTATION_TRACKER.md` for the
@@ -195,9 +195,10 @@ Download from
    warns that the publisher is unknown — click *More info* →
    *Run anyway*. That warning is expected for this release; it does not
    by itself mean the file is malicious, which is why the SHA-256 check
-   above matters. Code signing is planned via a SignPath Foundation
-   application now that the first release is published (acceptance is
-   theirs to decide; nothing is signed yet).
+   above matters. weavon-GUI uses the SignPath Foundation for code
+   signing of future releases — see the Code signing policy below
+   (the application is in progress, acceptance is theirs to decide,
+   and v0.1.0 itself is unsigned).
 4. If WebView2 is missing, the installer downloads it on demand
    (internet required).
 5. Launch **weavon-GUI** from the Start menu. The Weavon engine is bundled
@@ -216,6 +217,25 @@ beside it instead of AppData; a read-only folder falls back to AppData
 with a visible warning. The WebView2 runtime itself is not bundled and
 must already exist on the machine. Full details and limits:
 [docs/PORTABLE.md](docs/PORTABLE.md).
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+
+Only release artifacts built automatically by GitHub Actions from tagged commits of this public repository are submitted for signing. Locally built binaries are never signed. Every signing request is manually approved before release.
+
+**Team roles**
+- Authors (committers): Ahmed Ashraf Elassal — https://github.com/el3ssal
+- Reviewers: Ahmed Ashraf Elassal (all external contributions are reviewed by the maintainer before merging)
+- Approvers: Ahmed Ashraf Elassal (sole approver for signing requests)
+
+All team members use multi-factor authentication for both GitHub and SignPath access.
+
+**Bundled components:** the installer includes the unmodified, unsigned [Weavon](https://github.com/weavon/weavon) engine binary (MIT OR Apache-2.0), pinned and SHA-256-verified in CI. It is an upstream open-source component and is not signed under this project's subscription. The Microsoft Edge WebView2 runtime is not bundled; the installer downloads it from Microsoft on demand if missing.
+
+**Privacy policy:** This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. Optional AI features send only the text the user submits, to the endpoint the user configured, using the user's own API key. The optional OCR feature uses a locally installed Tesseract and sends nothing anywhere.
+
+**Verifying downloads:** signed releases show publisher "SignPath Foundation". SHA-256 checksums are published with every release in `SHA256SUMS.txt`.
 
 ## Stack
 
