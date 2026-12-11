@@ -14,7 +14,9 @@ interface, in English and Arabic (RTL).
 > jobs succeeding in History, the global hotkey active, Tesseract
 > detected (Arabic tessdata not yet installed), and the AI review working
 > with a real provider key. **The first public release, v0.1.0, was
-> published on 2026-12-11 on GitHub Releases.** It is unsigned, so
+> published on 2026-12-11 on GitHub Releases, followed the same day
+> by v0.1.1 with security and data-loss fixes from a full audit.**
+> It is unsigned, so
 > Windows SmartScreen warns on first run — see Install below. The
 > repository is public.
 > See `docs/IMPLEMENTATION_PLAN.md` and `ROADMAP.md` for the plan and
@@ -201,14 +203,14 @@ Download from
    no installation.
 2. Verify the download: compare its SHA-256 against `SHA256SUMS.txt`
    attached to the release.
-3. Run the installer. **v0.1.0 is unsigned**, so Windows SmartScreen
+3. Run the installer. **v0.1.1 is unsigned**, so Windows SmartScreen
    warns that the publisher is unknown — click *More info* →
    *Run anyway*. That warning is expected for this release; it does not
    by itself mean the file is malicious, which is why the SHA-256 check
    above matters. weavon-GUI uses the SignPath Foundation for code
    signing of future releases — see the Code signing policy below
    (the application is in progress, acceptance is theirs to decide,
-   and v0.1.0 itself is unsigned).
+   and v0.1.1 itself is unsigned).
 4. If WebView2 is missing, the installer downloads it on demand
    (internet required).
 5. Launch **weavon-GUI** from the Start menu. The Weavon engine is bundled

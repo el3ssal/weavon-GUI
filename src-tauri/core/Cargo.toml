@@ -1,6 +1,6 @@
 [package]
 name = "weavon_gui_core"
-version = "0.1.0"
+version = "0.1.1"
 description = "Platform-neutral core for weavon-GUI: engine adapter, capability registry, job manager, SQLite store"
 authors = ["Ahmed Ashraf Elassal"]
 edition = "2024"

@@ -4614,7 +4614,7 @@ dependencies = [
 
 [[package]]
 name = "weavon-gui"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -4630,7 +4630,7 @@ dependencies = [
 
 [[package]]
 name = "weavon_gui_core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "flate2",
  "keyring",
