@@ -37,6 +37,11 @@ permissions:
   contents: read
   actions: read
 
+# Cancel superseded PR runs; never cancel main/dispatch builds.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 # First Windows build succeeded 2026-12-06 (run #2, commit 0324376), so the
 # `push` trigger is restored: every push to main runs the full Windows
 # build. No releases are published from here.
@@ -58,6 +63,7 @@ jobs:
   windows:
     name: Build Windows (.exe + .msi + portable zip)
     runs-on: windows-latest
+    timeout-minutes: 60
     defaults:
       run:
         shell: pwsh
@@ -72,6 +78,25 @@ jobs:
           git remote add origin "https://github.com/${{ github.repository }}.git"
           git fetch --depth=1 origin ${{ github.sha }}
           git checkout FETCH_HEAD
+
+      # The app version is duplicated in four files; fail fast if they drift.
+      - name: Check version consistency
+        run: |
+          $pkg = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $tauri = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          function Get-CargoVersion($path) {
+            foreach ($line in Get-Content $path) {
+              if ($line -match '^version\s*=\s*"([^"]+)"') { return $Matches[1] }
+            }
+            throw "no version found in $path"
+          }
+          $app = Get-CargoVersion src-tauri/Cargo.toml
+          $core = Get-CargoVersion src-tauri/core/Cargo.toml
+          $all = @($pkg, $tauri, $app, $core) | Select-Object -Unique
+          if ($all.Count -ne 1) {
+            throw "version mismatch: package.json=$pkg tauri.conf.json=$tauri src-tauri/Cargo.toml=$app core/Cargo.toml=$core"
+          }
+          Write-Host "version consistent: $pkg"
 
       - name: Setup Node.js
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
@@ -92,6 +117,11 @@ jobs:
       # would drop reproducible dependency versions.
       - name: Install frontend dependencies
         run: npm ci
+
+      # Vulnerability scan (npm): fail on high/critical advisories in the
+      # locked dependency tree.
+      - name: Vulnerability scan (npm audit)
+        run: npm audit --audit-level=high
 
       - name: Frontend typecheck + build
         run: npm run build
@@ -155,21 +185,21 @@ jobs:
       # root; every crate in Cargo.lock is covered (see
       # THIRD_PARTY_NOTICES.md for the generated report). The tool version
       # is pinned; bump it deliberately, never to floating latest.
-      - name: License check (cargo-deny)
+      - name: License + advisory check (cargo-deny)
         run: |
           cargo install cargo-deny --version 0.22.3 --locked
           Set-Location src-tauri
-          cargo deny check licenses
+          cargo deny check licenses advisories
 
       - name: Rust formatting
         run: cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
       - name: Rust clippy
-        run: cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+        run: cargo clippy --workspace --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 
       # --locked: fail if Cargo.lock is out of date with Cargo.toml, so CI
       # uses exactly the pinned versions (the lockfile is committed).
       - name: Rust tests
-        run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+        run: cargo test --workspace --locked --manifest-path src-tauri/Cargo.toml
 
       - name: Build Tauri app (NSIS + MSI)
         run: npm run tauri build
@@ -253,19 +283,34 @@ jobs:
           }
           Write-Host "portable zip verified: $($zip.Name) sha256=$actual"
 
+      # SHA-256 checksums for the installers, generated in-workflow and
+      # uploaded alongside them (audit CI-3; the portable zip already
+      # gets its own .sha256 above).
+      - name: Checksum Windows installers
+        run: |
+          foreach ($f in Get-ChildItem src-tauri/target/release/bundle/nsis/*.exe, src-tauri/target/release/bundle/msi/*.msi) {
+            $hash = (Get-FileHash -Path $f.FullName -Algorithm SHA256).Hash.ToLower()
+            "$hash  $($f.Name)" | Set-Content "$($f.FullName).sha256" -Encoding ascii
+            Write-Host "$($f.Name) sha256=$hash"
+          }
+
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: weavon-GUI-windows
+          retention-days: 14
           path: |
             src-tauri/target/release/bundle/nsis/*.exe
             src-tauri/target/release/bundle/msi/*.msi
+            src-tauri/target/release/bundle/nsis/*.exe.sha256
+            src-tauri/target/release/bundle/msi/*.msi.sha256
           if-no-files-found: error
 
       - name: Upload portable artifact
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: weavon-GUI-portable-windows
+          retention-days: 14
           path: |
             portable-artifact/*.zip
             portable-artifact/*.zip.sha256
