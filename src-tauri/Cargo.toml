@@ -4,7 +4,7 @@ resolver = "2"
 
 [package]
 name = "weavon-gui"
-version = "0.1.0"
+version = "0.1.1"
 description = "weavon-GUI — a polished document workspace wrapping the Weavon engine"
 authors = ["Ahmed Ashraf Elassal"]
 edition = "2024"

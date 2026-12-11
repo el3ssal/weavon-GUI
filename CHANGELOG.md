@@ -3,12 +3,48 @@
 All notable changes to weavon-GUI are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-> **v0.1.0 is the first public release (2026-12-11).** It is unsigned;
-> the NSIS installer (`.exe`), MSI installer (`.msi`), portable zip
-> (`weavon-GUI-0.1.0-portable-windows-x64.zip`) and `SHA256SUMS.txt` are
-> published on GitHub Releases.
+> **v0.1.1 (2026-12-11)** is the current release, following the first
+> public release v0.1.0 (same day). It is unsigned; the NSIS installer
+> (`.exe`), MSI installer (`.msi`), portable zip and `SHA256SUMS.txt`
+> are published on GitHub Releases.
 
 ## [Unreleased]
+
+## [0.1.1] - 2026-12-11
+
+Security and data-loss fix release from a full line-by-line repository
+audit (151 findings; confirmed issues fixed in PRs #60, #62, #63, #71).
+Still unsigned — Windows SmartScreen warns on first run; verify the
+SHA-256 against `SHA256SUMS.txt`. A SignPath Foundation code-signing
+application has been submitted; acceptance is pending and not
+guaranteed, so this release is not signed.
+
+### Fixed — audit high-severity holes
+
+- Editor data loss: truncated/lossy documents open read-only, saves
+  are hash-guarded, unsaved edits prompt before being discarded.
+- Consent bypasses closed: chart external-data consent can no longer
+  be bypassed via nested fences; project-trust review can no longer
+  be bypassed and grants are bound to the inspected SHA-256;
+  stale-preview writes in Inspect / Mail Merge / AI / Workflows are
+  blocked by fingerprints and re-consent.
+- Sanitize no longer leaves executable payloads; repository
+  packaging no longer includes secret files; watch-mode argv gate,
+  live-preview URL trust, PDF indirect Length handling, and an
+  Arabic job-log panic are fixed.
+- Convert output collisions, workflow step destruction, capped
+  streaming reads, and a dead opener capability (narrow URL scope)
+  are fixed.
+
+### Fixed — CI gates and dependencies
+
+- Windows CI now runs the core test suite and clippy across the
+  workspace, npm audit, cargo-deny license/advisory checks,
+  version-consistency check, installer checksums, timeout and
+  concurrency cancellation.
+- Dependency updates clearing published advisories: serde /
+  serde_core / serde_derive 1.0.230 (off a yanked release),
+  serde_json 1.0.157, rusqlite 0.41 (bundled SQLite 3.54.1).
 
 ### Fixed — documentation & supply-chain audit (2026-12-11)
 
