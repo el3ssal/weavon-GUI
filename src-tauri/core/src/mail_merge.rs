@@ -657,9 +657,12 @@ mod tests {
         // The real run preparation creates it.
         let prepared = prepare_mail_merge_request(&request, true).unwrap();
         assert!(out_dir.is_dir());
+        // The prepared path has the Windows verbatim prefix
+        // stripped (security::strip_verbatim_prefix); compare
+        // canonical forms so both sides match on every platform.
         assert_eq!(
-            prepared.output_dir,
-            out_dir.canonicalize().unwrap().display().to_string()
+            Path::new(&prepared.output_dir).canonicalize().unwrap(),
+            out_dir.canonicalize().unwrap()
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

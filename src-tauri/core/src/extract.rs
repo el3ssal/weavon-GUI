@@ -741,13 +741,17 @@ mod tests {
 
     #[test]
     fn helper_args_are_strict() {
+        // The parser requires the tesseract path to be an existing
+        // file; the test binary itself is one on every platform
+        // ("/bin/sh" does not exist on Windows).
+        let existing = std::env::current_exe().unwrap().display().to_string();
         let good: Vec<String> = [
             "weavon-gui",
             "--weavon-ocr-page",
             "--lang",
             "ara+eng",
             "--tesseract",
-            "/bin/sh", // exists; shape check only
+            existing.as_str(),
         ]
         .iter()
         .map(|s| s.to_string())
@@ -762,7 +766,7 @@ mod tests {
                 "--lang",
                 "ara;rm",
                 "--tesseract",
-                "/bin/sh",
+                existing.as_str(),
             ],
             vec![
                 "weavon-gui",
@@ -778,7 +782,7 @@ mod tests {
                 "--lang",
                 "ara",
                 "--tesseract",
-                "/bin/sh",
+                existing.as_str(),
                 "extra",
             ],
         ] {

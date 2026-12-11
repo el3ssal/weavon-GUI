@@ -1446,7 +1446,12 @@ unknown-thing: 1
         assert!(prepared.argv.contains(&"--trust-config".to_string()));
         assert!(prepared.argv.contains(&"--target=pdf,epub".to_string()));
         assert!(!prepared.argv.iter().any(|a| a == "--no-config"));
-        assert_eq!(prepared.cwd, dir.path().canonicalize().unwrap());
+        // prepared.cwd has the Windows verbatim prefix stripped;
+        // compare canonical forms (same directory, both sides).
+        assert_eq!(
+            prepared.cwd.canonicalize().unwrap(),
+            dir.path().canonicalize().unwrap()
+        );
     }
 
     #[test]

@@ -285,6 +285,13 @@ mod tests {
                 .starts_with("https://raw.githubusercontent.com/google/fonts/")
         );
         assert!(status.download_url.ends_with("/DroidNaskh-Regular.ttf"));
-        assert_eq!(status.font_path, "/tmp/data/fonts/DroidNaskh-Regular.ttf");
+        // Built with join, so the separator is the platform's own.
+        assert_eq!(
+            status.font_path,
+            Path::new("/tmp/data/fonts")
+                .join("DroidNaskh-Regular.ttf")
+                .display()
+                .to_string()
+        );
     }
 }

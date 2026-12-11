@@ -941,6 +941,9 @@ mod tests {
                 .map(|a| a.to_string_lossy().into_owned())
                 .collect::<Vec<_>>()
         };
+        // set_data_dir absolutizes: on Windows "/tmp/app-data" gains
+        // a drive letter and backslashes, so expect the stored form.
+        let expected = format!("--data-dir={}", engine.data_dir().unwrap().display());
         for base in [
             vec!["in.md", "-t", "pdf", "-o", "out.pdf"],
             vec!["convert", "in.md", "-t", "pdf", "-o", "out.pdf"],
@@ -948,10 +951,7 @@ mod tests {
         ] {
             let argv: Vec<String> = base.iter().map(|s| s.to_string()).collect();
             let cmd = engine.command(&argv).unwrap();
-            assert!(
-                args_of(&cmd).contains(&"--data-dir=/tmp/app-data".to_string()),
-                "{base:?}"
-            );
+            assert!(args_of(&cmd).contains(&expected), "{base:?}");
         }
         for base in [
             vec!["chunk", "in.md", "-o", "out.jsonl"],
@@ -967,10 +967,7 @@ mod tests {
             );
         }
         // Clones share the data dir (worker + synchronous ops).
-        assert_eq!(
-            engine.clone().data_dir(),
-            Some(PathBuf::from("/tmp/app-data"))
-        );
+        assert_eq!(engine.clone().data_dir(), engine.data_dir());
     }
 
     #[test]
