@@ -42,7 +42,7 @@ original weavon-GUI code. Everything listed below keeps its own license.
   `src-tauri/tauri.conf.json`. The portable zip carries the same license
   files next to the executable.
 
-## Direct dependencies (resolved versions, 2026-12-06; global-shortcut + single-instance plugins and ureq added 2026-12-08)
+## Direct dependencies (resolved versions, 2026-12-06; global-shortcut + single-instance plugins and ureq added 2026-12-08; autostart plugin added 2026-12-10)
 
 Versions below are the exact resolved versions from `package-lock.json` /
 `src-tauri/Cargo.lock` (both committed). The full transitive lists follow.
@@ -96,25 +96,40 @@ Versions below are the exact resolved versions from `package-lock.json` /
 - **GitHub Actions (CI, SHA-pinned, all MIT)** — `actions/checkout@v5`,
   `actions/setup-node@v6`, `dtolnay/rust-toolchain@stable`,
   `actions/upload-artifact@v6` (see `.github/workflows/windows.yml`).
-- **Placeholder icons** — `src-tauri/icons/icons.b64.json` holds the
-  default Tauri template icons (the Tauri logo), placeholders until custom
-  weavon-GUI branding is designed. Do not ship a public release with
-  another project's logo as the app icon; see
-  `docs/LICENSE_RECOMMENDATION.md`.
-- **Stock template SVGs** — `public/tauri.svg` (Tauri logo),
-  `public/vite.svg` (Vite logo, used as the favicon), `src/assets/react.svg`
-  (React logo). `tauri.svg` and `react.svg` are unused scaffold leftovers.
+- **App icons / logo** — original weavon-GUI artwork (slate-blue document
+  mark), generated into `src-tauri/icons/` from
+  `src-tauri/icons/icons.b64.json`; `public/favicon.svg` is the same mark.
+  `src/assets/react.svg` (React logo, MIT) is an unused scaffold leftover.
 - **Fonts** — none bundled. Design docs name system fonts as references
-  only.
+  only. One font is downloaded at runtime on explicit user consent (see
+  Runtime-downloaded / user-installed components below).
 - **Fixtures** — `fixtures/*.md` are original test documents written for
   this project.
 
-## Complete transitive dependency lists (generated 2026-12-06; Rust list regenerated 2026-12-08 for the global-hotkey plugin and ureq)
+## Runtime-downloaded / user-installed components (not bundled)
+
+- **DroidNaskh-Regular.ttf** (Apache-2.0, from google/fonts) — the Arabic
+  font for PDF output. Not bundled: downloaded only after explicit user
+  consent in Settings → "Arabic font for PDF" (commit-pinned
+  `raw.githubusercontent.com/google/fonts` URL, SHA-256 verified by the
+  engine before install; an offline folder alternative exists), or
+  installed by the engine's `setup --fonts arabic`. See
+  `docs/ENGINE_PIN.md`.
+- **reveal.js** (MIT) — loaded from unpkg in the user's browser for the
+  Live slides preview, only after a per-start acknowledgement. Not
+  bundled or redistributed. See `docs/LIVE_WATCH_PREVIEW.md`.
+- **Tesseract OCR** (Apache-2.0) — never bundled; the OCR page guides the
+  user to install it themselves (winget / UB-Mannheim installer) and
+  drives the local binary. See `docs/OCR.md`.
+- **Microsoft Edge WebView2 runtime** — not bundled; the installer
+  downloads Microsoft's Evergreen bootstrapper on demand if missing.
+
+## Complete transitive dependency lists (generated 2026-12-06; Rust list regenerated 2026-12-08 for the global-hotkey plugin and ureq; autostart-plugin crates added 2026-12-11)
 
 Generated from the lockfiles, not hand-curated:
 
 - Rust: `cargo metadata --format-version 1 --locked` over
-  `src-tauri/Cargo.lock` — **496 crates.io packages** (plus the 2 local
+  `src-tauri/Cargo.lock` — **506 crates.io packages** (plus the 2 local
   workspace crates `weavon-gui` and `weavon_gui_core`, MIT OR Apache-2.0).
   License expressions are the SPDX expressions published by each crate.
 - npm: `package-lock.json` (v3) — **65 packages**. License strings are the
@@ -126,7 +141,7 @@ Generated from the lockfiles, not hand-curated:
 
 ### Rust crates by license
 
-### MIT OR Apache-2.0 — 215
+### MIT OR Apache-2.0 — 217
 - ahash 0.8.16
 - android_system_properties 0.1.7
 - anyhow 1.0.105
@@ -157,6 +172,7 @@ Generated from the lockfiles, not hand-curated:
 - crypto-common 0.2.2
 - deranged 0.5.9
 - digest 0.11.3
+- dirs 6.0.0
 - dirs 7.0.0
 - dirs-sys 0.5.0
 - displaydoc 0.2.7
@@ -315,6 +331,7 @@ Generated from the lockfiles, not hand-curated:
 - windows-link 0.101.0
 - windows-link 0.2.1
 - windows-numerics 0.3.1
+- windows-registry 0.6.1
 - windows-result 0.4.1
 - windows-strings 0.5.1
 - windows-sys 0.101.0
@@ -343,15 +360,17 @@ Generated from the lockfiles, not hand-curated:
 - x11rb 0.13.2
 - x11rb-protocol 0.13.2
 
-### MIT — 114
+### MIT — 119
 - atk 0.19.0
 - atk-sys 0.19.0
+- auto-launch 0.6.1
 - block2 0.6.2
 - bytes 1.12.2
 - cairo-rs 0.22.11
 - cairo-sys-rs 0.22.9
 - cargo_metadata 0.23.1
 - cfb 0.14.0
+- cfg_aliases 0.2.2
 - combine 4.6.9
 - darling 0.24.1
 - darling_core 0.24.1
@@ -394,11 +413,13 @@ Generated from the lockfiles, not hand-curated:
 - memoffset 0.9.1
 - mio 1.2.5
 - new_debug_unreachable 1.0.6
+- nix 0.31.4
 - objc2 0.6.5
 - objc2-encode 4.1.0
 - objc2-foundation 0.3.2
 - open 5.4.5
 - openssl-sys 0.9.118
+- os_info 3.15.0
 - pango 0.22.9
 - pango-sys 0.22.11
 - phf 0.14.0
@@ -420,6 +441,7 @@ Generated from the lockfiles, not hand-curated:
 - schemars_derive 0.8.22
 - simd-adler32 0.3.10
 - slab 0.4.12
+- smappservice-rs 0.1.3
 - soup3 0.9.0
 - soup3-sys 0.9.0
 - strsim 0.11.1
@@ -459,7 +481,7 @@ Generated from the lockfiles, not hand-curated:
 - zvariant_derive 5.15.1
 - zvariant_utils 4.2.0
 
-### Apache-2.0 OR MIT — 57
+### Apache-2.0 OR MIT — 58
 - async-channel 2.5.0
 - async-executor 1.14.1
 - async-io 2.6.0
@@ -503,6 +525,7 @@ Generated from the lockfiles, not hand-curated:
 - tauri-codegen 2.8.0
 - tauri-macros 2.8.0
 - tauri-plugin 2.8.0
+- tauri-plugin-autostart 2.7.0
 - tauri-plugin-dialog 2.9.0
 - tauri-plugin-fs 2.8.0
 - tauri-plugin-global-shortcut 2.4.1
@@ -518,7 +541,7 @@ Generated from the lockfiles, not hand-curated:
 - wry 0.58.2
 - zeroize 1.9.2
 
-### Zlib OR Apache-2.0 OR MIT — 18
+### Zlib OR Apache-2.0 OR MIT — 20
 - bytemuck 1.25.2
 - dispatch2 0.3.1
 - objc2-app-kit 0.3.2
@@ -532,6 +555,8 @@ Generated from the lockfiles, not hand-curated:
 - objc2-exception-helper 0.1.1
 - objc2-io-surface 0.3.2
 - objc2-quartz-core 0.3.2
+- objc2-security 0.3.2
+- objc2-service-management 0.3.2
 - objc2-ui-kit 0.3.2
 - objc2-uniform-type-identifiers 0.3.2
 - objc2-user-notifications 0.3.2
@@ -793,11 +818,20 @@ Generated from the lockfiles, not hand-curated:
 
 ## Regenerating this file
 
+Everything needed is in this repository:
+
 1. `cargo deny check licenses` from `src-tauri/` — must print
    `licenses ok`. If it fails, a new license landed: update `deny.toml`
-   deliberately and re-run this generator.
-2. Re-export the inventories into
-   `~/workspace/goals/weavon-gui-windows-document-workspace/hidden_files/`:
-   `cargo metadata` → `rust-licenses.json`, `package-lock.json` →
-   `npm-licenses.json` (see `generate-notices.py` header).
-3. Run this generator and review the diff before committing.
+   deliberately and regenerate the lists below.
+2. Export the Rust inventory and regenerate both transitive lists:
+
+   ```bash
+   cargo metadata --format-version 1 --locked \
+       --manifest-path src-tauri/Cargo.toml > /tmp/cargo-metadata.json
+   python3 scripts/generate-notices.py /tmp/cargo-metadata.json
+   ```
+
+   The script prints the "Rust crates by license" and "npm packages by
+   license" sections (npm is read from `package-lock.json`); paste them
+   over the corresponding sections above, update the package counts in
+   the section intro, and review the diff before committing.

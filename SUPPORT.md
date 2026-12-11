@@ -18,7 +18,7 @@
 
 ## What is supported
 
-- The latest published release only (once releases exist). Pre-release CI
+- The latest published release only (currently v0.1.0). Pre-release CI
   artifacts from `main` are development builds and are not supported.
 - Windows 10/11 64-bit. Linux/macOS builds are not provided.
 - The bundled Weavon v0.3.0 engine. Other engine versions are not supported.
@@ -33,5 +33,5 @@
 
 ## Project status
 
-The project is in active development and has not published a release yet.
+The project is in active development; v0.1.0 was published on 2026-12-11.
 Response times are best-effort; the maintainer is a full-time student.

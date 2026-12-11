@@ -1,0 +1,23 @@
+# Dependabot version updates (audit CI-2/CI-7): keeps the pinned
+# dependencies from silently ageing. GitHub Actions are pinned by full
+# commit SHA in the workflow; Dependabot proposes SHA bumps as PRs.
+# Every PR still has to pass the Windows CI check before merging.
+# Note: Dependabot *alerts* / security updates are separate repository
+# Settings toggles (owner action); this file only schedules version PRs.
+version: 2
+updates:
+  - package-ecosystem: "cargo"
+    directory: "/src-tauri"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5

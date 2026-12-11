@@ -129,7 +129,7 @@ Steps, from the repo root, once the toolchain in
 
 ```sh
 cd weavon-GUI
-cargo tauri android init
+npm run tauri -- android init
 ```
 
 This generates `src-tauri/gen/android/` (a Gradle project) from
@@ -140,8 +140,8 @@ it would reset local edits (notably `MainActivity.kt`).
 Then:
 
 ```sh
-cargo tauri android dev      # run on a connected device / emulator
-cargo tauri android build --apk --target aarch64   # debug APK, one ABI
+npm run tauri -- android dev      # run on a connected device / emulator
+npm run tauri -- android build --apk --target aarch64   # debug APK, one ABI
 ```
 
 **Do not add Android-specific keys to `tauri.conf.json` by hand**

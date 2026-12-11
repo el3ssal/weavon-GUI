@@ -5,8 +5,8 @@ open-source Windows document workspace built around the upstream Weavon engine
 (https://github.com/weavon/weavon). It is not affiliated with or endorsed by
 the upstream Weavon maintainers.
 
-> **Status:** the repository is public. These guidelines apply now; the first
-> public release is still being prepared.
+> **Status:** the repository is public and v0.1.0 was published on
+> 2026-12-11. These guidelines apply now.
 
 ## How to contribute
 
@@ -36,11 +36,11 @@ the upstream Weavon maintainers.
 ## Checks (must pass)
 
 ```bash
-npm run build                      # tsc + vite build
+npm run build                      # contract check + frontend tests + tsc + vite build
 CARGO_BUILD_JOBS=1 cargo test -p weavon_gui_core --locked \
   --manifest-path src-tauri/Cargo.toml -- --test-threads=1
-cargo clippy -p weavon_gui_core --locked --all-targets \
-  --manifest-path src-tauri/Cargo.toml   # 0 warnings
+cargo clippy --locked --manifest-path src-tauri/Cargo.toml \
+  --all-targets -- -D warnings    # exactly as CI runs it (whole workspace)
 cargo fmt --all --check --manifest-path src-tauri/Cargo.toml
 ```
 
@@ -57,8 +57,9 @@ not complete until CI is green.
   `invoke` calls from pages. Every page needs empty / loading / error /
   disabled / success states. No dead buttons.
 - i18n: every user-visible string needs both `en` and `ar` keys; respect RTL.
-- Design: follow the tokens in `docs/DESIGN_REFERENCES.md` (dark `#17171A` /
-  light `#FAFAF8`, violet-indigo accent). No generic admin-dashboard styling.
+- Design: follow the tokens in `src/styles/tokens.css` (the source of
+  truth; `docs/DESIGN_REFERENCES.md` is the historical design record).
+  No generic admin-dashboard styling.
 - No secrets, tokens, or API keys in code, tests, fixtures, or logs. AI
   provider keys belong in the OS keyring only.
 - Never claim a feature works unless you tested it. GUI behaviour can only be

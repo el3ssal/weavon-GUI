@@ -22,7 +22,9 @@
 | Require approvals | **0 while solo** (see note) | Ahmed is currently the only maintainer. GitHub does not count self-approval, so requiring 1 approval would make his own PRs unmergeable. Set to 0 now; raise to 1 when a second maintainer exists. |
 | Dismiss stale pull request approvals when new commits are pushed | On | A review must cover the final code, not an earlier version. |
 | Require review from Code owners | On | `.github/CODEOWNERS` lists `@el3ssal` for all paths, so every PR requests his review. |
-| Require status checks to pass before merging | **On** — check: `Build Windows (.exe + .msi)` | The Windows build is the only compile check for the Tauri app crate. A PR must not merge with a broken Windows build. (The check name is the job name in `.github/workflows/windows.yml`.) |
+| Require status checks to pass before merging | **On** — check: `Build Windows (.exe + .msi + portable zip)` | The Windows build is the only compile check for the Tauri app crate. A PR must not merge with a broken Windows build. (The check name is the job name in `.github/workflows/windows.yml`;
+corrected 2026-12-11 — verify the live rule in Settings → Branches
+uses exactly this name.) |
 | Require branches to be up to date before merging | On | Merging only code that was tested against the latest `main`. |
 | Require conversation resolution before merging | On | Review comments cannot be left unanswered. |
 | Require signed commits | **Off for now** | Ahmed pushes from his PC without signing set up; enabling this would block his pushes. Revisit if he sets up commit signing. |
@@ -44,7 +46,7 @@
 ## After enabling
 
 1. Verify the rule appears on the Branches settings page and shows the
-   `Build Windows (.exe + .msi)` status check as required.
+   `Build Windows (.exe + .msi + portable zip)` status check as required.
 2. Test it once: open a trivial PR from a feature branch and confirm merging
    is blocked until the Windows check is green.
 3. Record the date enabled in `IMPLEMENTATION_TRACKER.md`.

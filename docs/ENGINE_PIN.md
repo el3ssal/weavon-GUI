@@ -25,7 +25,10 @@ setup, not committed) has SHA-256
 
 - **Dev (Linux):** fetched by `scripts/fetch-engine.sh` into
   `src-tauri/binaries/` (see its README). The adapter resolves the engine
-  as: `WEAVON_GUI_ENGINE_PATH` env var → sidecar matching the host triple →
+  as: `WEAVON_GUI_ENGINE_PATH` env var → `weavon.exe`/`weavon` next to the
+  app executable (the installed/portable sidecar name, triple suffix
+  stripped) → sidecar matching the host triple (next to the exe, in
+  `resources/binaries/`, or in a dev checkout's `src-tauri/binaries/`) →
   `weavon` on `PATH`.
 - **Windows packaging:** the GitHub Actions workflow (`.github/workflows/windows.yml`)
   downloads the pinned Windows zip from the release, verifies its SHA-256
@@ -51,7 +54,7 @@ setup, not committed) has SHA-256
   `--list-output-formats`: **83** formats (unchanged).
 - All allowlisted flags from the v0.2.0 pin are still present in the
   v0.3.0 `--help-all` / subcommand help surface. The allowlist is now
-  **94 long flags + 7 short flags + 5 forbidden**: 66 long flags as of
+  **98 long flags + 7 short flags + 5 forbidden**: 66 long flags as of
   the v0.3.0 bump, plus `--dry-run` and `--scrub-metadata` added
   2026-12-10 (A1) after live verification — `metadata.rs` had been
   running them outside the allowlist — plus `--fonts`,
@@ -69,7 +72,10 @@ setup, not committed) has SHA-256
   `--verbose` and `--trust-config` added 2026-12-10 (item 10,
   project build; `--trust-config` left the forbidden list as a
   build-category-only flag gated on a recorded, content-bound
-  trust grant — see below),
+  trust grant — see below), plus `--interval` and `--port` added
+  2026-12-10 (item 11, live watch/preview; both value-restricted),
+  plus `--resolve-citations` and `--citations-lockfile` added
+  2026-12-10 (item 12, deep citeproc; value-restricted),
   all after live verification (see below).
   Value-bearing flags are restricted: `--compat=native` only,
   `--pdf-engine=embedded` only, `--diagnostics=json|sarif` only (the
@@ -86,8 +92,9 @@ setup, not committed) has SHA-256
   `--self-contained` bare or `=true` only.
 - Subcommands now grouped under category headers in `--help`
   (Convert / Check and compare / AI and retrieval / Project and setup /
-  Servers). New since v0.2.0: `merge` (mail merge), `audit`
-  (loss reporting), `setup`, `completions`, `git-setup`. The capability
+  Servers). New since v0.2.0: `merge` (mail merge) and `audit`
+  (loss reporting) — `setup`, `completions` and `git-setup` already
+  existed in v0.2.0. The capability
   parser skips category headers.
 - `doctor` output reworded (mode/lua/server lines added); the
   `pdf engines:` section and `embedded: built-in (pure Rust)` are unchanged.
@@ -245,9 +252,13 @@ PDF-only, duplicates and `--jobs` refused. Merge rejects
 (exit 6, verified live), so hardening appends `--compat=native`
 only and offline rides on `WEAVON_OFFLINE=1`; the app-data Arabic
 font pack therefore does not reach mail-merge PDFs.
+Live (item 11): `--interval=<50..60000>` (watch), `--port=0` only
+(preview; `--open` is never passed).
+Citeproc (item 12): `--resolve-citations=lockfile|update`,
+`--citations-lockfile=<absolute .json>`.
 Informational: `--list-input-formats`, `--list-output-formats`,
 `--version`, `--help`. Short: `-f -t -o -s -w -j -h`.
-Total: 94 long + 7 short; source of truth is `ALLOWED_LONG_FLAGS` /
+Total: 98 long + 7 short; source of truth is `ALLOWED_LONG_FLAGS` /
 `ALLOWED_SHORT_FLAGS` / `FORBIDDEN_FLAGS` in
 `src-tauri/core/src/security.rs`.
 **Forbidden:** `--filter`, `--lua-filter` (no auto-run of untrusted code),
@@ -301,7 +312,7 @@ then re-verify; a partial bump breaks CI or the version gate:
 4. This file, `README.md` (engine pin + hashes), and
    `THIRD_PARTY_NOTICES.md` (version, hashes, Pandoc-compat note).
 5. Re-verify against the new binary, live: `--version` shape, format
-   list counts, every allowlisted flag still exists (79 long + 7 short),
+   list counts, every allowlisted flag still exists (98 long + 7 short),
    the hardening matrix above per command, diagnostics JSON shape and
    stream, exit codes the parsers rely on (lint 0/1, usage errors),
    and the parsers (inspect `--json`, lint diagnostics, diff `--stats`,

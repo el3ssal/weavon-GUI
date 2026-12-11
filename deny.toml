@@ -5,7 +5,8 @@
 # The allow-list is exclusive: any license NOT listed here fails the check,
 # which is how GPL/AGPL/LGPL-only and unlicensed crates are denied (they are
 # not in the list). The list below covers exactly the licenses found by the
-# generated report on 2026-12-06 (see THIRD_PARTY_NOTICES.md). A new license
+# generated report on 2026-12-06, re-verified against the lockfile
+# inventory on 2026-12-11 (see THIRD_PARTY_NOTICES.md). A new license
 # may only land by editing this file deliberately, with a THIRD_PARTY_NOTICES.md
 # update in the same PR.
 #
@@ -41,3 +42,25 @@ allow = [
 # LICENSE-APACHE at the repo root); nothing private is in the tree.
 [licenses.private]
 ignore = false
+
+# Advisory / ban / source policy (audit CI-2). NOTE: CI currently runs
+# `cargo deny check licenses` only; these sections take effect when the
+# workflow step is widened to `cargo deny check` (workflow edit pending
+# the owner's browser — see docs/BRANCH_PROTECTION.md). They are kept
+# conservative so that widening does not fail on the current lockfile:
+# all 506 registry crates come from crates.io, there are no git
+# dependencies, and duplicate versions are reported, not denied.
+[advisories]
+yanked = "deny"
+ignore = []
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []
