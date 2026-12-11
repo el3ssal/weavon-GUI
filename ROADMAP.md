@@ -1,10 +1,10 @@
 # Roadmap
 
-> Status 2026-12-10. "Done" means implemented and backend-tested (Rust
+> Status 2026-12-11. "Done" means implemented and backend-tested (Rust
 > tests pass); the owner also ran the installed app on his Windows PC on
 > 2026-12-08 (conversions/OCR/chunk succeeded, hotkey active, real-key AI
-> verified). Nothing here is released yet — a first public release still
-> needs the owner's explicit approval.
+> verified). The first public release, v0.1.0, was published on
+> 2026-12-11 (unsigned; see `README.md` Install).
 
 ## Done (Phases 0–4)
 
@@ -93,7 +93,7 @@
 
 ## Next — verification (required before any release)
 
-- [x] **Windows CI.** The 97 Tauri commands and the NSIS template compile
+- [x] **Windows CI.** The 129 Tauri commands and the NSIS template compile
   and package in CI (`.exe` + `.msi` + portable zip, engine SHA-256
   verified); green on `main`.
 - [x] **First GUI launch on Windows.** The owner installed the CI build
@@ -103,8 +103,9 @@
 - [x] **Screenshots.** Real screenshots (EN/AR × dark/light) captured from
   the owner's Windows run and used on the project website. Never
   fabricated.
-- [ ] **First public release (owner approval required).** Versioning,
-  changelog, SHA-256 checksums, install/upgrade/uninstall instructions.
+- [x] **First public release.** v0.1.0 published 2026-12-11 with
+  SHA256SUMS.txt checksums and install/upgrade/uninstall instructions
+  in `README.md`.
 
 ## Next — open-source readiness (in progress, this branch)
 
@@ -153,5 +154,6 @@
   a real device for verification).
 - WinGet / Chocolatey / Scoop / Microsoft Store distribution (after the first
   verified public release).
-- Website, Product Hunt, Show HN, and launch posts (drafts only; the owner
-  approves every publication).
+- Product Hunt, Show HN, and launch posts (drafts only; the owner
+  approves every publication). The website is live:
+  https://el3ssal.github.io/weavon-GUI/

@@ -4,9 +4,29 @@ All notable changes to weavon-GUI are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 > **v0.1.0 is the first public release (2026-12-11).** It is unsigned;
-> Windows installers and a portable zip are published on GitHub Releases.
+> the NSIS installer (`.exe`), MSI installer (`.msi`), portable zip
+> (`weavon-GUI-0.1.0-portable-windows-x64.zip`) and `SHA256SUMS.txt` are
+> published on GitHub Releases.
 
 ## [Unreleased]
+
+### Fixed — documentation & supply-chain audit (2026-12-11)
+
+- Post-release documentation drift closed: SECURITY.md supported
+  versions (0.1.x) and honest private-reporting status, ROADMAP /
+  CONTRIBUTING / SUPPORT / portable README release status, README
+  counts (384 Rust + 22 frontend tests, 129 commands, 20 pages,
+  1362 i18n keys, 98-flag allowlist), Live page + AMOLED theme in the
+  feature list, mail-merge exposure corrected, an enumerated
+  Network use inventory, and upgrade/uninstall/data-removal
+  instructions. THIRD_PARTY_NOTICES inventory completed (506 crates.io
+  packages; runtime font / reveal.js / Tesseract documented) with a
+  reproducible in-repo generator (`scripts/generate-notices.py`).
+- Supply chain: Dependabot version updates (cargo, npm,
+  GitHub Actions), cargo-deny advisories/bans/sources policy,
+  signing-material `.gitignore` patterns, CSP `base-uri`/`form-action`/
+  `object-src` hardening, and structured issue forms with a private
+  security contact link.
 
 ## [0.1.0] - 2026-12-11
 
@@ -56,9 +76,9 @@ All notable changes to weavon-GUI are documented here. The format is based on
   periodic checks are a separate opt-in (default off, at most once
   a day, enforced in Rust) — both separate from the engine-network
   setting. Nothing is downloaded or installed, there is no silent
-  update, and the engine pin never changes by itself. The app has
-  published no release yet and says so honestly instead of claiming
-  "up to date". Latest engine release is still v0.3.0 (verified
+  update, and the engine pin never changes by itself. Before the first
+  release the app said so honestly instead of claiming "up to date";
+  since v0.1.0 (2026-12-11) it compares against that release. Latest engine release is still v0.3.0 (verified
   2026-12-10), pin unchanged. See `docs/AUTOSTART_UPDATES.md`.
 
 ### Added — Diagrams & charts (2026-12-10)
@@ -856,11 +876,14 @@ All notable changes to weavon-GUI are documented here. The format is based on
 ### CI
 
 - Runs #2/#3/#4 green (11–12 min each), automatic on push to `main`,
-  artifact `weavon-GUI-windows` 15.8 MB. Run #5 pending (first compile check
-  of the 92 commands + NSIS template).
+  artifact `weavon-GUI-windows` 15.8 MB. (Historical note; CI has run
+  green on `main` since, including the v0.1.0 release build.)
 
 ### Deferred (evaluated, not implemented)
 
 - Semantic search (no verified local embedding path).
 - Text-to-speech / translation (no engine available).
 - PDF compression/encryption (no engine flag and no local tool).
+
+[Unreleased]: https://github.com/el3ssal/weavon-GUI/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/el3ssal/weavon-GUI/releases/tag/v0.1.0

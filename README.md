@@ -5,9 +5,9 @@ Local-first: your files stay on your machine. Convert, read, compare, edit, and
 prepare documents for AI/RAG workflows — with a beautiful, document-first
 interface, in English and Arabic (RTL).
 
-> **Status (2026-12-10): Phases 0–4 implemented, backend-tested, and run
+> **Status (2026-12-11): Phases 0–4 implemented, backend-tested, and run
 > on real Windows by the owner (2026-12-08).**
-> 373 Rust tests and 13 frontend tests pass, i18n parity is 1338 keys
+> 384 Rust tests and 22 frontend tests pass, i18n parity is 1362 keys
 > EN/AR, the frontend builds clean, and Windows CI (fmt + clippy + core
 > tests + installers + portable zip) is green on `main`. On 2026-12-08
 > the owner installed the CI build on his Windows PC and verified real conversions, OCR and chunk
@@ -17,8 +17,8 @@ interface, in English and Arabic (RTL).
 > published on 2026-12-11 on GitHub Releases.** It is unsigned, so
 > Windows SmartScreen warns on first run — see Install below. The
 > repository is public.
-> See `docs/IMPLEMENTATION_PLAN.md` and `IMPLEMENTATION_TRACKER.md` for the
-> roadmap and the evidence log.
+> See `docs/IMPLEMENTATION_PLAN.md` and `ROADMAP.md` for the plan and
+> current state.
 
 **Website:** https://el3ssal.github.io/weavon-GUI/ (GitHub Pages; source in `site/`)
 
@@ -43,11 +43,14 @@ upstream copyright notices and license files are preserved (see
 `THIRD_PARTY_NOTICES.md`). The application's own license is **MIT OR Apache-2.0**
 (see `LICENSE-MIT` and `LICENSE-APACHE`).
 
-## Features (actual state, 2026-12-10)
+## Features (actual state, 2026-12-11)
 
-Implemented and backend-tested against the real engine, and exercised on
-the owner's Windows PC on 2026-12-08 (conversions/OCR/chunk in History,
-hotkey, real-key AI).
+Implemented and backend-tested against the real engine. The core set was
+exercised on the owner's Windows PC on 2026-12-08 (conversions/OCR/chunk
+in History, hotkey, real-key AI); features added 2026-12-10 (Extract,
+Mail merge, Project build, Live, Workflows, Deep citeproc, Diagrams &
+charts, autostart/update check) are backend/CI-tested and still await a
+full Windows GUI verification pass.
 
 - **Convert Studio** — single-file and batch conversion, presets, overwrite
   confirmation, per-file job status, cancellation, job history. Optional
@@ -82,6 +85,12 @@ hotkey, real-key AI).
   previewed setup and runs as a background job with a
   rendered/failed report. Sandboxed and offline. (Not the Editor's
   document merge, which joins files into one.)
+- **Live** — watch a document and re-convert on every change (the
+  document plus anything the conversion read), and preview
+  HTML/PDF/slides through a loopback-only local server with
+  reload-on-change; slides load reveal.js from unpkg only after an
+  explicit per-start acknowledgement (see Network use below and
+  `docs/LIVE_WATCH_PREVIEW.md`).
 - **Project build** — open a project folder, review its `weavon.yaml`
   (chapters, targets, profiles, dangerous keys) and grant explicit,
   content-bound trust before any book/profile build; multi-target book
@@ -90,14 +99,15 @@ hotkey, real-key AI).
 - **Compare** — semantic diff with additions/deletions/moves, change
   navigation, block/word summary, and Markdown/text report export.
 - **Drag and drop** — drop document files anywhere on the window; they are
-  routed to the current page (Convert, Reader, Compare, Editor, Library).
+  routed to the current page (Convert, Extract, Mail merge, Reader,
+  Compare, Editor, Library).
 - **Chunk (AI/RAG)** — heading-aware chunking with token estimates and JSONL
   export; chunk-size and overlap controls.
 - **Inspect / Lint / Format** — document inspection (format, mode,
   structure counts, metadata keys, extensions, leveled outline),
   linting, formatting, a links & assets inventory with local-file and
   in-document anchor checking (external links are listed unchecked —
-  the app makes no network calls), and asset extraction of embedded/
+  Inspect itself makes no network calls), and asset extraction of embedded/
   referenced media into a folder you choose (`--extract-media`).
 - **Editor** — Markdown editing with live preview, frontmatter editor,
   outline with heading reorder, autosave and snapshots.
@@ -158,7 +168,7 @@ hotkey, real-key AI).
   portable mode) with an optional start-hidden-in-tray, and a
   notify-only update check for the app and the pinned engine
   (manual, or opt-in once a day; nothing downloads or installs
-  automatically — see `docs/AUTOSTART_UPDATES.md`); dark / light / system
+  automatically — see `docs/AUTOSTART_UPDATES.md`); dark / light / system / AMOLED (pure black)
   themes; English + Arabic with full RTL. The global hotkey was verified
   active on the owner's Windows PC on 2026-12-08; tray and
   single-instance behaviour still await a dedicated check there. The OS icon is the solid logo mark large inside a
@@ -177,9 +187,9 @@ and no local tool). See `docs/TTS_TRANSLATION_EVAL.md` and `docs/PDF_EVAL.md`.
 this app supplies its own fixed helper command driving your local Tesseract;
 CCITT/JBIG2/JPEG-2000 page images are reported unsupported, not faked),
 full LaTeX/TikZ in the embedded PDF engine, a `reader` subcommand.
-The engine's mail-merge (`merge` subcommand, new in v0.3.0) exists upstream
-but is **not exposed in this GUI yet**; the Merge feature above is the
-core's own document joining.
+The engine's mail-merge (`merge` subcommand, new in v0.3.0) **is** exposed
+in this GUI as the Mail merge page above; the Editor's Merge / split
+feature is separate — the core's own document joining.
 
 ## Install — Windows
 
@@ -205,8 +215,9 @@ Download from
    inside the app; nothing else needs installing.
 
 System requirements: Windows 10/11 64-bit, WebView2 (installed on demand),
-~100 MB disk. No account, no telemetry, no network use except the optional
-WebView2 download and user-configured AI providers.
+~100 MB disk. No account and no telemetry. Network use is off by default;
+every path below requires an explicit user action or opt-in — see
+Network use.
 
 **Portable (no install):** the release also includes a portable zip
 (`weavon-GUI-<version>-portable-windows-x64.zip`) you unzip anywhere and
@@ -217,6 +228,56 @@ beside it instead of AppData; a read-only folder falls back to AppData
 with a visible warning. The WebView2 runtime itself is not bundled and
 must already exist on the machine. Full details and limits:
 [docs/PORTABLE.md](docs/PORTABLE.md).
+
+### Upgrade
+
+Download the new release and run its installer over the existing
+installation (verify `SHA256SUMS.txt` first, as above); there is no
+in-app auto-update — the update check only notifies. Your data
+(settings, library, jobs, presets — the SQLite database under
+`%APPDATA%\com.el3ssal.weavon-gui\`) is kept across upgrades. Portable
+users: unzip the new portable zip and copy the old `data/` folder into
+it (or point the new copy at the same folder).
+
+### Uninstall and data removal
+
+Uninstall from Windows Settings → Apps (or `uninstall.exe` in the install
+folder). The NSIS uninstaller removes the program files, the Explorer
+context-menu entries, the Send To shortcut, the `.md` file association,
+and the Start-menu/desktop shortcuts. It does **not** remove your data
+by default: the database/settings under
+`%APPDATA%\com.el3ssal.weavon-gui\`, the WebView2 profile under
+`%LOCALAPPDATA%\com.el3ssal.weavon-gui\`, and any AI API keys in the
+Windows Credential Manager survive, so a reinstall picks up where you
+left off. To remove everything: tick *Delete app data* in the
+uninstaller (or pass `/DELETEAPPDATA`), then delete any leftover
+`%APPDATA%\com.el3ssal.weavon-gui\` and
+`%LOCALAPPDATA%\com.el3ssal.weavon-gui\` folders and the weavon-GUI
+entries in Credential Manager. If you enabled *Start with Windows*,
+turn it off in Settings → Startup & updates before uninstalling (or
+remove the entry in Task Manager → Startup). Portable copies keep
+everything in their `data/` folder — delete the folder to remove it
+all (API keys in Credential Manager excepted, as above).
+
+## Network use
+
+Local-first means no network by default. The complete list of paths
+that can reach the network, each behind an explicit user action or
+opt-in:
+
+| Path | When | Destination |
+|---|---|---|
+| AI review | Only when you run an edit | The OpenAI-compatible endpoint you configured (your key, from the OS keyring) |
+| Update check | Manual button, or opt-in at most once a day (default off); notify-only | GitHub releases API (this repo + upstream Weavon) |
+| Citation lookup | Only after a consent dialog naming each identifier | Crossref / arXiv / NCBI / OpenLibrary |
+| Arabic font download | Only after explicit consent in Settings (offline folder alternative exists) | Commit-pinned `raw.githubusercontent.com/google/fonts` (SHA-256 verified) |
+| Slides preview (Live) | Only after a per-start acknowledgement | reveal.js from unpkg, in your browser |
+| Engine network toggle | Settings toggle, default off; drops the engine's `--offline` for convert/build only | Whatever the document's remote resources point at |
+| WebView2 download | Installer, only if the runtime is missing | Microsoft |
+| Tesseract installer link | Only if you click it on the OCR page | GitHub (UB-Mannheim/tesseract wiki) |
+
+Everything else — conversion, OCR, chunking, search, inspection — runs
+locally. There is no telemetry and no account.
 
 ## Code signing policy
 
@@ -242,8 +303,8 @@ All team members use multi-factor authentication for both GitHub and SignPath ac
 | Layer | Choice |
 |---|---|
 | Desktop shell | Tauri **2.13.0** (resolved in `src-tauri/Cargo.lock`; `Cargo.toml` requires `tauri = "2"`, a compatible range, not an exact pin — NOT Tauri 3 alpha) |
-| Backend | Rust (stable 1.100.1, edition 2024); shared core crate `weavon_gui_core` + Tauri app crate (112 commands) |
-| Frontend | React 19 + TypeScript + Vite (19 pages, i18n en/ar) |
+| Backend | Rust (stable 1.100.1, edition 2024); shared core crate `weavon_gui_core` + Tauri app crate (129 commands) |
+| Frontend | React 19 + TypeScript + Vite (20 pages, i18n en/ar) |
 | Persistence | SQLite (`rusqlite` 0.32.1, bundled) — migrations v1–v3, FTS5 |
 | Engine | Weavon **v0.3.0** bundled as a sidecar binary (see `docs/ENGINE_PIN.md`) |
 
@@ -271,7 +332,7 @@ WebView2). Windows builds run in GitHub Actions on `windows-latest`
 (`.github/workflows/windows.yml`): PR checks + build, artifacts uploaded,
 **no automatic releases**. The workflow downloads the pinned Windows zip,
 verifies its SHA-256 (build fails on mismatch), and bundles it as the app
-sidecar. Runs #2/#3/#4 all succeeded (11–12 min each). See the workflow file
+sidecar. See the workflow file
 and `docs/IMPLEMENTATION_PLAN.md` for WebView2/installer notes.
 
 ## Build / test — Linux (dev)
@@ -283,7 +344,7 @@ builds are deferred; Windows via CI is the release path).
 
 ```bash
 npm ci                  # frontend dependencies (exact, from package-lock.json)
-npm run build           # tsc + vite build (also decodes icons via prebuild)
+npm run build           # contract check + frontend tests + tsc + vite build (prebuild decodes icons)
 npm run tauri dev       # dev window (needs a display; this VM is headless)
 CARGO_BUILD_JOBS=1 cargo test -p weavon_gui_core --locked \
   --manifest-path src-tauri/Cargo.toml -- --test-threads=1
@@ -295,15 +356,18 @@ cargo fmt --all --check --manifest-path src-tauri/Cargo.toml
 The dev engine binary lives in `src-tauri/binaries/` (fetched at setup, not
 vendored in git — see `src-tauri/binaries/README.md` and
 `scripts/fetch-engine.sh`, which verifies both SHA-256 hashes). The adapter
-resolves the engine in this order: `WEAVON_GUI_ENGINE_PATH` env → sidecar for
-the host triple → `weavon` on `PATH`.
+resolves the engine in this order: `WEAVON_GUI_ENGINE_PATH` env →
+`weavon.exe`/`weavon` next to the app executable (the installed/portable
+sidecar name) → sidecar for the host triple (next to the exe, in
+`resources/binaries/`, or in a dev checkout's `src-tauri/binaries/`) →
+`weavon` on `PATH`.
 
 ## Security
 
 - Engine invoked via argv arrays only — never shell strings, never
   `shell=true`, never string-interpolated commands.
 - One spawn gate (`Engine::command`): every invocation is validated
-  against the v0.3.0 flag allowlist (94 long + 7 short flags; 5 forbidden,
+  against the v0.3.0 flag allowlist (98 long + 7 short flags; 5 forbidden,
   including `--allow-network`; `--ocr` and `--trust-config` are the two
   shape-locked exceptions — `--ocr` extract category only, backend-built
   fixed command naming this app's own helper mode + the detected
@@ -331,13 +395,13 @@ the host triple → `weavon` on `PATH`.
 
 ```
 weavon-GUI/
-  src/                  React + TS frontend: 19 pages, components,
+  src/                  React + TS frontend: 20 pages, components,
                         design tokens, i18n (en/ar)
   src-tauri/
     core/               weavon_gui_core: adapter, capabilities, jobs, db,
                         documents, editor, templates, workflows, OCR, AI,
                         search, mobile/* (Android-ready shared core)
-    src/                Tauri app crate: lib.rs (112 commands), main.rs
+    src/                Tauri app crate: lib.rs (129 commands), main.rs
     binaries/           Weavon engine binary (fetched at setup) + README
     capabilities/       Tauri capability sets (least privilege)
     installer/          custom NSIS template (context menu + Send To)
@@ -355,10 +419,8 @@ weavon-GUI/
 - `docs/DESIGN_REFERENCES.md` — design direction and tokens
 - `docs/ANDROID_READINESS.md`, `docs/ANDROID_ARCHITECTURE.md` — Android plans
 - `docs/LICENSE_RECOMMENDATION.md` — license decision record (MIT OR Apache-2.0)
-- `docs/BRANCH_PROTECTION.md`, `docs/OWNER_ONLY_SETTINGS.md` — settings the
-  owner must enable in GitHub
-- `IMPLEMENTATION_TRACKER.md` — evidence log (in the owner's workspace;
-  mirrored here as development continues)
+- `docs/BRANCH_PROTECTION.md`, `docs/OWNER_ONLY_SETTINGS.md` — historical
+  records of the GitHub settings setup (2026-12-06; not kept current)
 - `CHANGELOG.md`, `ROADMAP.md`, `CONTRIBUTING.md`, `SECURITY.md`, `SUPPORT.md`
 
 ## License / attribution

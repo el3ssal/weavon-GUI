@@ -46,8 +46,9 @@ representing the project in public spaces.
 ## Enforcement
 
 Instances of abusive, harassing, or otherwise unacceptable behaviour may be
-reported to the project owner (Ahmed Ashraf Elassal) via the contact listed in
-`SECURITY.md` / `SUPPORT.md`. All complaints will be reviewed and
+reported to the project owner (Ahmed Ashraf Elassal) via the private
+reporting route described in `SECURITY.md` (no public contact address is
+published; do not post sensitive details in a public issue). All complaints will be reviewed and
 investigated and will result in a response that is deemed necessary and
 appropriate to the circumstances. Maintainers are obligated to respect the
 privacy and security of the reporter of any incident.

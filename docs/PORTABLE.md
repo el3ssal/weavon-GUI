@@ -3,9 +3,11 @@
 The portable build is a zip you unzip anywhere — a folder, a USB
 stick — and run `weavon-GUI.exe` from. No installer, no admin rights,
 no Start-menu entry, no Explorer context menu / Send To / `.md` file
-association (those are installer-only integrations). It is produced
-by CI as the `weavon-GUI-portable-windows` artifact next to the
-installer artifact; no release is published from CI.
+association (those are installer-only integrations). It is published
+with each GitHub Release as
+`weavon-GUI-<version>-portable-windows-x64.zip` (CI builds it as an
+artifact; releases themselves are published manually, never
+automatically from CI).
 
 > This file is also shipped inside the portable zip as
 > `README-PORTABLE.md`.
@@ -85,15 +87,15 @@ portable behaviour.
 
 ## Verifying the download
 
-CI names the zip `weavon-GUI-<version>-portable-windows-x64-<commit>.zip`
-and uploads a matching `.zip.sha256` file in the same artifact.
-Verify before running, e.g. in PowerShell:
+The release zip is named `weavon-GUI-<version>-portable-windows-x64.zip`;
+verify it against the `SHA256SUMS.txt` attached to the same GitHub
+Release before running, e.g. in PowerShell:
 
 ```powershell
-Get-FileHash .\weavon-GUI-*-portable-windows-x64-*.zip -Algorithm SHA256
+Get-FileHash .\weavon-GUI-*-portable-windows-x64.zip -Algorithm SHA256
 ```
 
-and compare with the `.sha256` file. CI itself re-opens the zip,
+CI itself re-opens the zip,
 asserts every required file is inside, checks the checksum matches,
 and runs the bundled `weavon.exe --version` from the extracted copy
 before uploading the artifact.
@@ -101,7 +103,7 @@ before uploading the artifact.
 ## Status
 
 Implemented and unit-tested (detection, env overrides, read-only
-fallback) plus CI-verified zip contents. **Not yet verified on a
-real Windows machine** — first run from a USB stick / clean machine,
-WebView2-profile redirection, and SmartScreen behaviour are pending
-the owner's Windows test, like the rest of the GUI.
+fallback) plus CI-verified zip contents, and shipped in the v0.1.0
+release (2026-12-11). A dedicated first run from a USB stick / clean
+machine (WebView2-profile redirection, SmartScreen behaviour) is
+still pending the owner's Windows test, like the rest of the GUI.

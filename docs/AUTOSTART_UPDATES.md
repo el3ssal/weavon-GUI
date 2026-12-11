@@ -65,7 +65,7 @@ Windows CI compiles and tests it, but does not sign in).
     actually exists.
 - **Honest states per target:** `no_release` (no published release
   found for that target — reported as such, never as "up to date";
-  since v0.1.0 was published on 2026-12-10, the weavon-GUI check
+  since v0.1.0 was published on 2026-12-11, the weavon-GUI check
   compares against that release),
   `up_to_date`, `update_available`, `newer_than_latest`, and
   `error` (offline / rate-limited / malformed — never dressed up

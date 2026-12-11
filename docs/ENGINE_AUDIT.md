@@ -71,7 +71,7 @@ Weavon 0.2.0 (compatible with Pandoc 3.13)
 Features: +server +lua
 ```
 
-Subcommands confirmed in `--help` (all 17):
+Subcommands confirmed in `--help` (all 18):
 `init`, `build`, `watch`, `chunk`, `diff`, `lint`, `fmt`, `inspect`, `doctor`,
 `setup`, `completions`, `mcp`, `lsp`, `preview`, `extract`, `redact`, `git-setup`, `server`.
 
@@ -196,8 +196,9 @@ Android was asked upstream in issue #3 — the Android engine decision is
 - Input formats **54 → 56**; output formats **83** (unchanged).
 - All **64 allowlisted flags** from the v0.2.0 pin still exist in the
   v0.3.0 help surface (`--help-all` + subcommand help). Allowlist unchanged.
-- `--help` groups subcommands under category headers; new subcommands:
-  `merge`, `audit`, `setup`, `completions`, `git-setup`. The capability
+- `--help` groups subcommands under category headers; new subcommands
+  since v0.2.0: `merge`, `audit` (`setup`, `completions`, `git-setup`
+  already existed in v0.2.0 — corrected 2026-12-11). The capability
   parser was fixed to skip category headers.
 - `doctor` reworded (mode/lua/server/highlight lines); `pdf engines:`
   section unchanged, `embedded: built-in (pure Rust)`.

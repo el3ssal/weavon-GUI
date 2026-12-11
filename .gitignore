@@ -24,6 +24,17 @@ src-tauri/target
 *.key
 credentials*.json
 secrets/
+# Code-signing material + registry credentials — NEVER commit
+*.pfx
+*.p12
+*.snk
+*.keystore
+.npmrc
+.cargo/credentials.toml
+# CI portable staging (local reproductions of the workflow steps)
+portable-staging/
+portable-artifact/
+portable-verify/
 
 # Engine binaries — fetched at setup, never committed (see scripts/fetch-engine.sh)
 src-tauri/binaries/*
