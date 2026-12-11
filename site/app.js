@@ -30,7 +30,7 @@ addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()===
 const ta=$('#demo-in'),out=$('#demo-out');
 if(ta){const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
  const render=()=>{out.innerHTML=ta.value.split(/\n{2,}/).map(b=>{b=b.trim();if(!b)return'';
-  const inl=s=>esc(s).replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>').replace(/`(.+?)`/g,'<code>$1</code>').replace(/\[(.+?)\]\((.+?)\)/g,'<a href="$2">$1</a>');
+  const inl=s=>esc(s).replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>').replace(/\*(.+?)\*/g,'<em>$1</em>').replace(/`(.+?)`/g,'<code>$1</code>').replace(/\[(.+?)\]\((.+?)\)/g,'<a href="$2">$1</a>');
   if(b.startsWith('# '))return'<h1>'+inl(b.slice(2))+'</h1>';
   if(b.startsWith('## '))return'<h3>'+inl(b.slice(3))+'</h3>';
   if(b.split('\n').every(l=>l.startsWith('- ')))return'<ul>'+b.split('\n').map(l=>'<li>'+inl(l.slice(2))+'</li>').join('')+'</ul>';
