@@ -1,5 +1,9 @@
 # weavon-GUI
 
+[![CI](https://github.com/el3ssal/weavon-GUI/actions/workflows/windows.yml/badge.svg)](https://github.com/el3ssal/weavon-GUI/actions) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](LICENSE-MIT) [![Latest release](https://img.shields.io/github/v/release/el3ssal/weavon-GUI)](https://github.com/el3ssal/weavon-GUI/releases)
+
+![weavon-GUI home screen](docs/assets/shots/home-en-dark.svg)
+
 A polished Windows document workspace wrapping the **Weavon** document engine.
 Local-first: your files stay on your machine. Convert, read, compare, edit, and
 prepare documents for AI/RAG workflows — with a beautiful, document-first
@@ -205,10 +209,11 @@ Download from
    warns that the publisher is unknown — click *More info* →
    *Run anyway*. That warning is expected for this release; it does not
    by itself mean the file is malicious, which is why the SHA-256 check
-   above matters. weavon-GUI uses the SignPath Foundation for code
-   signing of future releases — see the Code signing policy below
-   (the application is in progress, acceptance is theirs to decide,
-   and v0.1.1 itself is unsigned).
+   above matters. weavon-GUI applied to the SignPath Foundation for
+   free code signing and was not accepted yet because the project does
+   not have enough public visibility; it may reapply later. Until then
+   releases are unsigned — verify downloads against `SHA256SUMS.txt`.
+   See the Code signing policy below.
 4. If WebView2 is missing, the installer downloads it on demand
    (internet required).
 5. Launch **weavon-GUI** from the Start menu. The Weavon engine is bundled
@@ -281,22 +286,22 @@ locally. There is no telemetry and no account.
 
 ## Code signing policy
 
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+weavon-GUI is **not code-signed yet**. It applied to the SignPath Foundation for free code signing and was not accepted at this time because the project does not yet have enough public visibility; it may reapply as the project grows. Until a release is signed, verify every download against the `SHA256SUMS.txt` published with it.
 
-Only release artifacts built automatically by GitHub Actions from tagged commits of this public repository are submitted for signing. Locally built binaries are never signed. Every signing request is manually approved before release.
+If signing is granted later, only release artifacts built automatically by GitHub Actions from tagged commits of this public repository will be submitted for signing; locally built binaries will never be signed, and every signing request will be manually approved before release.
 
 **Team roles**
 - Authors (committers): Ahmed Ashraf Elassal — https://github.com/el3ssal
 - Reviewers: Ahmed Ashraf Elassal (all external contributions are reviewed by the maintainer before merging)
 - Approvers: Ahmed Ashraf Elassal (sole approver for signing requests)
 
-All team members use multi-factor authentication for both GitHub and SignPath access.
+All team members use multi-factor authentication for GitHub access.
 
 **Bundled components:** the installer includes the unmodified, unsigned Weavon engine binary (MIT OR Apache-2.0), pinned and SHA-256-verified in CI. It is an upstream open-source component and is not signed under this project's subscription. The Microsoft Edge WebView2 runtime is not bundled; the installer downloads it from Microsoft on demand if missing.
 
 **Privacy policy:** This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. Optional AI features send only the text the user submits, to the endpoint the user configured, using the user's own API key. The optional OCR feature uses a locally installed Tesseract and sends nothing anywhere.
 
-**Verifying downloads:** signed releases show publisher "SignPath Foundation". SHA-256 checksums are published with every release in `SHA256SUMS.txt`.
+**Verifying downloads:** releases are currently unsigned, so verify the SHA-256 checksum against `SHA256SUMS.txt` published with every release.
 
 ## Stack
 
@@ -305,7 +310,7 @@ All team members use multi-factor authentication for both GitHub and SignPath ac
 | Desktop shell | Tauri **2.13.0** (resolved in `src-tauri/Cargo.lock`; `Cargo.toml` requires `tauri = "2"`, a compatible range, not an exact pin — NOT Tauri 3 alpha) |
 | Backend | Rust (stable 1.100.1, edition 2024); shared core crate `weavon_gui_core` + Tauri app crate (129 commands) |
 | Frontend | React 19 + TypeScript + Vite (20 pages, i18n en/ar) |
-| Persistence | SQLite (`rusqlite` 0.32.1, bundled) — migrations v1–v3, FTS5 |
+| Persistence | SQLite (`rusqlite` 0.43.0, bundled) — migrations v1–v3, FTS5 |
 | Engine | Weavon **v0.3.0** bundled as a sidecar binary (see `documentation/ENGINE_PIN.md`) |
 
 ## Engine pin

@@ -1,8 +1,5 @@
-# Blank issues are disabled so reports land in a structured form, and
-# security reports are routed to the private channel in SECURITY.md
-# instead of a public issue (audit CI-15).
+# Blank issues are disabled so reports land in a structured form.
+# Security reports use GitHub private vulnerability reporting, which
+# GitHub adds to this chooser automatically — no duplicate contact
+# link here (see SECURITY.md).
 blank_issues_enabled: false
-contact_links:
-  - name: Security vulnerability (private)
-    url: https://github.com/el3ssal/weavon-GUI/blob/main/SECURITY.md
-    about: Do NOT open a public issue for a vulnerability — follow the private reporting route in SECURITY.md.
