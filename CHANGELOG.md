@@ -10,6 +10,14 @@ All notable changes to weavon-GUI are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+- Automated release workflow (`.github/workflows/release.yml`):
+  pushing a `vX.Y.Z` tag runs the read-only Windows build and then
+  publishes the installer, MSI, portable zip and `SHA256SUMS.txt`;
+  `contents: write` exists only on the release job, the tag must
+  match the app version, and missing assets fail explicitly.
+  Manual fallback documented in `documentation/RELEASE.md`.
+
 ## [0.1.1] - 2026-12-11
 
 Security and data-loss fix release from a full line-by-line repository

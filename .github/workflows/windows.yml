@@ -1,4 +1,4 @@
-# weavon-GUI — Windows build (CI only; no releases are published from here)
+# weavon-GUI — Windows build (CI + release build; publishing is release.yml)
 #
 # What this does:
 #  - PR checks: frontend typecheck + build, Rust formatting, Rust tests,
@@ -13,7 +13,8 @@
 #    licenses + weavon-gui.portable marker + README-PORTABLE.md),
 #    verifies its contents + SHA-256 checksum + the extracted
 #    engine's --version, and uploads it as its own artifact.
-#  - Uploads the bundles as workflow artifacts. NO automatic releases.
+#  - Uploads the bundles as workflow artifacts. Publishing a GitHub
+#    Release from these artifacts is release.yml's job (tag-gated).
 #
 # WebView2 / installer notes:
 #  - windows-latest runners ship WebView2; the NSIS bundle uses the
@@ -51,6 +52,9 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+  # Reused by release.yml on version tags (read-only; the release
+  # job there is the only place with contents: write).
+  workflow_call:
 
 env:
   WEAVON_VERSION: "0.3.0"
@@ -97,6 +101,14 @@ jobs:
             throw "version mismatch: package.json=$pkg tauri.conf.json=$tauri src-tauri/Cargo.toml=$app core/Cargo.toml=$core"
           }
           Write-Host "version consistent: $pkg"
+          # On a release tag the tag must equal the app version.
+          if ($env:GITHUB_REF -like "refs/tags/v*") {
+            $tagVersion = $env:GITHUB_REF_NAME.TrimStart("v")
+            if ($tagVersion -ne $pkg) {
+              throw "tag version $tagVersion does not match app version $pkg"
+            }
+            Write-Host "tag version matches app version: $tagVersion"
+          }
 
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
