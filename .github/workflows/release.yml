@@ -1,0 +1,148 @@
+# weavon-GUI — automated release on version tags (WV-17)
+#
+# Pushing a tag `vX.Y.Z` runs the full Windows build workflow
+# (windows.yml, read-only) and then publishes a GitHub Release with
+# the NSIS installer, the MSI, the portable zip and SHA256SUMS.txt.
+#
+# Least privilege: the build job inherits the read-only permissions
+# of windows.yml; `contents: write` exists ONLY on the release job
+# below, which does nothing but stage already-built artifacts and
+# attach them to the release. No third-party release action: the
+# preinstalled `gh` CLI is used with the job token.
+#
+# The tag must match the app version in package.json /
+# tauri.conf.json / Cargo.toml (enforced in windows.yml); a mismatch
+# fails the build before anything is published. Missing assets fail
+# the release job explicitly — a partial release is never published.
+#
+# Manual fallback: see documentation/RELEASE.md.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build Windows release assets
+    uses: ./.github/workflows/windows.yml
+    permissions:
+      contents: read
+      actions: read
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      # Same SHA-256 manual clone as windows.yml (actions/checkout
+      # cannot fetch from this SHA-256 repository). Only package.json
+      # is needed here, for the tag/version gate.
+      - name: Checkout (SHA-256 manual clone)
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://github.com/${{ github.repository }}.git"
+          git fetch --depth=1 origin ${{ github.sha }}
+          git checkout FETCH_HEAD
+
+      - name: Tag must match app version
+        id: version
+        run: |
+          $tag = "${{ github.ref_name }}"
+          if ($tag -notmatch '^v(\d+\.\d+\.\d+)$') {
+            throw "tag $tag is not vX.Y.Z"
+          }
+          $version = $Matches[1]
+          $pkg = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($version -ne $pkg) {
+            throw "tag version $version does not match package.json version $pkg"
+          }
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Write-Host "release version: $version"
+
+      - name: Download build artifacts
+        run: |
+          gh run download ${{ github.run_id }} --dir artifacts
+          Get-ChildItem -Recurse artifacts | ForEach-Object FullName
+
+      # Stage one flat directory with the exact public asset names.
+      # Exactly one installer, one MSI and one portable zip must be
+      # present; anything else fails before publishing.
+      - name: Stage release assets + SHA256SUMS.txt
+        run: |
+          $version = "${{ steps.version.outputs.version }}"
+          New-Item -ItemType Directory -Force -Path release-assets | Out-Null
+          function Stage-One($pattern, $destName) {
+            $found = @(Get-ChildItem -Recurse artifacts -Filter $pattern)
+            if ($found.Count -ne 1) {
+              throw "expected exactly 1 artifact matching $pattern, found $($found.Count)"
+            }
+            Copy-Item $found[0].FullName "release-assets/$destName"
+            Write-Host "staged $($found[0].Name) -> $destName"
+          }
+          Stage-One "*-setup.exe" "weavon-GUI_${version}_x64-setup.exe"
+          Stage-One "*.msi" "weavon-GUI_${version}_x64_en-US.msi"
+          Stage-One "*-portable-*.zip" "weavon-GUI-$version-portable-x64.zip"
+          $lines = Get-ChildItem release-assets | Sort-Object Name | ForEach-Object {
+            $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
+            "$hash  $($_.Name)"
+          }
+          $lines | Set-Content -Encoding ascii "release-assets/SHA256SUMS.txt"
+          Get-Content "release-assets/SHA256SUMS.txt"
+
+      - name: Release notes
+        run: |
+          $version = "${{ steps.version.outputs.version }}"
+          @"
+          weavon-GUI $version — a polished Windows document workspace:
+          convert, edit, merge and automate documents locally, powered
+          by the pinned Weavon engine (0.3.0). Free and offline; your
+          files stay on your PC.
+
+          ## Download
+          - ``weavon-GUI_${version}_x64-setup.exe`` — installer (recommended)
+          - ``weavon-GUI_${version}_x64_en-US.msi`` — MSI installer
+          - ``weavon-GUI-$version-portable-x64.zip`` — portable, no install
+          - ``SHA256SUMS.txt`` — verify your download against these hashes
+
+          **SmartScreen note:** this build is not code-signed, so
+          Windows may warn about an unknown publisher. That is expected
+          for unsigned open-source software. Only download from this
+          repository's Releases page and verify the SHA-256 above.
+
+          Full changes: see CHANGELOG.md in the repository.
+          "@ | Set-Content -Encoding utf8 release-notes.md
+          Get-Content release-notes.md
+
+      - name: Publish release
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $version = "${{ steps.version.outputs.version }}"
+          $assets = @(Get-ChildItem release-assets | ForEach-Object FullName)
+          if ($assets.Count -ne 4) {
+            throw "expected 4 release assets (setup, msi, portable, SHA256SUMS), found $($assets.Count)"
+          }
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "release $tag exists; uploading assets with --clobber"
+            gh release upload $tag @assets --clobber
+          } else {
+            gh release create $tag @assets --title "weavon-GUI $version" --notes-file release-notes.md --verify-tag
+          }
+          if ($LASTEXITCODE -ne 0) { throw "gh release publish failed" }
+          gh release view $tag --json url,assets --jq '.url, (.assets[].name)'
