@@ -12,7 +12,7 @@
 //!   the local [`scan::OcrEngine`] trait (wire Worker A's `ocr` module
 //!   in at [`scan::ScanSession::run_ocr`]).
 //! - [`plugins`] — plugin permission model first, prototype host
-//!   second. No dynamic code loading (see `docs/PLUGIN_SECURITY.md`).
+//!   second. No dynamic code loading (see `documentation/PLUGIN_SECURITY.md`).
 //! - [`reader`] — mobile reading sessions + export requests.
 //!
 //! Note on layout: this file is the module root, so the submodules

@@ -2450,7 +2450,7 @@ pub fn run() {
             // shipped in the portable zip, or env override) = `data/`
             // next to the exe. A read-only portable folder falls back
             // to app-data with a surfaced warning — never silent data
-            // loss. See core `portable` + docs/PORTABLE.md.
+            // loss. See core `portable` + documentation/PORTABLE.md.
             let installed_data_dir = app
                 .path()
                 .app_data_dir()

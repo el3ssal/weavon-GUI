@@ -16,7 +16,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-/// Pinned engine version (see `docs/ENGINE_PIN.md`). The adapter refuses to
+/// Pinned engine version (see `documentation/ENGINE_PIN.md`). The adapter refuses to
 /// advertise an engine whose `--version` does not start with this.
 pub const PINNED_VERSION: &str = "0.3.0";
 

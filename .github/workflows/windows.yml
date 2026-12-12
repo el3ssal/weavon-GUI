@@ -55,7 +55,7 @@ on:
 env:
   WEAVON_VERSION: "0.3.0"
   # Pinned SHA-256 of weavon-v0.3.0-x86_64-pc-windows-msvc.zip
-  # (official release SHA256SUMS.txt; also docs/ENGINE_PIN.md)
+  # (official release SHA256SUMS.txt; also documentation/ENGINE_PIN.md)
   WEAVON_WINDOWS_SHA256: "489b347f1c4f491e0e9ed57233ed7da7e370b9ecca9f497ec75b83f7fedd6361"
   CARGO_BUILD_JOBS: "2"
 
@@ -206,7 +206,7 @@ jobs:
 
       # Portable zip: unzip-anywhere build. The marker file
       # `weavon-gui.portable` next to the exe switches data storage
-      # to a `data/` folder beside it (see docs/PORTABLE.md). The
+      # to a `data/` folder beside it (see documentation/PORTABLE.md). The
       # sidecar ships as plain `weavon.exe` — the name Tauri gives it
       # once installed and the name the engine resolver looks for
       # next to the app exe. WebView2 runtime is NOT bundled (it is
@@ -238,7 +238,7 @@ jobs:
             "While this file sits next to weavon-GUI.exe, app data lives in the data folder beside it instead of AppData.",
             "Delete this file to use the installed-mode AppData folders instead. See README-PORTABLE.md."
           ) | Set-Content "$stage/weavon-gui.portable" -Encoding utf8
-          Copy-Item docs/PORTABLE.md "$stage/README-PORTABLE.md"
+          Copy-Item documentation/PORTABLE.md "$stage/README-PORTABLE.md"
           Copy-Item LICENSE-MIT, LICENSE-APACHE, THIRD_PARTY_NOTICES.md "$stage/"
           Copy-Item src-tauri/resources/weavon/* "$stage/weavon/"
           "App data (weavon-gui.db, plugins, plugin-policy.json, webview2 profile) is created here on first run." |

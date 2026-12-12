@@ -5,7 +5,7 @@
 //! payload — but performs NO networking. There is no socket server, no
 //! HTTP handler and no mDNS discovery here; the transport that moves
 //! the bytes is PENDING-DEVICE-VERIFICATION (see
-//! `docs/ANDROID_ARCHITECTURE.md` §5). The Android shell and a future
+//! the Android architecture notes). The Android shell and a future
 //! desktop receiver will use these types to agree on what is being
 //! sent and to verify what arrived.
 //!

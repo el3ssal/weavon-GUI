@@ -3,7 +3,7 @@
 //! The pinned Weavon engine (v0.3.0) has NO built-in OCR: its
 //! `extract` command accepts `--ocr CMD` and delegates to an external
 //! command (verified against the sidecar `--help-all` output and
-//! `docs/ENGINE_AUDIT.md`). This module therefore detects and drives a
+//! `documentation/ENGINE_AUDIT.md`). This module therefore detects and drives a
 //! local Tesseract install and NEVER claims OCR works when none is
 //! present: [`ocr_diagnostics`] reports `available: false` with a
 //! reason on machines without one. Documents are never sent to any

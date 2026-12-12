@@ -15,7 +15,7 @@
 //! local embedding path. Shipping one would require downloading an
 //! embedding model (untrusted download, no checksum-pinned source
 //! vetted for this app), plus a vector store. Deferred deliberately;
-//! see `docs/TTS_TRANSLATION_EVAL.md` for the same reasoning pattern.
+//! the same reasoning pattern as the TTS/translation evaluation.
 
 use crate::db::Database;
 use crate::models::{SearchIndexStats, SearchResult};

@@ -10,9 +10,8 @@ the upstream Weavon maintainers.
 
 ## How to contribute
 
-1. **Check first.** Read `README.md`, `docs/IMPLEMENTATION_PLAN.md`, and the
-   open issues. If your idea is not covered, open an issue before writing
-   code — especially for new features, dependency changes, or anything that
+1. **Check first.** Read `README.md`, `ROADMAP.md`, and the open
+   issues. If your idea is not covered, open an issue before writing code — especially for new features, dependency changes, or anything that
    touches security, the engine, or the installer.
 2. **Fork and branch.** Fork the repository, create a descriptive branch from
    `main` (`feat(reader): outline navigation`, `fix(engine): ...`,
@@ -23,8 +22,8 @@ the upstream Weavon maintainers.
    (`src-tauri/src/`) is a thin command layer; the frontend is React +
    TypeScript. Do not introduce Windows-only dependencies into the shared core.
 5. **Verify engine capabilities.** Never assume a Weavon feature exists:
-   verify it by running the real pinned binary (`docs/ENGINE_AUDIT.md`,
-   `docs/ENGINE_PIN.md`). Never advertise a feature the installed engine does
+   verify it by running the real pinned binary (`documentation/ENGINE_AUDIT.md`,
+   `documentation/ENGINE_PIN.md`). Never advertise a feature the installed engine does
    not confirm.
 6. **Test.** Add or update tests for every behaviour change. See "Checks"
    below — a PR that fails them will not be merged.
@@ -58,7 +57,7 @@ not complete until CI is green.
   disabled / success states. No dead buttons.
 - i18n: every user-visible string needs both `en` and `ar` keys; respect RTL.
 - Design: follow the tokens in `src/styles/tokens.css` (the source of
-  truth; `docs/DESIGN_REFERENCES.md` is the historical design record).
+  truth; `documentation/DESIGN_REFERENCES.md` is the historical design record).
   No generic admin-dashboard styling.
 - No secrets, tokens, or API keys in code, tests, fixtures, or logs. AI
   provider keys belong in the OS keyring only.
@@ -76,6 +75,6 @@ are **not** filed publicly — see `SECURITY.md`.
 
 By contributing, you agree that your contributions are licensed under the
 project's license, **MIT OR Apache-2.0** (see `LICENSE-MIT` and
-`LICENSE-APACHE`; decision record in `docs/LICENSE_RECOMMENDATION.md`). You must own the rights to what you submit, or
+`LICENSE-APACHE`). You must own the rights to what you submit, or
 have permission to submit it. The upstream Weavon engine is a separate project
 under MIT OR Apache-2.0 and is not part of this repository's license grant.

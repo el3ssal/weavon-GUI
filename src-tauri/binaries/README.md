@@ -38,10 +38,10 @@ The Windows binary is downloaded at packaging time by
 `.github/workflows/windows.yml` from the pinned release asset
 `weavon-v0.3.0-x86_64-pc-windows-msvc.zip` and its SHA-256 is verified
 (`489b347f1c4f491e0e9ed57233ed7da7e370b9ecca9f497ec75b83f7fedd6361`)
-before bundling. See `docs/ENGINE_PIN.md`.
+before bundling. See `documentation/ENGINE_PIN.md`.
 
 ## Replacing the binary
 
 Do not drop in a different version. A version bump requires updating
-`docs/ENGINE_PIN.md`, `THIRD_PARTY_NOTICES.md`, the capability allowlist,
+`documentation/ENGINE_PIN.md`, `THIRD_PARTY_NOTICES.md`, the capability allowlist,
 `scripts/fetch-engine.sh`, and re-running the engine audit tests.

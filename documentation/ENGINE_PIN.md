@@ -5,7 +5,7 @@ in el3ssal/weavon-GUI issue #3 by dvgyl)
 **Upstream:** https://github.com/weavon/weavon
 **License:** MIT OR Apache-2.0 (dual)
 **Previous pin:** v0.2.0 (2026-12-04) — superseded by this bump; see the
-v0.3.0 section in `docs/ENGINE_AUDIT.md` for the re-verification evidence.
+v0.3.0 section in `documentation/ENGINE_AUDIT.md` for the re-verification evidence.
 
 ## SHA-256 (from the official release `SHA256SUMS.txt`, verified 2026-12-07)
 
@@ -172,7 +172,7 @@ setup, not committed) has SHA-256
   literal arguments, there is no shell. The app passes only its own
   fixed command (this binary's `--weavon-ocr-page` helper mode +
   detected Tesseract), shape-validated at the spawn gate; see
-  `docs/EXTRACT_PDF.md`. `extract` itself: `--to=markdown|
+  `documentation/EXTRACT_PDF.md`. `extract` itself: `--to=markdown|
   llm-markdown|json`, bare `--clean`/`--main-content` (`=true`
   exits 6), `--compat=native` only from the hardening set
   (`--no-config`/`--offline`/`--diagnostics`/`--data-dir` exit 6;
@@ -320,4 +320,4 @@ then re-verify; a partial bump breaks CI or the version gate:
 6. Run the full core test suite with the fetched binary and a real
    conversion; only then let Windows CI judge the packaging.
 
-Full audit: `docs/ENGINE_AUDIT.md` (historical, v0.2.0-era surface).
+Full audit: `documentation/ENGINE_AUDIT.md` (historical, v0.2.0-era surface).

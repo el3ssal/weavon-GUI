@@ -23,7 +23,7 @@
 //! - The engine check compares against the *pinned* version
 //!   ([`crate::engine::PINNED_VERSION`]) and is a notification only:
 //!   a newer engine is never adopted automatically; upgrading the pin
-//!   stays a deliberate, tested change (see `docs/ENGINE_PIN.md`).
+//!   stays a deliberate, tested change (see `documentation/ENGINE_PIN.md`).
 //! - A failed check (offline, rate-limited, malformed response) is a
 //!   per-target `error` state, never "no update".
 //!

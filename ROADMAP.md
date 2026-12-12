@@ -88,7 +88,7 @@
   folder falls back to AppData with a surfaced warning; env
   overrides for testing. CI verifies zip contents, checksum and the
   extracted engine version. WebView2 runtime not bundled (documented
-  in docs/PORTABLE.md). Unit-tested; USB/clean-machine run pending
+  in documentation/PORTABLE.md). Unit-tested; USB/clean-machine run pending
   Ahmed's Windows test.
 
 ## Next — verification (required before any release)
@@ -150,7 +150,7 @@
 - Text-to-speech / translation (needs a verified engine).
 - PDF compression/encryption (needs a verified tool or engine flag).
 - Android app (needs the engine-on-Android decision: library binding vs
-  engine-less v1 vs remote engine — see `docs/ANDROID_ARCHITECTURE.md` — plus
+  engine-less v1 vs remote engine — plus
   a real device for verification).
 - WinGet / Chocolatey / Scoop / Microsoft Store distribution (after the first
   verified public release).

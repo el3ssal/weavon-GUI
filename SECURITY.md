@@ -71,4 +71,4 @@ weavon-GUI; they are usually fixed by upgrading the dependency.
   the Arabic font download, reveal.js for slides preview, the
   engine-network Settings toggle, and the installer's WebView2 download.
   See "Network use" in `README.md` for the full inventory.
-- See `docs/SECURITY_REVIEW.md` for the audit record.
+- See `documentation/SECURITY_REVIEW.md` for the audit record.

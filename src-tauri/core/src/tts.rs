@@ -9,7 +9,7 @@
 //!   function, because there is nothing verified working to drive:
 //!   adding an untested engine call would be inventing a capability.
 //!   The honest outcome is `available: false` with the reason, and the
-//!   full write-up in `docs/TTS_TRANSLATION_EVAL.md`.
+//!   full write-up in the project evaluation notes.
 //!
 //! What a future implementation needs (recorded, not attempted here):
 //! 1. Pick ONE engine (e.g. eSpeak-NG for offline TTS) and verify it on
@@ -72,8 +72,7 @@ pub fn tts_diagnostics() -> TtsDiagnostics {
         } else {
             "no TTS engine found on PATH (checked: espeak-ng, espeak, festival, \
              spd-say, say, pico2wave, flite). TTS is evaluated, not available: \
-             no synthesis is implemented because no engine was verified working. \
-             See docs/TTS_TRANSLATION_EVAL.md."
+             no synthesis is implemented because no engine was verified working."
                 .to_string()
         },
         translation_available: !translation.is_empty(),
