@@ -131,3 +131,7 @@ section{padding:90px 0}.stats{grid-template-columns:1fr 1fr}.getcard{grid-templa
 [data-theme=dark] footer{color:#fff}
 [data-theme=dark] .fgrid a,[data-theme=dark] .fgrid p{color:#b3b3b3}
 .inv ::selection,.getcard ::selection{background:var(--inv-fg);color:var(--inv-bg)}
+
+footer .fh{font-size:1rem;margin:0 0 .5rem}
+@media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
+:focus-visible{outline:3px solid currentColor;outline-offset:2px}
