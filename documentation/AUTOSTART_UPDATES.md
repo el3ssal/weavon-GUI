@@ -73,7 +73,7 @@ Windows CI compiles and tests it, but does not sign in).
   Settings without any network call.
 - **The engine is never upgraded by a check.** A newer engine
   release is a notification only; bumping the pin stays the
-  deliberate, tested process in `docs/ENGINE_PIN.md`. As of
+  deliberate, tested process in `documentation/ENGINE_PIN.md`. As of
   2026-12-10 the latest engine release is still **v0.3.0** (checked
   on the upstream releases page), so the pin is unchanged.
 - "Open releases page" opens a fixed, core-built GitHub URL for

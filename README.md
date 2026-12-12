@@ -19,10 +19,9 @@ interface, in English and Arabic (RTL).
 > It is unsigned, so
 > Windows SmartScreen warns on first run — see Install below. The
 > repository is public.
-> See `docs/IMPLEMENTATION_PLAN.md` and `ROADMAP.md` for the plan and
-> current state.
+> See `ROADMAP.md` for the plan and current state.
 
-**Website:** https://el3ssal.github.io/weavon-GUI/ (GitHub Pages; source in `site/`)
+**Website:** https://el3ssal.github.io/weavon-GUI/ (GitHub Pages; source in `docs/`)
 
 ## Identity
 
@@ -91,7 +90,7 @@ full Windows GUI verification pass.
   HTML/PDF/slides through a loopback-only local server with
   reload-on-change; slides load reveal.js from unpkg only after an
   explicit per-start acknowledgement (see Network use below and
-  `docs/LIVE_WATCH_PREVIEW.md`).
+  `documentation/LIVE_WATCH_PREVIEW.md`).
 - **Project build** — open a project folder, review its `weavon.yaml`
   (chapters, targets, profiles, dangerous keys) and grant explicit,
   content-bound trust before any book/profile build; multi-target book
@@ -118,7 +117,7 @@ full Windows GUI verification pass.
   merge/split subcommand).
 - **Workflows** — chainable saved operations (convert → chunk → merge …
   plus diff / lint / format-check / inspect / audit / extract / OCR / AI
-  report-and-gate steps; see `docs/WORKFLOWS.md`).
+  report-and-gate steps; see `documentation/WORKFLOWS.md`).
 - **Watch folders, backup/restore** — folder monitoring and versioned
   JSON backup bundles.
 - **Search** — local full-text search (SQLite FTS5) over the library.
@@ -139,13 +138,13 @@ full Windows GUI verification pass.
   blocks warn through structured diagnostics. Charts reading
   external data files beside the document need a separate explicit
   consent, enforced by a fail-closed pre-scan. See
-  `docs/DIAGRAMS_CHARTS.md`.
+  `documentation/DIAGRAMS_CHARTS.md`.
 - **Deep citeproc** — a multi-file `.bib` library with a local
   missing/duplicate/unused check, optional `.csl`, and the citations
   lockfile for DOI/arXiv/PMID/ISBN keys: read-only offline lockfile
   mode, and updates that fetch only missing identifiers after a
   consent dialog naming each identifier and its service. See
-  `docs/CITEPROC.md`.
+  `documentation/CITEPROC.md`.
 - **Regex tools, metadata stripping, sanitization, repo-to-document
   packaging, publishing / print preview** — implemented with documented limits.
 - **AI review** — real OpenAI-compatible providers (OpenAI, OpenRouter,
@@ -169,7 +168,7 @@ full Windows GUI verification pass.
   portable mode) with an optional start-hidden-in-tray, and a
   notify-only update check for the app and the pinned engine
   (manual, or opt-in once a day; nothing downloads or installs
-  automatically — see `docs/AUTOSTART_UPDATES.md`); dark / light / system / AMOLED (pure black)
+  automatically — see `documentation/AUTOSTART_UPDATES.md`); dark / light / system / AMOLED (pure black)
   themes; English + Arabic with full RTL. The global hotkey was verified
   active on the owner's Windows PC on 2026-12-08; tray and
   single-instance behaviour still await a dedicated check there. The OS icon is the solid logo mark large inside a
@@ -182,7 +181,7 @@ full Windows GUI verification pass.
 **Evaluated and deliberately deferred** (not implemented, not advertised as
 working): semantic search (no verified local embedding path), text-to-speech /
 translation (no engine available), PDF compression/encryption (no engine flag
-and no local tool). See `docs/TTS_TRANSLATION_EVAL.md` and `docs/PDF_EVAL.md`.
+and no local tool).
 
 **Not available in this engine:** built-in OCR (external `--ocr CMD` only —
 this app supplies its own fixed helper command driving your local Tesseract;
@@ -228,7 +227,7 @@ database/settings, plugins and WebView2 profile in a `data/` folder
 beside it instead of AppData; a read-only folder falls back to AppData
 with a visible warning. The WebView2 runtime itself is not bundled and
 must already exist on the machine. Full details and limits:
-[docs/PORTABLE.md](docs/PORTABLE.md).
+[documentation/PORTABLE.md](documentation/PORTABLE.md).
 
 ### Upgrade
 
@@ -307,7 +306,7 @@ All team members use multi-factor authentication for both GitHub and SignPath ac
 | Backend | Rust (stable 1.100.1, edition 2024); shared core crate `weavon_gui_core` + Tauri app crate (129 commands) |
 | Frontend | React 19 + TypeScript + Vite (20 pages, i18n en/ar) |
 | Persistence | SQLite (`rusqlite` 0.32.1, bundled) — migrations v1–v3, FTS5 |
-| Engine | Weavon **v0.3.0** bundled as a sidecar binary (see `docs/ENGINE_PIN.md`) |
+| Engine | Weavon **v0.3.0** bundled as a sidecar binary (see `documentation/ENGINE_PIN.md`) |
 
 ## Engine pin
 
@@ -325,7 +324,7 @@ Capabilities are discovered **at runtime** from the bundled binary
 (`--version`, `--list-input-formats`, `--list-output-formats`, `doctor`) plus a
 verified flag allowlist pinned to v0.3.0. The app never parses `--help` text as
 a stable API, and never advertises a feature the installed engine does not
-confirm. See `docs/ENGINE_AUDIT.md`.
+confirm. See `documentation/ENGINE_AUDIT.md`.
 
 ## Build — Windows (release path)
 
@@ -334,8 +333,7 @@ WebView2). Windows builds run in GitHub Actions on `windows-latest`
 (`.github/workflows/windows.yml`): PR checks + build, artifacts uploaded,
 **no automatic releases**. The workflow downloads the pinned Windows zip,
 verifies its SHA-256 (build fails on mismatch), and bundles it as the app
-sidecar. See the workflow file
-and `docs/IMPLEMENTATION_PLAN.md` for WebView2/installer notes.
+sidecar. See the workflow file for WebView2/installer notes.
 
 ## Build / test — Linux (dev)
 
@@ -379,7 +377,7 @@ sidecar name) → sidecar for the host triple (next to the exe, in
   category (`--compat=native` everywhere it is accepted; `--no-config`,
   `--offline` and `--diagnostics=json` on convert/build; lint gets
   `--no-config` + diagnostics — the matrix was verified live against the
-  pinned binary, see `docs/ENGINE_PIN.md`), and run with an explicit
+  pinned binary, see `documentation/ENGINE_PIN.md`), and run with an explicit
   working directory (the input document's folder, so relative resources
   resolve). Paths reaching the engine are absolute.
 - Engine network access is off by default (`--offline`); the Settings
@@ -408,21 +406,20 @@ weavon-GUI/
     capabilities/       Tauri capability sets (least privilege)
     installer/          custom NSIS template (context menu + Send To)
     tauri.conf.json     productName "weavon-GUI"
-  docs/                 ENGINE_AUDIT.md, DESIGN_REFERENCES.md,
-                        IMPLEMENTATION_PLAN.md, ENGINE_PIN.md, …
+  docs/                 website (GitHub Pages, EN + AR)
+  documentation/        ENGINE_AUDIT.md, DESIGN_REFERENCES.md,
+                        ENGINE_PIN.md, PORTABLE.md, …
   fixtures/             test documents (incl. Arabic filenames)
   .github/workflows/    windows.yml (windows-latest CI)
 ```
 
 ## Documentation
 
-- `docs/IMPLEMENTATION_PLAN.md` — architecture and phased plan
-- `docs/ENGINE_AUDIT.md` — verified engine capabilities (v0.3.0)
-- `docs/DESIGN_REFERENCES.md` — design direction and tokens
-- `docs/ANDROID_READINESS.md`, `docs/ANDROID_ARCHITECTURE.md` — Android plans
-- `docs/LICENSE_RECOMMENDATION.md` — license decision record (MIT OR Apache-2.0)
-- `docs/BRANCH_PROTECTION.md`, `docs/OWNER_ONLY_SETTINGS.md` — historical
-  records of the GitHub settings setup (2026-12-06; not kept current)
+- `documentation/ENGINE_AUDIT.md` — verified engine capabilities (v0.3.0)
+- `documentation/ENGINE_PIN.md` — pinned engine version and verification
+- `documentation/DESIGN_REFERENCES.md` — design direction and tokens
+- `documentation/PORTABLE.md` — portable build notes
+- `documentation/SECURITY_REVIEW.md` — security audit record
 - `CHANGELOG.md`, `ROADMAP.md`, `CONTRIBUTING.md`, `SECURITY.md`, `SUPPORT.md`
 
 ## License / attribution

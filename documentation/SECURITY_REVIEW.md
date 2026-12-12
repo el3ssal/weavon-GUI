@@ -3,7 +3,7 @@
 > **Historical record.** This document describes the state at its date
 > (see header); numbers and status in it are as of then and are not kept
 > current. For the present state see `README.md`, `ROADMAP.md`, and
-> `docs/ENGINE_PIN.md`.
+> `documentation/ENGINE_PIN.md`.
 
 
 **Date:** 2026-12-06
@@ -116,7 +116,7 @@ against the official release `SHA256SUMS.txt` (downloaded fresh 2026-12-06).
 | Group | Files |
 |---|---|
 | Scaffold (official `create-tauri-app@4.7.5`, react-ts template) | `package.json`, `index.html`, `vite.config.ts`, `tsconfig.json`, `tsconfig.node.json`, `src/main.tsx`, `src/App.tsx`, `src/App.css`, `src/vite-env.d.ts`, `src/assets/react.svg`, `public/tauri.svg`, `public/vite.svg`, `.vscode/extensions.json`, `src-tauri/Cargo.toml`, `src-tauri/build.rs`, `src-tauri/src/main.rs`, `src-tauri/src/lib.rs`, `src-tauri/tauri.conf.json`, `src-tauri/capabilities/default.json`, `src-tauri/.gitignore`, `.gitignore`, 16 default Tauri icon files |
-| Project docs (written during audit/Phase 0) | `README.md`, `THIRD_PARTY_NOTICES.md`, `docs/ENGINE_AUDIT.md`, `docs/DESIGN_REFERENCES.md`, `docs/IMPLEMENTATION_PLAN.md`, `docs/ENGINE_PIN.md`, `src-tauri/binaries/README.md` |
+| Project docs (written during audit/Phase 0) | `README.md`, `THIRD_PARTY_NOTICES.md`, `documentation/ENGINE_AUDIT.md`, `documentation/DESIGN_REFERENCES.md`, `documentation/ENGINE_PIN.md`, `src-tauri/binaries/README.md` |
 | CI | `.github/workflows/windows.yml` (89 lines) |
 | Fixtures | `fixtures/sample.md`, `fixtures/malformed.md`, `fixtures/تقرير اختبار Weavon.md` (Arabic filename) |
 | Vendored binary | `src-tauri/binaries/weavon-x86_64-unknown-linux-gnu` (13,695,232 bytes, Linux) |
@@ -159,7 +159,7 @@ against the official release `SHA256SUMS.txt` (downloaded fresh 2026-12-06).
 - **Fixtures**: benign Markdown test files (English + Arabic, one deliberately
   malformed). No scripts.
 - **Vendored binary**: the extracted Linux `weavon` v0.2.0 binary. Its SHA-256
-  (`291b1436…3b8f`, verified) matches `docs/ENGINE_PIN.md`; the tarball it
+  (`291b1436…3b8f`, verified) matches `documentation/ENGINE_PIN.md`; the tarball it
   came from (`7d85443c…9590`, verified against the official `SHA256SUMS.txt`)
   matches the release. The Windows zip hash in the workflow/pin
   (`8c90513a…a1ea`) also matches the official sums file. The binary itself
@@ -304,7 +304,7 @@ went into the new commit that follows it (see `git log`).
    plugin-opener, React 19, Vite 8, @vitejs/plugin-react 6, TypeScript ~6.0.3,
    @types/*, serde/serde_json). `rusqlite` moved to "Planned (not yet a
    dependency)" — the earlier claim that it was vendored was incorrect.
-8. **`docs/SECURITY_REVIEW.md` (this file):** added this addendum.
+8. **`documentation/SECURITY_REVIEW.md` (this file):** added this addendum.
 
 ### 7b. Findings from the verification steps (2026-12-06)
 
@@ -369,7 +369,7 @@ Resolved versions (read from the lockfiles, 2026-12-06):
 `tauri = "2"` in `src-tauri/Cargo.toml` is a **compatible-range requirement**
 (`>=2.0.0, <3.0.0`), not an exact pin to 2.13.0. The earlier wording ("Tauri
 2.13, pinned") was inaccurate and has been corrected wherever it appeared
-(`README.md`, `docs/IMPLEMENTATION_PLAN.md`): the version in use is **2.13.0
+(`README.md`): the version in use is **2.13.0
 as resolved in `src-tauri/Cargo.lock`** — which is also the latest stable that
 existed at audit time — while the manifest requirement stays the `2` range.
 The exact pin lives in the lockfile, not in `Cargo.toml`. (NOT Tauri 3 alpha.)

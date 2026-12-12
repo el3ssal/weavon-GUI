@@ -114,13 +114,13 @@ Versions below are the exact resolved versions from `package-lock.json` /
   `raw.githubusercontent.com/google/fonts` URL, SHA-256 verified by the
   engine before install; an offline folder alternative exists), or
   installed by the engine's `setup --fonts arabic`. See
-  `docs/ENGINE_PIN.md`.
+  `documentation/ENGINE_PIN.md`.
 - **reveal.js** (MIT) — loaded from unpkg in the user's browser for the
   Live slides preview, only after a per-start acknowledgement. Not
-  bundled or redistributed. See `docs/LIVE_WATCH_PREVIEW.md`.
+  bundled or redistributed. See `documentation/LIVE_WATCH_PREVIEW.md`.
 - **Tesseract OCR** (Apache-2.0) — never bundled; the OCR page guides the
   user to install it themselves (winget / UB-Mannheim installer) and
-  drives the local binary. See `docs/OCR.md`.
+  drives the local binary.
 - **Microsoft Edge WebView2 runtime** — not bundled; the installer
   downloads Microsoft's Evergreen bootstrapper on demand if missing.
 

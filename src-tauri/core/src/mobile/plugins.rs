@@ -21,7 +21,7 @@
 //! that proves the permission check; it runs no plugin code at all.
 //! Real execution (sandboxed JS/WASM, capability-scoped host APIs)
 //! is a later phase and must be designed against the threat model in
-//! `docs/PLUGIN_SECURITY.md` before it is attempted.
+//! `documentation/PLUGIN_SECURITY.md` before it is attempted.
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;

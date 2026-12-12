@@ -1,7 +1,6 @@
 //! Path validation and the flag allowlist.
 //!
-//! Rules enforced here (see `docs/ENGINE_PIN.md` and
-//! `docs/IMPLEMENTATION_PLAN.md` §2–§3):
+//! Rules enforced here (see `documentation/ENGINE_PIN.md`):
 //! - argv arrays only, never shell strings (the engine module guarantees
 //!   this; this module guarantees the argv *contents* are safe).
 //! - No auto-run of filters, Lua code, configs, or network features.
@@ -11,7 +10,7 @@
 
 use std::path::{Path, PathBuf};
 
-/// The verified flag allowlist (Weavon v0.3.0 only — see `docs/ENGINE_PIN.md`).
+/// The verified flag allowlist (Weavon v0.3.0 only — see `documentation/ENGINE_PIN.md`).
 /// Long flag names without the leading `--`; short flags as single chars.
 /// A flag is allowed only if it appears here. Anything not on this list must
 /// be added deliberately with a test, never by parsing `--help` output.

@@ -156,11 +156,14 @@ fn portable_zip_is_wired_in_ci_and_docs() {
         weavon_gui_core::portable::MARKER_FILE,
         "weavon-gui.portable"
     );
-    let docs_path = tauri_dir().join("../docs/PORTABLE.md");
+    let docs_path = tauri_dir().join("../documentation/PORTABLE.md");
     let docs = std::fs::read_to_string(&docs_path)
         .unwrap_or_else(|e| panic!("cannot read {}: {e}", docs_path.display()));
     for needle in ["weavon-gui.portable", "WebView2", "not writable"] {
-        assert!(docs.contains(needle), "docs/PORTABLE.md missing: {needle}");
+        assert!(
+            docs.contains(needle),
+            "documentation/PORTABLE.md missing: {needle}"
+        );
     }
     // Main window is built in setup (create: false) so portable runs
     // can redirect the WebView2 profile; label stays "main" for the

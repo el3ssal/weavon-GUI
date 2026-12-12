@@ -61,7 +61,7 @@ and anything else to Template.
   before any write. Writes are atomic.
 - Allowlist: 89 long flags (+7 item 9: `data`, `data-format`, `sheet`,
   `range`, `filename`, `css`, `strict`), each value- and
-  category-restricted. See `docs/ENGINE_PIN.md`.
+  category-restricted. See `documentation/ENGINE_PIN.md`.
 
 ## Known limits (stated in the UI)
 
