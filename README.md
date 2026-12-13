@@ -11,7 +11,7 @@ interface, in English and Arabic (RTL).
 
 > **Status (2026-12-11): Phases 0–4 implemented, backend-tested, and run
 > on real Windows by the owner (2026-12-08).**
-> 384 Rust tests and 22 frontend tests pass, i18n parity is 1362 keys
+> 384 Rust tests and 22 frontend tests pass, i18n parity is 1361 keys
 > EN/AR, the frontend builds clean, and Windows CI (fmt + clippy + core
 > tests + installers + portable zip) is green on `main`. On 2026-12-08
 > the owner installed the CI build on his Windows PC and verified real conversions, OCR and chunk
