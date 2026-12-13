@@ -49,6 +49,7 @@ jobs:
         shell: pwsh
     env:
       GH_TOKEN: ${{ github.token }}
+      TAG_NAME: ${{ github.ref_name }}
     steps:
       # Same SHA-256 manual clone as windows.yml (actions/checkout
       # cannot fetch from this SHA-256 repository). Only package.json
@@ -63,7 +64,7 @@ jobs:
       - name: Tag must match app version
         id: version
         run: |
-          $tag = "${{ github.ref_name }}"
+          $tag = $env:TAG_NAME
           if ($tag -notmatch '^v(\d+\.\d+\.\d+)$') {
             throw "tag $tag is not vX.Y.Z"
           }
@@ -131,7 +132,7 @@ jobs:
 
       - name: Publish release
         run: |
-          $tag = "${{ github.ref_name }}"
+          $tag = $env:TAG_NAME
           $version = "${{ steps.version.outputs.version }}"
           $assets = @(Get-ChildItem release-assets | ForEach-Object FullName)
           if ($assets.Count -ne 4) {
@@ -139,10 +140,8 @@ jobs:
           }
           gh release view $tag *> $null
           if ($LASTEXITCODE -eq 0) {
-            Write-Host "release $tag exists; uploading assets with --clobber"
-            gh release upload $tag @assets --clobber
-          } else {
-            gh release create $tag @assets --title "weavon-GUI $version" --notes-file release-notes.md --verify-tag
+            throw "release $tag already exists; refusing to overwrite published assets"
           }
+          gh release create $tag @assets --title "weavon-GUI $version" --notes-file release-notes.md --verify-tag
           if ($LASTEXITCODE -ne 0) { throw "gh release publish failed" }
           gh release view $tag --json url,assets --jq '.url, (.assets[].name)'
