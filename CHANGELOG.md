@@ -3,12 +3,23 @@
 All notable changes to weavon-GUI are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-> **v0.1.1 (2026-12-11)** is the current release, following the first
-> public release v0.1.0 (same day). It is unsigned; the NSIS installer
+> **v0.2.0 (2026-12-17)** is the current release, following v0.1.1
+> and the first public release v0.1.0 (2026-12-11). It is unsigned; the NSIS installer
 > (`.exe`), MSI installer (`.msi`), portable zip and `SHA256SUMS.txt`
 > are published on GitHub Releases.
 
 ## [Unreleased]
+
+## [0.2.0] - 2026-12-17
+
+Engine upgrade release: bundled Weavon engine v0.3.0 → v0.3.1,
+Arabic PDFs render without a font pack, and new PDF options
+(footnotes as endnotes, image budget in MiB). Still unsigned —
+Windows SmartScreen warns on first run; verify the SHA-256
+against `SHA256SUMS.txt`. weavon-GUI applied to the SignPath
+Foundation for free code signing and was not accepted at this
+time because the project does not yet have enough public
+visibility; it may reapply as the project grows.
 
 ### Changed — Engine upgrade to Weavon v0.3.1 (2026-12-16)
 - Engine pin upgraded from v0.3.0 to **v0.3.1** (page footnotes,
