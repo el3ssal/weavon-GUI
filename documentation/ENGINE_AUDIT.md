@@ -227,3 +227,42 @@ the `workflows` write permission. Until those two lines move to v0.3.0
 (`WEAVON_VERSION: "0.3.0"`,
 `WEAVON_WINDOWS_SHA256: "489b347f1c4f491e0e9ed57233ed7da7e370b9ecca9f497ec75b83f7fedd6361"`)
 and CI is green, this bump must not merge.
+
+## 10. v0.3.1 re-verification (2026-12-16)
+
+Upstream released **v0.3.1** on 2026-12-13. Both archives were
+downloaded 2026-12-16 and verified against the official
+`SHA256SUMS.txt` before extraction (Windows zip
+`cb9502f9d928cff9c946f84203c508c08a7b5a6a25e6d35936691f5b72c73710`,
+Linux tarball
+`737de0503131d3741b324823d593f6bfe07a8b92a99a1b6a376ef54831aaba6e`,
+extracted Linux binary
+`a3bfc0df929b17a49a3ff12b345026b91464bc821475dc58615e295492139e9e`).
+
+Verified live against the Linux binary:
+
+- `--version` → `weavon 0.3.1 (compatible with Pandoc 3.14)`,
+  Features `+server +lua`; 56 input / 83 output formats
+  (unchanged); `doctor` shape unchanged for the parsers.
+- 97/98 allowlisted long flags still in the help surface.
+  `--trust-config` was **removed upstream** (exit 6, hint to
+  `weavon trust` or `--config PATH`); the app now builds trusted
+  project argv with `--config=<abs>` only, from the same recorded
+  grant. Book build with `--config` succeeds; a discovered config
+  with dangerous keys still refuses (exit 6), and book+targets
+  refuses `filters` outright.
+- Footnotes page-bottom by default; `--variable=pdf-notes=endnotes`
+  reverts (both produce valid PDFs, sizes differ).
+- Image budget: a 6.7 MB PNG embeds under the 256 MiB default;
+  `--variable=pdf-max-image-mib=1` falls back to alt text with
+  `W_PDF_IMAGE_FALLBACK` naming the option (up to 4096).
+- Arabic without the font pack: no `W_PDF_GLYPH_MISSING`,
+  embedded subsets NotoSansArabic + Arimo, extract round-trips
+  the Arabic text. The DroidNaskh pack is now optional.
+- Raw HTML block + Arabic + symbols convert to PDF cleanly.
+- Quarto fixes present in pandoc drop-in mode: `+RTS -N -RTS`
+  accepted, `init.lua` loaded from `--data-dir` (#142/#143).
+- `--fail-on` defaults unchanged (lint `warning`, audit
+  `dropped`); the post-0.3.1 main change is not in this pin.
+- Full core suite green against the fetched binary (385 tests),
+  frontend contract + UI tests + production build green.

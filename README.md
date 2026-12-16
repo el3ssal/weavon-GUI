@@ -42,7 +42,7 @@ maintainers do not endorse it.**
 
 The document engine is **Weavon**, a clean-room Rust reimplementation compatible with
 Pandoc 3.14, licensed **MIT OR Apache-2.0**. weavon-GUI bundles the pinned
-Weavon v0.3.0 binary as a sidecar and invokes it as a subprocess; all
+Weavon v0.3.1 binary as a sidecar and invokes it as a subprocess; all
 upstream copyright notices and license files are preserved (see
 `THIRD_PARTY_NOTICES.md`). The application's own license is **MIT OR Apache-2.0**
 (see `LICENSE-MIT` and `LICENSE-APACHE`).
@@ -311,23 +311,23 @@ All team members use multi-factor authentication for GitHub access.
 | Backend | Rust (stable 1.100.1, edition 2024); shared core crate `weavon_gui_core` + Tauri app crate (129 commands) |
 | Frontend | React 19 + TypeScript + Vite (20 pages, i18n en/ar) |
 | Persistence | SQLite (`rusqlite` 0.43.0, bundled) — migrations v1–v3, FTS5 |
-| Engine | Weavon **v0.3.0** bundled as a sidecar binary (see `documentation/ENGINE_PIN.md`) |
+| Engine | Weavon **v0.3.1** bundled as a sidecar binary (see `documentation/ENGINE_PIN.md`) |
 
 ## Engine pin
 
-Weavon **v0.3.0** (MIT OR Apache-2.0), downloaded from the upstream
+Weavon **v0.3.1** (MIT OR Apache-2.0), downloaded from the upstream
 project's official releases and verified against its published SHA-256
 checksums before bundling.
 SHA-256 (official `SHA256SUMS.txt`):
 
-- Windows `weavon-v0.3.0-x86_64-pc-windows-msvc.zip`:
-  `489b347f1c4f491e0e9ed57233ed7da7e370b9ecca9f497ec75b83f7fedd6361`
-- Linux `weavon-v0.3.0-x86_64-unknown-linux-gnu.tar.gz`:
-  `ffe74a7d08e9ecf68b7690189ff8c11e1626b6caf279608a3a511109e9991712`
+- Windows `weavon-v0.3.1-x86_64-pc-windows-msvc.zip`:
+  `cb9502f9d928cff9c946f84203c508c08a7b5a6a25e6d35936691f5b72c73710`
+- Linux `weavon-v0.3.1-x86_64-unknown-linux-gnu.tar.gz`:
+  `737de0503131d3741b324823d593f6bfe07a8b92a99a1b6a376ef54831aaba6e`
 
 Capabilities are discovered **at runtime** from the bundled binary
 (`--version`, `--list-input-formats`, `--list-output-formats`, `doctor`) plus a
-verified flag allowlist pinned to v0.3.0. The app never parses `--help` text as
+verified flag allowlist pinned to v0.3.1. The app never parses `--help` text as
 a stable API, and never advertises a feature the installed engine does not
 confirm. See `documentation/ENGINE_AUDIT.md`.
 
@@ -372,12 +372,13 @@ sidecar name) → sidecar for the host triple (next to the exe, in
 - Engine invoked via argv arrays only — never shell strings, never
   `shell=true`, never string-interpolated commands.
 - One spawn gate (`Engine::command`): every invocation is validated
-  against the v0.3.0 flag allowlist (98 long + 7 short flags; 5 forbidden,
-  including `--allow-network`; `--ocr` and `--trust-config` are the two
-  shape-locked exceptions — `--ocr` extract category only, backend-built
+  against the v0.3.1 flag allowlist (98 long + 7 short flags; 5 forbidden,
+  including `--allow-network`; `--ocr` is the one
+  shape-locked exception — extract category only, backend-built
   fixed command naming this app's own helper mode + the detected
-  Tesseract, never UI input; `--trust-config` build category only, built
-  solely from a recorded trust grant bound to the config's exact
+  Tesseract, never UI input; project-build trust is carried by
+  `--config=<absolute path>` built solely from a recorded trust grant
+  bound to the config's exact
   SHA-256), hardened per command
   category (`--compat=native` everywhere it is accepted; `--no-config`,
   `--offline` and `--diagnostics=json` on convert/build; lint gets
@@ -420,7 +421,7 @@ weavon-GUI/
 
 ## Documentation
 
-- `documentation/ENGINE_AUDIT.md` — verified engine capabilities (v0.3.0)
+- `documentation/ENGINE_AUDIT.md` — verified engine capabilities (v0.3.1)
 - `documentation/ENGINE_PIN.md` — pinned engine version and verification
 - `documentation/DESIGN_REFERENCES.md` — design direction and tokens
 - `documentation/PORTABLE.md` — portable build notes

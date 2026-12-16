@@ -1,24 +1,25 @@
-# Engine Pin — Weavon v0.3.0
+# Engine Pin — Weavon v0.3.1
 
-**Pinned version:** Weavon **0.3.0** (released 2026-12-07; announced upstream
+**Pinned version:** Weavon **0.3.1** (released 2026-12-13; announced upstream
 in el3ssal/weavon-GUI issue #3 by dvgyl)
 **Upstream:** https://github.com/weavon/weavon
 **License:** MIT OR Apache-2.0 (dual)
-**Previous pin:** v0.2.0 (2026-12-04) — superseded by this bump; see the
-v0.3.0 section in `documentation/ENGINE_AUDIT.md` for the re-verification evidence.
+**Previous pin:** v0.3.0 (2026-12-07) — superseded by this bump; see the
+v0.3.1 section in `documentation/ENGINE_AUDIT.md` for the re-verification
+evidence. Historical v0.3.0 notes below stay labelled as such.
 
-## SHA-256 (from the official release `SHA256SUMS.txt`, verified 2026-12-07)
+## SHA-256 (from the official release `SHA256SUMS.txt`, verified 2026-12-16)
 
 | Asset | SHA-256 |
 |---|---|
-| `weavon-v0.3.0-x86_64-pc-windows-msvc.zip` (6,715,637 B) | `489b347f1c4f491e0e9ed57233ed7da7e370b9ecca9f497ec75b83f7fedd6361` |
-| `weavon-v0.3.0-x86_64-unknown-linux-gnu.tar.gz` (6,517,499 B) | `ffe74a7d08e9ecf68b7690189ff8c11e1626b6caf279608a3a511109e9991712` |
+| `weavon-v0.3.1-x86_64-pc-windows-msvc.zip` (7,630,556 B) | `cb9502f9d928cff9c946f84203c508c08a7b5a6a25e6d35936691f5b72c73710` |
+| `weavon-v0.3.1-x86_64-unknown-linux-gnu.tar.gz` (7,564,826 B) | `737de0503131d3741b324823d593f6bfe07a8b92a99a1b6a376ef54831aaba6e` |
 
-Both archives were downloaded on 2026-12-07 and their hashes verified to
+Both archives were downloaded on 2026-12-16 and their hashes verified to
 match the official `SHA256SUMS.txt` before extraction. The extracted Linux
 binary (`src-tauri/binaries/weavon-x86_64-unknown-linux-gnu`, fetched at
 setup, not committed) has SHA-256
-`b9dedf2d1c8a2881eac8dd7607bc90b0788c0fbb023442743158e9624cbf41a5`
+`a3bfc0df929b17a49a3ff12b345026b91464bc821475dc58615e295492139e9e`
 (the tarball hash and the extracted-file hash are different values by nature).
 
 ## How the binary is obtained
@@ -33,16 +34,49 @@ setup, not committed) has SHA-256
 - **Windows packaging:** the GitHub Actions workflow (`.github/workflows/windows.yml`)
   downloads the pinned Windows zip from the release, verifies its SHA-256
   against the table above, extracts `weavon.exe`, and bundles it as the app
-  sidecar. The build FAILS if the hash does not match. CI pins v0.3.0
-  (`WEAVON_VERSION: "0.3.0"` + the Windows SHA-256 above) and is green
-  with it; the earlier v0.2.0-CI blocker note was resolved when the
-  workflow was updated in the browser (the GitHub App cannot edit
+  sidecar. The build FAILS if the hash does not match. CI pins v0.3.1
+  (`WEAVON_VERSION: "0.3.1"` + the Windows SHA-256 above); workflow
+  edits need the browser (the GitHub App cannot edit
   `.github/workflows/`).
 - **Never** download a different version, and never run `weavon` from an
   unverified source. A version bump requires updating this file, the
   capability allowlist, and the audit notes — together.
 
-## Verified capability surface (v0.3.0, by running the binary, 2026-12-07)
+## Verified capability surface (v0.3.1 re-verified 2026-12-16; v0.3.0 notes labelled)
+
+- `--version` → `weavon 0.3.1 (compatible with Pandoc 3.14)`, Features
+  `+server +lua`. Format counts unchanged: 56 input / 83 output.
+  97 of the 98 allowlisted long flags still exist in the
+  `--help-all`/subcommand surface; the exception is
+  `--trust-config`, **removed upstream in v0.3.1** (exit 6, hint to
+  `weavon trust` or `--config PATH`). Project-build trust now rides
+  solely on `--config=<abs>` built from a recorded grant (verified
+  live: book build with `--config` succeeds; a discovered config
+  with dangerous keys still refuses, exit 6). `--variable` joined
+  the allowlist restricted to two PDF keys (below), so the total
+  stays 98 long + 7 short.
+- PDF footnotes are page-bottom by default in native mode;
+  `--variable=pdf-notes=endnotes` reverts to a closing section
+  (both verified live, exposed as a Convert option).
+- Embedded-PDF image budget: default 256 MiB of stored image
+  bytes, no silent downscale; `--variable=pdf-max-image-mib=N`
+  (1..4096) sets it — over-budget images become alt text with
+  `W_PDF_IMAGE_FALLBACK` (verified live with a 6.7 MB PNG at
+  N=1 vs the default; exposed as a Convert option).
+- Per-glyph font fallback: Arabic PDF now renders WITHOUT the
+  optional font pack — the engine embeds NotoSansArabic
+  (verified: no `W_PDF_GLYPH_MISSING`, extract round-trips the
+  Arabic text, embedded subsets are NotoSansArabic + Arimo).
+  The DroidNaskh pack is now an optional typeface choice.
+- Raw HTML blocks lay out in embedded PDF (verified live);
+  inline-code/table-cell CSS comes with the engine.
+- Quarto path verified in pandoc drop-in mode (argv0 `pandoc`):
+  `+RTS -N -RTS` is accepted and `init.lua` loads from
+  `--data-dir` — the #142/#143 fixes are in 0.3.1. (In native
+  `weavon` mode `+RTS` is still an unknown option.)
+- `--fail-on` defaults unchanged in 0.3.1 (lint `warning`, audit
+  `dropped`, from `--help`); the default-to-`error` change seen
+  on upstream main is post-0.3.1 and not in this pin.
 
 - `--version` → `weavon 0.3.0 (compatible with Pandoc 3.14)`, Features
   `+server +lua`. (v0.2.0 printed version and compat note on two lines;
@@ -183,7 +217,7 @@ setup, not committed) has SHA-256
 - **No PDF compression/encryption flags** (unchanged, re-verified).
 - **No `reader` subcommand** (unchanged).
 
-## Verified flag allowlist (v0.3.0 only — the adapter may pass ONLY these)
+## Verified flag allowlist (v0.3.1 only — the adapter may pass ONLY these)
 
 Conversion: `-f/--from`, `-t/--to`, `-o/--output`, `--standalone`,
 `--toc/--table-of-contents`, `--toc-depth`, `--metadata`, `--template`,
@@ -192,6 +226,8 @@ Conversion: `-f/--from`, `-t/--to`, `-o/--output`, `--standalone`,
 only; text validated, max 60 chars), `--pdf-bates=SPEC` (PDF page
 numbers, PDF + embedded only; spec restricted to UI-producible shapes),
 `--self-contained`, `--embed-resources`, `--resource-path`,
+`--variable=pdf-notes=endnotes` / `--variable=pdf-max-image-mib=1..4096`
+(only these two template-variable keys; PDF only in this app),
 `--extract-media`, `--number-sections`, `--wrap`, `--eol`, `--dpi`,
 `--citeproc`, `--reference-doc`, `--sandbox`, `--offline`, `--output-dir`.
 Native: `--compat=native` (only value allowed; never silently switch to
@@ -265,16 +301,16 @@ Total: 98 long + 7 short; source of truth is `ALLOWED_LONG_FLAGS` /
 `--request-header`, `--no-check-certificate`, `--allow-network`.
 (`--ocr` left this list in item 8 as the documented shape-locked
 exception above — never a user-supplied command. `--trust-config`
-left in item 10: the generic gate still always rejects it; only the
-build argv category may carry it, only in argv built from a recorded
-trust grant bound to the config's exact SHA-256, with the child cwd
-pinned to the project. `--target`/`--profile` likewise require a
-trust form in the same argv, and hardening drops `--no-config` only
-for those trusted shapes. Book mode rejects `--data-dir` (exit 6,
-verified), so the spawn gate never appends it to `--target` builds.) Anything not on this list must be added deliberately
+was removed upstream in v0.3.1 and is off the allowlist entirely;
+project trust rides on `--config=<abs>` built only from a recorded
+grant bound to the config's exact SHA-256, child cwd pinned to the
+project. `--target`/`--profile` require `--config` in the same
+argv, and hardening drops `--no-config` only for those trusted
+shapes. Book mode rejects `--data-dir` (exit 6, verified), so the
+spawn gate never appends it to `--target` builds.) Anything not on this list must be added deliberately
 with a test, never by parsing `--help` output.
 
-## Hardening flags by command (verified live, v0.3.0, 2026-12-10)
+## Hardening flags by command (verified live, v0.3.0 2026-12-10; re-verified v0.3.1 2026-12-16 via the core test suite)
 
 `Engine::command` is the single spawn gate: allowlist validation, then
 these flags appended (never duplicated), then re-validation, with the

@@ -14,20 +14,20 @@ original weavon-GUI code. Everything listed below keeps its own license.
 ## Bundled engine
 
 ### Weavon — document conversion engine
-- **Version pinned:** 0.3.0 (released 2026-12-07)
+- **Version pinned:** 0.3.1 (released 2026-12-13)
 - **Source:** https://github.com/weavon/weavon — https://weavon.org/
 - **License:** MIT OR Apache-2.0 (dual). The release archives ship
   `LICENSE-MIT`, `LICENSE-APACHE`, `THIRD_PARTY_LICENSES.html`, and
   `THIRD_PARTY_NOTICES.md`.
 - **SHA-256 (official SHA256SUMS.txt):**
-  - Windows `weavon-v0.3.0-x86_64-pc-windows-msvc.zip`:
-    `489b347f1c4f491e0e9ed57233ed7da7e370b9ecca9f497ec75b83f7fedd6361`
-  - Linux `weavon-v0.3.0-x86_64-unknown-linux-gnu.tar.gz`:
-    `ffe74a7d08e9ecf68b7690189ff8c11e1626b6caf279608a3a511109e9991712`
+  - Windows `weavon-v0.3.1-x86_64-pc-windows-msvc.zip`:
+    `cb9502f9d928cff9c946f84203c508c08a7b5a6a25e6d35936691f5b72c73710`
+  - Linux `weavon-v0.3.1-x86_64-unknown-linux-gnu.tar.gz`:
+    `737de0503131d3741b324823d593f6bfe07a8b92a99a1b6a376ef54831aaba6e`
 - **Linux binary (fetched at setup, not vendored in git):**
   `scripts/fetch-engine.sh` downloads the tarball above and verifies both
   hashes. Extracted binary SHA-256:
-  `b9dedf2d1c8a2881eac8dd7607bc90b0788c0fbb023442743158e9624cbf41a5`
+  `a3bfc0df929b17a49a3ff12b345026b91464bc821475dc58615e295492139e9e`
 - **Use:** bundled as a sidecar binary; invoked as a subprocess with argv
   arrays. Weavon is a Rust reimplementation compatible with
   Pandoc 3.14. Note: the upstream clean-room/GPL discussion raised on

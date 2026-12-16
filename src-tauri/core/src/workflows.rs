@@ -344,6 +344,8 @@ fn run_convert_step(
         fail_if_warnings: opt_bool(params, "fail_if_warnings") && to_format == "pdf",
         pdf_preset: opt_string(params, "pdf_preset"),
         pdf_standard: opt_string(params, "pdf_standard"),
+        pdf_notes_endnotes: opt_bool(params, "pdf_notes_endnotes"),
+        pdf_max_image_mib: opt_u32_value(params, "pdf_max_image_mib"),
         toc_depth: opt_u32_value(params, "toc_depth"),
         number_sections: opt_bool(params, "number_sections"),
         embed_resources: opt_bool(params, "embed_resources"),

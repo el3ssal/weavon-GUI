@@ -10,6 +10,21 @@ All notable changes to weavon-GUI are documented here. The format is based on
 
 ## [Unreleased]
 
+### Changed — Engine upgrade to Weavon v0.3.1 (2026-12-16)
+- Engine pin upgraded from v0.3.0 to **v0.3.1** (page footnotes,
+  per-glyph font fallback, raw HTML layout in embedded PDF, full
+  Pandoc 3.14 parity), SHA-256 verified against the official
+  release `SHA256SUMS.txt` before bundling.
+- Arabic PDFs now render with the engine's built-in Arabic
+  fallback font; the optional Arabic font pack is a typeface
+  choice, no longer required to avoid `?` glyphs.
+- New Convert options (PDF only): footnotes as endnotes instead
+  of the new page-bottom default, and the embedded-PDF image
+  budget in MiB (engine default 256 MiB).
+- Upstream removed `--trust-config` in v0.3.1; trusted project
+  builds now carry trust via `--config=<absolute path>` from the
+  same recorded, content-bound grant.
+
 ### Added
 - Automated release workflow (`.github/workflows/release.yml`):
   pushing a `vX.Y.Z` tag runs the read-only Windows build and then

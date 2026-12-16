@@ -1,4 +1,4 @@
-//! Integration tests against the REAL Weavon binary (v0.3.0).
+//! Integration tests against the REAL Weavon binary (v0.3.1).
 //!
 //! The binary is resolved via `WEAVON_GUI_ENGINE_PATH` or the dev path
 //! `src-tauri/binaries/weavon-<triple>`. If it is absent, every test SKIPS
@@ -76,13 +76,13 @@ fn engine_status_and_capabilities() {
         "engine should be available: {:?}",
         status.error
     );
-    assert_eq!(status.version.as_deref(), Some("0.3.0"));
+    assert_eq!(status.version.as_deref(), Some("0.3.1"));
     assert!(status.features.contains(&"server".to_string()));
     assert!(status.features.contains(&"lua".to_string()));
 
     let caps = discover(&engine).expect("capability discovery");
-    assert_eq!(caps.version, "0.3.0");
-    // Pinned v0.3.0 counts, measured from the real binary (2026-12-07).
+    assert_eq!(caps.version, "0.3.1");
+    // Pinned v0.3.1 counts, measured from the real binary (2026-12-16).
     assert_eq!(
         caps.input_formats.len(),
         56,
@@ -749,7 +749,7 @@ fn doctor_raw_output() {
         return;
     };
     let raw = engine.doctor().unwrap();
-    assert!(raw.contains("weavon 0.3.0"));
+    assert!(raw.contains("weavon 0.3.1"));
     assert!(raw.contains("pdf engines:"));
     assert!(raw.contains("embedded: built-in"));
 }
@@ -959,7 +959,7 @@ fn arabic_font_absent_probe_and_bad_folder_install_fails_safely() {
 }
 
 #[test]
-fn arabic_pdf_without_font_warns_and_fail_if_warnings_fails() {
+fn arabic_pdf_without_font_pack_uses_builtin_fallback() {
     let Some(engine) = engine_or_skip() else {
         return;
     };
@@ -971,7 +971,10 @@ fn arabic_pdf_without_font_warns_and_fail_if_warnings_fails() {
     let db = Arc::new(Database::open_in_memory().unwrap());
     let manager = JobManager::new(engine, Arc::clone(&db));
 
-    // Without the guard: succeeds but the glyph warning is in the log.
+    // Engine v0.3.1 embeds a built-in Arabic fallback font
+    // (NotoSansArabic, per-glyph fallback): without the optional
+    // font pack the conversion succeeds with NO glyph warning,
+    // and the Arabic text round-trips through extract.
     let out = tmp.path().join("nofont.pdf");
     let job = manager
         .submit_convert(pdf_convert_request(&input, &out, false))
@@ -979,25 +982,20 @@ fn arabic_pdf_without_font_warns_and_fail_if_warnings_fails() {
     let done = wait_for_terminal(&db, &job.id, 60);
     assert_eq!(done.status, "succeeded", "log: {}", done.log);
     assert!(
-        done.log.contains("W_PDF_GLYPH_MISSING"),
+        !done.log.contains("W_PDF_GLYPH_MISSING"),
         "log: {}",
         done.log
     );
     assert!(out.is_file());
 
-    // With the guard: fails (engine exit 3) and writes no output.
+    // With the guard on, there is still no warning to fail on.
     let out2 = tmp.path().join("guarded.pdf");
     let job = manager
         .submit_convert(pdf_convert_request(&input, &out2, true))
         .unwrap();
     let done = wait_for_terminal(&db, &job.id, 60);
-    assert_eq!(done.status, "failed", "log: {}", done.log);
-    assert!(
-        done.log.contains("W_PDF_GLYPH_MISSING"),
-        "log: {}",
-        done.log
-    );
-    assert!(!out2.exists(), "guarded conversion must not write output");
+    assert_eq!(done.status, "succeeded", "log: {}", done.log);
+    assert!(out2.is_file());
 }
 
 #[test]

@@ -731,6 +731,10 @@ export interface ConvertRequest {
   pdf_preset: string | null;
   /** PDF only: a-2b | a-2u | ua-1. */
   pdf_standard: string | null;
+  /** PDF only: footnotes as endnotes instead of page-bottom. */
+  pdf_notes_endnotes: boolean;
+  /** PDF only: embedded-PDF image budget MiB 1–4096; null = 256. */
+  pdf_max_image_mib: number | null;
   /** 1–6, only with toc. */
   toc_depth: number | null;
   number_sections: boolean;

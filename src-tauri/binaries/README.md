@@ -12,15 +12,15 @@ working tree in Dec 2026; it remains in local git history only).
 ```
 
 It downloads the official release tarball
-`weavon-v0.3.0-x86_64-unknown-linux-gnu.tar.gz` (6,517,499 bytes), verifies
+`weavon-v0.3.1-x86_64-unknown-linux-gnu.tar.gz` (7,564,826 bytes), verifies
 its SHA-256 against the pinned value, extracts the binary here, and verifies
 the extracted binary's SHA-256 too.
 
-- Tarball SHA-256 (official `SHA256SUMS.txt`, verified 2026-12-07):
-  `ffe74a7d08e9ecf68b7690189ff8c11e1626b6caf279608a3a511109e9991712`
-- Extracted binary SHA-256 (reference value, verified 2026-12-07):
-  `b9dedf2d1c8a2881eac8dd7607bc90b0788c0fbb023442743158e9624cbf41a5`
-- `weavon --version` → `weavon 0.3.0` (compatible with Pandoc 3.14),
+- Tarball SHA-256 (official `SHA256SUMS.txt`, verified 2026-12-16):
+  `737de0503131d3741b324823d593f6bfe07a8b92a99a1b6a376ef54831aaba6e`
+- Extracted binary SHA-256 (reference value, verified 2026-12-16):
+  `a3bfc0df929b17a49a3ff12b345026b91464bc821475dc58615e295492139e9e`
+- `weavon --version` → `weavon 0.3.1` (compatible with Pandoc 3.14),
   Features: `+server +lua`.
 
 ## How the app finds the engine
@@ -30,14 +30,14 @@ The Rust adapter resolves the binary in this order:
 1. `WEAVON_GUI_ENGINE_PATH` environment variable (explicit override, dev only).
 2. Sidecar in this directory matching the host triple
    (`weavon-<target-triple>`; on Windows: `weavon.exe` next to the app).
-3. `weavon` on `PATH` (last resort, version-checked; must be exactly v0.3.0).
+3. `weavon` on `PATH` (last resort, version-checked; must be exactly v0.3.1).
 
 ## Windows
 
 The Windows binary is downloaded at packaging time by
 `.github/workflows/windows.yml` from the pinned release asset
-`weavon-v0.3.0-x86_64-pc-windows-msvc.zip` and its SHA-256 is verified
-(`489b347f1c4f491e0e9ed57233ed7da7e370b9ecca9f497ec75b83f7fedd6361`)
+`weavon-v0.3.1-x86_64-pc-windows-msvc.zip` and its SHA-256 is verified
+(`cb9502f9d928cff9c946f84203c508c08a7b5a6a25e6d35936691f5b72c73710`)
 before bundling. See `documentation/ENGINE_PIN.md`.
 
 ## Replacing the binary

@@ -25,7 +25,7 @@
 //! - [`extract`] — clean extraction, PDF reading, scanned-PDF OCR, llms.txt.
 //! - [`mail_merge`] — mail merge: one template per data row (engine `merge`).
 //! - [`project`] — project build + `weavon.yaml` profiles with explicit,
-//!   content-bound trust before any `--trust-config`/`--config`.
+//!   content-bound trust before any `--config`.
 //! - [`pdf_images`] — embedded page-image extraction for scanned-PDF OCR.
 //! - [`citations`] — `.bib` parsing, `[@key]` insertion, engine citeproc render.
 //! - [`regex_tools`] — regex find/replace with preview (confirm to apply).

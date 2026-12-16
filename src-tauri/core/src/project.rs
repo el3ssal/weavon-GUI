@@ -13,9 +13,8 @@
 //!   for the config's exact SHA-256. Editing the file invalidates
 //!   the grant (`changed`) until the user re-confirms with the new
 //!   dangerous keys in front of them. Only then may argv carry
-//!   `--trust-config` (config discovered in the project folder,
-//!   child cwd pinned there) or `--config=<abs>` (a picked YAML
-//!   file — upstream, `--config` IS full trust, no separate flag).
+//!   `--config=<abs>` (upstream removed `--trust-config` in
+//!   v0.3.1; `--config` trusts one file for one run).
 //! - [`TrustedConfig`] is the capability token: its fields are
 //!   crate-private and the only constructor re-reads + re-hashes
 //!   the file and compares against the registry, so no caller can
@@ -25,8 +24,9 @@
 //! (2026-12-10): book mode `--target pdf,epub,docx,html` writes
 //! `book.pdf`/`book.epub`/`book.docx`/`index.html`+`search.json`;
 //! a discovered config with dangerous keys refuses the build
-//! (exit 6, hint to rerun with `--trust-config`); `--config PATH`
-//! applies those keys with no `--trust-config`; `--data-dir` is
+//! (exit 6; v0.3.0 hinted `--trust-config`, v0.3.1 hints
+//! `weavon trust` or `--config PATH`); `--config PATH`
+//! applies those keys for one run; `--data-dir` is
 //! accepted in batch/profile mode but REJECTED in book mode
 //! (exit 6, unknown option) — so the Arabic font pack cannot be
 //! injected into book PDFs and the spawn gate must not append it
@@ -341,11 +341,6 @@ pub fn set_trust(db: &Database, config_path: &str, trusted: bool) -> Result<Proj
 pub struct TrustedConfig {
     pub(crate) config_path: PathBuf,
     pub(crate) project_dir: PathBuf,
-    /// True when the file is `<project_dir>/weavon.yaml`, so the
-    /// engine can discover it under `--trust-config` with the cwd
-    /// pinned to the project; otherwise argv uses `--config=<abs>`
-    /// (which upstream treats as full trust by itself).
-    pub(crate) discovered_name: bool,
 }
 
 /// Re-read + re-hash the config and compare with the registry.
@@ -357,7 +352,6 @@ pub fn verify_trusted(db: &Database, config_path: &str) -> Result<TrustedConfig,
     let sha = sha256_hex(&bytes);
     match trust_state(db, &path.display().to_string(), &sha).as_str() {
         "trusted" => Ok(TrustedConfig {
-            discovered_name: path.file_name().is_some_and(|n| n == "weavon.yaml"),
             project_dir: path
                 .parent()
                 .map(Path::to_path_buf)
@@ -1414,8 +1408,7 @@ unknown-thing: 1
         inspect_project(&db, &cfg_str).unwrap();
         let info = set_trust(&db, &cfg_str, true).unwrap();
         assert_eq!(info.trust_state, "trusted");
-        let token = verify_trusted(&db, &cfg_str).unwrap();
-        assert!(token.discovered_name);
+        verify_trusted(&db, &cfg_str).unwrap();
         // Editing the file flips trust to `changed` and blocks builds.
         std::fs::write(&cfg, format!("{SAMPLE}lua-filters: [x.lua]\n")).unwrap();
         let info = inspect_project(&db, &dir.path().display().to_string()).unwrap();
@@ -1443,7 +1436,12 @@ unknown-thing: 1
         inspect_project(&db, &cfg.display().to_string()).unwrap();
         set_trust(&db, &cfg.display().to_string(), true).unwrap();
         let prepared = prepare_project_build(&db, &req).unwrap();
-        assert!(prepared.argv.contains(&"--trust-config".to_string()));
+        assert!(
+            prepared
+                .argv
+                .iter()
+                .any(|a| a.starts_with("--config=") && a.ends_with("weavon.yaml"))
+        );
         assert!(prepared.argv.contains(&"--target=pdf,epub".to_string()));
         assert!(!prepared.argv.iter().any(|a| a == "--no-config"));
         // prepared.cwd has the Windows verbatim prefix stripped;
