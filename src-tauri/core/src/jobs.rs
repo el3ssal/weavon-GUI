@@ -1428,7 +1428,7 @@ pub(crate) fn spawn_and_wait(
 }
 
 /// [`spawn_and_wait`] with the child cwd pinned (trusted project
-/// builds: `--trust-config` discovery must find the granted file).
+/// builds: relative chapters resolve beside the granted file).
 pub(crate) fn spawn_and_wait_in_dir(
     engine: &Engine,
     argv: &[String],
@@ -1678,7 +1678,7 @@ fn run_split(db: &Database, job_id: &str, req: &SplitRequest) {
 }
 
 /// Build worker: `weavon build INPUTS... --output-dir DIR [-t TARGET]`.
-/// NEVER `--trust-config`.
+/// NEVER a trust form.
 fn run_build(
     engine: &Engine,
     db: &Database,
@@ -2517,7 +2517,7 @@ pub mod ops {
     }
 
     /// Run `weavon build INPUTS... --output-dir DIR [-t TARGET]` and
-    /// return the raw child outcome. NEVER `--trust-config`.
+    /// return the raw child outcome. NEVER a trust form.
     pub fn run_build_op(
         engine: &Engine,
         req: &crate::models::BuildRequest,

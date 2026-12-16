@@ -125,8 +125,7 @@ pub fn hardened(argv: &[String], allow_network: bool) -> Vec<String> {
             // when the argv already carries a trust form that the
             // build category gate + recorded-grant check approved.
             // Every other build keeps --no-config exactly as before.
-            let trusted_build = first == "build"
-                && (flag_present(&out, "--trust-config") || flag_present(&out, "--config"));
+            let trusted_build = first == "build" && flag_present(&out, "--config");
             if !trusted_build {
                 push(&mut out, "--no-config");
             }
@@ -240,6 +239,20 @@ pub fn convert_argv(req: &ConvertRequest, output_path: &str) -> Vec<String> {
     if let Some(standard) = &req.pdf_standard {
         argv.push(format!("--pdf-standard={standard}"));
     }
+    // Engine v0.3.1 PDF variables (verified live): page-bottom
+    // footnotes are the new native default, so endnotes are the
+    // opt-in; the image budget defaults to 256 MiB stored bytes
+    // with no silent downscale, so only an explicit value rides.
+    // Both are PDF-only (submit boundary rejects other formats)
+    // and value-restricted in the flag allowlist.
+    if req.pdf_notes_endnotes && req.to_format == "pdf" {
+        argv.push("--variable=pdf-notes=endnotes".to_string());
+    }
+    if let Some(mib) = req.pdf_max_image_mib
+        && req.to_format == "pdf"
+    {
+        argv.push(format!("--variable=pdf-max-image-mib={mib}"));
+    }
     if let Some(watermark) = &req.pdf_watermark {
         argv.push(format!("--pdf-watermark={}", watermark.trim()));
     }
@@ -286,7 +299,7 @@ pub fn chunk_argv(input: &str, max_tokens: u32, overlap: u32, output: &str) -> V
 }
 
 /// `weavon build INPUTS... --output-dir DIR [-t TARGET]`.
-/// Plain batch: never `--trust-config` (hardening adds
+/// Plain batch: never a trust form (hardening adds
 /// `--no-config`). Trusted project builds use
 /// [`project_build_argv`] instead.
 pub fn build_argv(inputs: &[String], output_dir: &str, target: Option<&str>) -> Vec<String> {
@@ -541,7 +554,7 @@ pub fn extract_argv(
 /// DIR. `--no-cache` keeps `.weavon-cache` out of the user's chosen
 /// folder; `--clean-markup` is the explicit batch flag (never the
 /// ambiguous legacy `--clean`, which means clean-output in book
-/// mode). NEVER `--trust-config`.
+/// mode). NEVER a trust form.
 pub fn llms_build_argv(
     inputs: &[String],
     output_dir: &str,
@@ -577,11 +590,9 @@ pub fn llms_build_argv(
 ///   [options]` — no config at all; hardening appends
 ///   `--no-config`.
 ///
-/// `<trust>` is `--trust-config` when the granted file is the
-/// project's own `weavon.yaml` (child cwd pinned to the project by
-/// the caller, so discovery finds exactly that file) or
-/// `--config=<abs>` for a picked YAML file (upstream, `--config`
-/// is full trust by itself). It can only be produced from a
+/// `<trust>` is always `--config=<abs>` (upstream removed
+/// `--trust-config` in v0.3.1; `--config` trusts one file for one
+/// run). It can only be produced from a
 /// [`TrustedConfig`] token — i.e. after the recorded-grant check —
 /// never from raw request fields. Cache/clean/verbose/jobs/
 /// keep-going options are shared by all modes; the category gate
@@ -617,11 +628,7 @@ pub fn project_build_argv(
     }
     argv.push(format!("--output-dir={}", req.output_dir));
     if let Some(trusted) = trusted {
-        if trusted.discovered_name {
-            argv.push("--trust-config".to_string());
-        } else {
-            argv.push(format!("--config={}", trusted.config_path.display()));
-        }
+        argv.push(format!("--config={}", trusted.config_path.display()));
     }
     if let Some(jobs) = req.jobs {
         argv.push("-j".to_string());
@@ -1111,6 +1118,40 @@ mod tests {
         assert_eq!(out.last().map(String::as_str), Some("--compat=native"));
         assert!(security::validate_argv(&out).is_ok());
         assert!(!is_conversion_argv(&argv), "audit gets no --data-dir");
+    }
+
+    #[test]
+    fn convert_argv_pdf_variables_v031() {
+        // Engine v0.3.1: endnotes opt-in + image budget ride as
+        // the two allowlisted --variable keys, PDF only.
+        let req = ConvertRequest {
+            input_path: "/tmp/in.md".to_string(),
+            from_format: "markdown".to_string(),
+            to_format: "pdf".to_string(),
+            pdf_notes_endnotes: true,
+            pdf_max_image_mib: Some(512),
+            ..Default::default()
+        };
+        let argv = convert_argv(&req, "/tmp/out.pdf");
+        assert!(argv.contains(&"--variable=pdf-notes=endnotes".to_string()));
+        assert!(argv.contains(&"--variable=pdf-max-image-mib=512".to_string()));
+        assert!(security::validate_argv(&hardened(&argv, false)).is_ok());
+        assert!(security::validate_convert_options(&req).is_ok());
+        // Non-PDF: builder drops them, validator refuses them.
+        let req = ConvertRequest {
+            to_format: "html".to_string(),
+            ..req.clone()
+        };
+        let argv = convert_argv(&req, "/tmp/out.html");
+        assert!(!argv.iter().any(|a| a.starts_with("--variable")));
+        assert!(security::validate_convert_options(&req).is_err());
+        // Out-of-range budget refused at the boundary.
+        let req = ConvertRequest {
+            to_format: "pdf".to_string(),
+            pdf_max_image_mib: Some(4097),
+            ..req
+        };
+        assert!(security::validate_convert_options(&req).is_err());
     }
 
     #[test]

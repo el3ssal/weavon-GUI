@@ -36,6 +36,8 @@ export interface ConvertOptionsState {
   pdfEngine: string;
   pdfPreset: string;
   pdfStandard: string;
+  pdfNotesEndnotes: boolean;
+  pdfMaxImageMib: string;
   watermarkOn: boolean;
   watermarkText: string;
   pageNumbersOn: boolean;
@@ -63,6 +65,8 @@ export const DEFAULT_CONVERT_OPTIONS: ConvertOptionsState = {
   pdfEngine: "",
   pdfPreset: "",
   pdfStandard: "",
+  pdfNotesEndnotes: false,
+  pdfMaxImageMib: "",
   watermarkOn: false,
   watermarkText: "",
   pageNumbersOn: false,
@@ -111,6 +115,7 @@ export function convertOptionsProblems(
 ): {
   watermarkMissingText: boolean;
   pageNumbersInvalid: boolean;
+  pdfMaxImageInvalid: boolean;
   dpiInvalid: boolean;
   metadataInvalid: boolean;
   metadataDuplicate: boolean;
@@ -119,6 +124,7 @@ export function convertOptionsProblems(
   const isPdf = toFormat === "pdf";
   const start = Number(options.pageNumberStart);
   const dpi = Number(options.dpi);
+  const pdfMaxImageMib = Number(options.pdfMaxImageMib);
   const keys = options.metadata.map((m) => m.key.trim());
   return {
     watermarkMissingText:
@@ -127,6 +133,10 @@ export function convertOptionsProblems(
       options.pageNumbersOn &&
       isPdf &&
       !(Number.isInteger(start) && start >= 1 && start <= 999999),
+    pdfMaxImageInvalid:
+      options.pdfMaxImageMib.trim() !== "" &&
+      isPdf &&
+      !(Number.isInteger(pdfMaxImageMib) && pdfMaxImageMib >= 1 && pdfMaxImageMib <= 4096),
     dpiInvalid:
       options.dpi.trim() !== "" &&
       !(Number.isInteger(dpi) && dpi >= 1 && dpi <= 10000),
@@ -150,6 +160,8 @@ export function nonDefaultOptionCount(options: ConvertOptionsState): number {
   if (options.pdfEngine !== d.pdfEngine) n++;
   if (options.pdfPreset !== d.pdfPreset) n++;
   if (options.pdfStandard !== d.pdfStandard) n++;
+  if (options.pdfNotesEndnotes !== d.pdfNotesEndnotes) n++;
+  if (options.pdfMaxImageMib.trim() !== d.pdfMaxImageMib) n++;
   if (options.watermarkOn !== d.watermarkOn) n++;
   if (options.pageNumbersOn !== d.pageNumbersOn) n++;
   if (options.failIfWarnings !== d.failIfWarnings) n++;
@@ -417,6 +429,34 @@ export function ConvertOptionsPanel({
           </div>
         </div>
       ) : null}
+      <Checkbox
+        label={t("convertPdfEndnotes")}
+        hint={isPdf ? t("convertPdfEndnotesHint") : t("convertWatermarkPdfOnly")}
+        checked={options.pdfNotesEndnotes}
+        onChange={(v) => onChange({ pdfNotesEndnotes: v })}
+        disabled={busy || !isPdf}
+      />
+      <div className="form-grid">
+        <div>
+          <Input
+            label={t("convertPdfMaxImage")}
+            hint={isPdf ? t("convertPdfMaxImageHint") : t("convertWatermarkPdfOnly")}
+            type="number"
+            min={1}
+            max={4096}
+            step={1}
+            value={options.pdfMaxImageMib}
+            disabled={busy || !isPdf}
+            onChange={(e) => onChange({ pdfMaxImageMib: e.currentTarget.value })}
+            placeholder="256"
+          />
+          {problems.pdfMaxImageInvalid ? (
+            <p className="error-text" role="alert">
+              {t("convertPdfMaxImageInvalid")}
+            </p>
+          ) : null}
+        </div>
+      </div>
       <Checkbox
         label={t("convertFailIfWarnings")}
         hint={isPdf ? t("convertFailIfWarningsHint") : t("convertFailIfWarningsPdfOnly")}

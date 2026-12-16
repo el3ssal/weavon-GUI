@@ -96,6 +96,19 @@ pub struct ConvertRequest {
     /// never sent).
     #[serde(default)]
     pub pdf_standard: Option<String>,
+    /// Footnotes as endnotes (`--variable=pdf-notes=endnotes`,
+    /// PDF only). Engine v0.3.1 defaults to page-bottom footnotes
+    /// in native mode; this opts back into a closing notes
+    /// section. `serde(default)` keeps older job requests
+    /// (retry) deserializable.
+    #[serde(default)]
+    pub pdf_notes_endnotes: bool,
+    /// Embedded-PDF image budget in MiB
+    /// (`--variable=pdf-max-image-mib=N`, PDF only, 1..=4096).
+    /// Engine v0.3.1 default is 256 MiB of stored image bytes
+    /// with no silent downscale; `None` keeps that default.
+    #[serde(default)]
+    pub pdf_max_image_mib: Option<u32>,
     /// TOC depth 1..=6 (`--toc-depth`); only meaningful with `toc`.
     #[serde(default)]
     pub toc_depth: Option<u32>,
@@ -172,6 +185,8 @@ impl Default for ConvertRequest {
             fail_if_warnings: false,
             pdf_preset: None,
             pdf_standard: None,
+            pdf_notes_endnotes: false,
+            pdf_max_image_mib: None,
             toc_depth: None,
             number_sections: false,
             embed_resources: false,

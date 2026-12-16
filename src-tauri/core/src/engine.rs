@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 
 /// Pinned engine version (see `documentation/ENGINE_PIN.md`). The adapter refuses to
 /// advertise an engine whose `--version` does not start with this.
-pub const PINNED_VERSION: &str = "0.3.0";
+pub const PINNED_VERSION: &str = "0.3.1";
 
 /// Maximum bytes captured per output stream. Anything beyond is dropped and
 /// the result is marked truncated, so a runaway engine cannot exhaust memory.
@@ -272,11 +272,10 @@ pub fn resolve_engine() -> Result<PathBuf, String> {
         return Ok(found);
     }
 
-    Err(
+    Err(format!(
         "Weavon engine not found: set WEAVON_GUI_ENGINE_PATH, place the \
-         bundled binary next to the app, or install weavon 0.3.0 on PATH"
-            .to_string(),
-    )
+         bundled binary next to the app, or install weavon {PINNED_VERSION} on PATH"
+    ))
 }
 
 fn check_candidate(path: PathBuf, source: &str) -> Result<PathBuf, String> {
@@ -452,8 +451,8 @@ impl Engine {
     /// [`Engine::command`] with the child working directory pinned
     /// to `dir` instead of the argv-derived default. Trusted
     /// project builds (item 10) pin it to the project folder so
-    /// `--trust-config` discovery finds exactly the `weavon.yaml`
-    /// the user granted trust for — never a parent folder's.
+    /// relative chapters/resources resolve beside the granted
+    /// `weavon.yaml` — never a parent folder's.
     pub fn command_in_dir(&self, args: &[String], dir: &Path) -> Result<Command, String> {
         self.command_with_policy_in_dir(args, NetworkPolicy::Inherit, Some(dir))
     }

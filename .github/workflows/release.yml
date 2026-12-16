@@ -112,7 +112,7 @@ jobs:
           @"
           weavon-GUI $version — a polished Windows document workspace:
           convert, edit, merge and automate documents locally, powered
-          by the pinned Weavon engine (0.3.0). Free and offline; your
+          by the pinned Weavon engine (0.3.1). Free and offline; your
           files stay on your PC.
 
           ## Download

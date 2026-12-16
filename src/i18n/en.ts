@@ -690,7 +690,7 @@ export const en = {
     "Off by default: conversions and builds run offline, so remote images or includes in a document are not fetched. Turn this on only for documents you trust that need remote resources.",
 fontArabicTitle: "Arabic font for PDF",
   fontArabicHint:
-    "The embedded PDF engine ships without an Arabic font, so Arabic text in a PDF shows as ? until the Arabic font pack is installed. Installing it once fixes every later PDF conversion.",
+    "The engine renders Arabic PDFs with a built-in Arabic fallback font. Installing the optional Arabic font pack switches PDF conversions to its typeface instead.",
   fontArabicChecking: "Checking the Arabic font…",
   fontArabicInstalled: "Installed",
   fontArabicNotInstalled: "Not installed",
@@ -716,8 +716,15 @@ fontArabicTitle: "Arabic font for PDF",
   convertFailIfWarningsHint:
     "Stops the conversion with an error instead of writing the PDF when the engine reports any warning — for example missing Arabic glyphs when the Arabic font is not installed. No output file is written.",
   convertFailIfWarningsPdfOnly: "Available only when the output format is PDF.",
+  convertPdfEndnotes: "Footnotes as endnotes (PDF)",
+  convertPdfEndnotesHint:
+    "Collects footnotes in a closing notes section. By default the engine puts each footnote at the bottom of its page.",
+  convertPdfMaxImage: "PDF image budget (MiB)",
+  convertPdfMaxImageHint:
+    "Total stored image size allowed in the PDF. Empty keeps the engine default of 256 MiB; raise it for image-heavy books, lower it to cap file size. Images over the budget become alt text with a warning.",
+  convertPdfMaxImageInvalid: "Enter a whole number between 1 and 4096, or leave it empty.",
   convertArabicFontMissing:
-    "The Arabic font is not installed, so Arabic text in this PDF would show as ?. Install it once in Settings, or turn on \"Fail if the engine warns\" to stop instead of producing a broken PDF.",
+    "Arabic text renders with the engine's built-in Arabic fallback font. Install the optional font pack in Settings only if you prefer its typeface.",
   convertArabicFontCheckFailed:
     "The Arabic font check failed, so Arabic glyphs in this PDF cannot be guaranteed. See Settings for details.",
   convertArabicFontOpenSettings: "Open Settings",
@@ -726,7 +733,7 @@ fontArabicTitle: "Arabic font for PDF",
   settingsRunDoctor: "Run diagnostics",
   settingsAbout: "About",
   settingsAboutText:
-    "weavon-GUI is a document workspace wrapping the Weavon document-conversion engine (v0.3.0). Built with Tauri 2, React and TypeScript.",
+    "weavon-GUI is a document workspace wrapping the Weavon document-conversion engine (v0.3.1). Built with Tauri 2, React and TypeScript.",
   settingsSaved: "Settings saved.",
   settingsSaveFailed: "Could not save settings.",
   settingsHotkey: "Global hotkey",

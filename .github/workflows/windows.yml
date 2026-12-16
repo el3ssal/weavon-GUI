@@ -3,7 +3,7 @@
 # What this does:
 #  - PR checks: frontend typecheck + build, Rust formatting, Rust tests,
 #    npm + Rust license checks.
-#  - Downloads the PINNED Weavon v0.3.0 Windows binary and verifies its
+#  - Downloads the PINNED Weavon v0.3.1 Windows binary and verifies its
 #    SHA-256 before bundling (build FAILS on mismatch).
 #  - Stages Weavon's license files from the verified archive so the
 #    installer ships them via `bundle.resources` in tauri.conf.json.
@@ -57,10 +57,10 @@ on:
   workflow_call:
 
 env:
-  WEAVON_VERSION: "0.3.0"
-  # Pinned SHA-256 of weavon-v0.3.0-x86_64-pc-windows-msvc.zip
+  WEAVON_VERSION: "0.3.1"
+  # Pinned SHA-256 of weavon-v0.3.1-x86_64-pc-windows-msvc.zip
   # (official release SHA256SUMS.txt; also documentation/ENGINE_PIN.md)
-  WEAVON_WINDOWS_SHA256: "489b347f1c4f491e0e9ed57233ed7da7e370b9ecca9f497ec75b83f7fedd6361"
+  WEAVON_WINDOWS_SHA256: "cb9502f9d928cff9c946f84203c508c08a7b5a6a25e6d35936691f5b72c73710"
   CARGO_BUILD_JOBS: "2"
 
 jobs:
@@ -151,7 +151,7 @@ jobs:
       # tests. The binary is also used by the engine-dependent tests.
       - name: Download pinned Weavon engine (Windows)
         run: |
-          $zip = "weavon-v0.3.0-x86_64-pc-windows-msvc.zip"
+          $zip = "weavon-v0.3.1-x86_64-pc-windows-msvc.zip"
           $url = "https://github.com/weavon/weavon/releases/download/v$env:WEAVON_VERSION/$zip"
           Invoke-WebRequest -Uri $url -OutFile $zip
           $hash = (Get-FileHash -Path $zip -Algorithm SHA256).Hash.ToLower()

@@ -55,6 +55,8 @@ interface PresetOptions {
   fail_if_warnings?: boolean;
   pdf_preset?: string | null;
   pdf_standard?: string | null;
+  pdf_notes_endnotes?: boolean;
+  pdf_max_image_mib?: number | null;
   toc_depth?: number | null;
   number_sections?: boolean;
   embed_resources?: boolean;
@@ -231,6 +233,14 @@ export function Convert() {
       } else {
         patch.pdfStandard = "";
       }
+      patch.pdfNotesEndnotes = opts.pdf_notes_endnotes === true;
+      patch.pdfMaxImageMib =
+        typeof opts.pdf_max_image_mib === "number" &&
+        Number.isInteger(opts.pdf_max_image_mib) &&
+        opts.pdf_max_image_mib >= 1 &&
+        opts.pdf_max_image_mib <= 4096
+          ? String(opts.pdf_max_image_mib)
+          : "";
       patch.tocDepth =
         typeof opts.toc_depth === "number" && opts.toc_depth >= 1 && opts.toc_depth <= 6
           ? String(opts.toc_depth)
@@ -282,6 +292,11 @@ export function Convert() {
         fail_if_warnings: options.failIfWarnings && toFormat === "pdf",
         pdf_preset: options.pdfPreset || null,
         pdf_standard: options.pdfStandard || null,
+        pdf_notes_endnotes: options.pdfNotesEndnotes && toFormat === "pdf",
+        pdf_max_image_mib:
+          options.pdfMaxImageMib.trim() && toFormat === "pdf"
+            ? Number(options.pdfMaxImageMib)
+            : null,
         toc_depth: options.toc && options.tocDepth ? Number(options.tocDepth) : null,
         number_sections: options.numberSections,
         embed_resources: options.embedResources,
@@ -339,8 +354,10 @@ export function Convert() {
         ? t("convertWatermarkEmpty")
         : problems.pageNumbersInvalid
           ? t("convertPageNumbersInvalidStart")
-          : problems.dpiInvalid
-            ? t("convertDpiInvalid")
+          : problems.pdfMaxImageInvalid
+            ? t("convertPdfMaxImageInvalid")
+            : problems.dpiInvalid
+              ? t("convertDpiInvalid")
             : problems.metadataInvalid
               ? t("convertMetadataInvalid")
               : problems.metadataDuplicate
@@ -435,6 +452,11 @@ export function Convert() {
               fail_if_warnings: options.failIfWarnings && isPdf,
               pdf_preset: isPdf && options.pdfPreset ? options.pdfPreset : null,
               pdf_standard: isPdf && options.pdfStandard ? options.pdfStandard : null,
+              pdf_notes_endnotes: options.pdfNotesEndnotes && isPdf,
+              pdf_max_image_mib:
+                isPdf && options.pdfMaxImageMib.trim()
+                  ? Number(options.pdfMaxImageMib)
+                  : null,
               toc_depth: options.toc && options.tocDepth ? Number(options.tocDepth) : null,
               number_sections: options.numberSections,
               embed_resources: options.embedResources && isHtml,

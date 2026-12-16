@@ -10,7 +10,7 @@
 
 use std::path::{Path, PathBuf};
 
-/// The verified flag allowlist (Weavon v0.3.0 only — see `documentation/ENGINE_PIN.md`).
+/// The verified flag allowlist (Weavon v0.3.1 only — see `documentation/ENGINE_PIN.md`).
 /// Long flag names without the leading `--`; short flags as single chars.
 /// A flag is allowed only if it appears here. Anything not on this list must
 /// be added deliberately with a test, never by parsing `--help` output.
@@ -132,19 +132,18 @@ pub const ALLOWED_LONG_FLAGS: &[&str] = &[
     "data",
     "data-format",
     // Project build / weavon.yaml profiles (verified v0.3.0 live,
-    // item 10): build --target=pdf,epub --cache-dir=ABS
-    // --clean-output --verbose, and --trust-config. Like --ocr,
-    // `--trust-config` never passes the generic gate: it is legal
-    // only inside the build category AND only when the argv was
-    // built from a recorded, content-bound trust grant
-    // (`project::TrustedConfig`); `--target`/`--profile` likewise
-    // require a trust flag in the same argv (category gate), so a
-    // discovered untrusted config can never drive a build.
+    // item 10; re-verified v0.3.1): build --target=pdf,epub
+    // --cache-dir=ABS --clean-output --verbose. Upstream REMOVED
+    // `--trust-config` in v0.3.1 (exit 6, hint to `weavon trust`
+    // or `--config PATH`); project trust is now carried solely by
+    // `--config=<abs>` built from a recorded, content-bound trust
+    // grant (`project::TrustedConfig`), and `--target`/`--profile`
+    // require it in the same argv (category gate), so a discovered
+    // untrusted config can never drive a build.
     "target",
     "cache-dir",
     "clean-output",
     "verbose",
-    "trust-config",
     "sheet",
     "range",
     "filename",
@@ -166,6 +165,15 @@ pub const ALLOWED_LONG_FLAGS: &[&str] = &[
     // allowlist alone can never turn the network on.
     "resolve-citations",
     "citations-lockfile",
+    // PDF template variables (verified v0.3.1 live): ONLY
+    // --variable=pdf-notes=endnotes (footnotes as endnotes instead
+    // of the new page-bottom default) and
+    // --variable=pdf-max-image-mib=N (1..4096, embedded-PDF image
+    // budget; engine default 256 MiB). Every other variable is
+    // refused in validate_flag — template variables can carry
+    // paths and markup, so this is a two-key allowlist, not a
+    // general -V passthrough.
+    "variable",
 ];
 
 /// Allowed single-dash short flags.
@@ -183,10 +191,8 @@ pub const ALLOWED_SHORT_FLAGS: &[char] = &[
 /// Listed explicitly so the rejection message names the reason.
 /// (`--ocr` left this list in item 8 as a documented, shape-locked
 /// exception for the extract category only — see
-/// [`validate_ocr_command`]; `--trust-config` left in item 10 as a
-/// build-category-only flag gated on a recorded, content-bound
-/// trust grant — see `validate_build_category`. Every other
-/// category still rejects both.)
+/// [`validate_ocr_command`]. Every other category still rejects
+/// it.)
 pub const FORBIDDEN_FLAGS: &[&str] = &[
     "filter",
     "lua-filter",
@@ -212,7 +218,7 @@ pub fn validate_flag(flag: &str) -> Result<(), String> {
         }
         if !ALLOWED_LONG_FLAGS.contains(&name) {
             return Err(format!(
-                "flag --{name} is not on the verified allowlist for Weavon v0.3.0; refusing"
+                "flag --{name} is not on the verified allowlist for Weavon v0.3.1; refusing"
             ));
         }
         match (name, value) {
@@ -256,8 +262,9 @@ pub fn validate_flag(flag: &str) -> Result<(), String> {
                 Some(path) if is_absolute_path_value(path) => Ok(()),
                 _ => Err("only --cache-dir=<absolute path> is allowed".to_string()),
             },
-            // `--config` IS full trust upstream (no --trust-config
-            // needed), so it is an absolute YAML path only here and
+            // `--config` IS full trust upstream (v0.3.1 removed
+            // --trust-config; --config trusts one file for one
+            // run), so it is an absolute YAML path only here and
             // build-category + recorded-trust gated in argv shape.
             ("config", v) => match v {
                 Some(path)
@@ -273,13 +280,28 @@ pub fn validate_flag(flag: &str) -> Result<(), String> {
             ("clean-output" | "verbose", Some(v)) => {
                 Err(format!("only bare --{name} is allowed, got --{name}={v}"))
             }
-            // `--trust-config` never passes the generic gate: the
-            // only legal shape is inside the build category, built
-            // from a recorded trust grant (item 10).
-            ("trust-config", _) => Err(
-                "flag --trust-config is only allowed inside a trusted project build; refusing"
-                    .to_string(),
-            ),
+            // PDF template variables: two keys only (see the
+            // allowlist note). pdf-notes=endnotes reverts the
+            // v0.3.1 page-bottom footnote default;
+            // pdf-max-image-mib=N sets the embedded-PDF image
+            // budget (engine accepts up to 4096).
+            ("variable", v) => match v {
+                Some("pdf-notes=endnotes") => Ok(()),
+                Some(spec) => match spec
+                    .strip_prefix("pdf-max-image-mib=")
+                    .and_then(|n| n.parse::<u32>().ok())
+                {
+                    Some(n) if (1..=4096).contains(&n) => Ok(()),
+                    _ => Err(
+                        "only --variable=pdf-notes=endnotes or --variable=pdf-max-image-mib=1..4096 is allowed"
+                            .to_string(),
+                    ),
+                },
+                None => Err(
+                    "only --variable=pdf-notes=endnotes or --variable=pdf-max-image-mib=1..4096 is allowed"
+                        .to_string(),
+                ),
+            },
             // Font pack: only the Arabic pack and its list probe are
             // exposed; other packs/groups (all/cjk/…) would download
             // files the user never asked for.
@@ -838,6 +860,15 @@ pub fn validate_convert_options(req: &crate::models::ConvertRequest) -> Result<(
     if let Some(standard) = &req.pdf_standard {
         pdf_only("pdf standard")?;
         enum_flag("pdf-standard", Some(standard), &["a-2b", "a-2u", "ua-1"])?;
+    }
+    if req.pdf_notes_endnotes {
+        pdf_only("endnotes")?;
+    }
+    if let Some(mib) = req.pdf_max_image_mib {
+        pdf_only("PDF image budget")?;
+        if !(1..=4096).contains(&mib) {
+            return Err(format!("PDF image budget must be 1–4096 MiB, got {mib}"));
+        }
     }
     if let Some(depth) = req.toc_depth {
         if !(1..=6).contains(&depth) {
@@ -1482,7 +1513,7 @@ pub fn validate_diff_format(format: &str) -> Result<(), String> {
 ///
 /// `build [INPUTS…] --output-dir=ABS [-t FMT] [-f FMT] [-s]
 /// [--target=pdf,epub] [--profile=NAME]
-/// [--trust-config | --config=ABS.yaml] [-j N] [--keep-going]
+/// --config=ABS.yaml [-j N] [--keep-going]
 /// [--emit-llms-txt] [--clean-markup] [--clean-output]
 /// [--main-content] [--no-cache | --cache-dir=ABS] [--verbose]
 /// [--no-config] [--offline] [--diagnostics=json]
@@ -1491,14 +1522,12 @@ pub fn validate_diff_format(format: &str) -> Result<(), String> {
 /// Trust rules enforced by SHAPE here (the recorded-grant check
 /// itself lives in `project::verify_trusted`, the only constructor
 /// of the token the argv builder requires):
-/// - `--target` (book) and `--profile` require `--trust-config` or
-///   `--config=` in the same argv: a discovered untrusted config
-///   can never drive a build, and hardening's `--no-config` (which
-///   would silently kill profiles/book mode) cannot combine with
-///   either trust form or with `--profile`.
-/// - `--trust-config` and `--config=` never combine (one trust
-///   path, stated once); `--config` alone is already full trust
-///   upstream.
+/// - `--target` (book) and `--profile` require `--config=` in
+///   the same argv: a discovered untrusted config can never drive
+///   a build, and hardening's `--no-config` (which would silently
+///   kill profiles/book mode) cannot combine with `--config` or
+///   with `--profile`. (Upstream removed `--trust-config` in
+///   v0.3.1; `--config` alone is full trust for one run.)
 ///
 /// Engine-verified combinations refused here instead of exit 6:
 /// book `--target` with inputs / `-t` / `-s` / `--main-content` /
@@ -1576,8 +1605,6 @@ fn validate_build_category(argv: &[String]) -> Result<(), String> {
                 let value = inline.ok_or_else(|| {
                     format!("build --{name} requires the --{name}=value form; refusing")
                 })?;
-                // --trust-config is the one flag validate_flag
-                // rejects generically; it is handled below.
                 validate_flag(&format!("--{name}={value}"))?;
             }
             "output-dir" => {
@@ -1604,11 +1631,6 @@ fn validate_build_category(argv: &[String]) -> Result<(), String> {
                 let value = inline.ok_or("build --jobs requires the --jobs=N form")?;
                 validate_jobs_value(&value)?;
             }
-            "trust-config" => {
-                if inline.is_some() {
-                    return Err("only bare --trust-config is allowed for build; refusing".into());
-                }
-            }
             "standalone" | "keep-going" | "emit-llms-txt" | "clean-markup" | "clean-output"
             | "main-content" | "no-cache" | "verbose" | "no-config" | "offline" => {
                 if inline.is_some() {
@@ -1626,21 +1648,13 @@ fn validate_build_category(argv: &[String]) -> Result<(), String> {
     if !has("output-dir") {
         return Err("build requires --output-dir; refusing".to_string());
     }
-    let trusted_shape = has("trust-config") || has("config");
-    if has("trust-config") && has("config") {
-        return Err(
-            "build takes one trust path: --trust-config or --config, not both; refusing".into(),
-        );
-    }
+    let trusted_shape = has("config");
     if has("no-config") && (trusted_shape || has("profile") || has("target")) {
-        return Err(
-            "--no-config cannot combine with --trust-config/--config/--profile/--target; refusing"
-                .into(),
-        );
+        return Err("--no-config cannot combine with --config/--profile/--target; refusing".into());
     }
     if (has("target") || has("profile")) && !trusted_shape {
         return Err(
-            "build --target/--profile requires a trusted config (--trust-config or --config after an explicit trust grant); refusing"
+            "build --target/--profile requires a trusted config (--config after an explicit trust grant); refusing"
                 .into(),
         );
     }
@@ -2070,7 +2084,7 @@ pub fn validate_argv(argv: &[String]) -> Result<(), String> {
         return validate_mail_merge_category(argv);
     }
     // Build category (item 10): strict shapes + trust-by-shape —
-    // --target/--profile only with --trust-config/--config in the
+    // --target/--profile only with --config in the
     // same argv, never with hardening's --no-config.
     if argv.first().map(String::as_str) == Some("build") {
         return validate_build_category(argv);
@@ -2457,11 +2471,18 @@ mod tests {
         let err = validate_flag("--ocr").unwrap_err();
         assert!(err.contains("fixed OCR command"), "{err}");
         assert!(validate_flag("--ocr=whatever").is_err());
-        // `--trust-config` (item 10) likewise: generic gate always
-        // rejects it; only the build category may carry it, and
-        // only in argv built from a recorded trust grant.
+        // `--trust-config` was removed upstream in v0.3.1: it is
+        // off the allowlist entirely now, so the generic gate
+        // rejects it like any unknown flag.
         let err = validate_flag("--trust-config").unwrap_err();
-        assert!(err.contains("trusted project build"), "{err}");
+        assert!(err.contains("not on the verified allowlist"), "{err}");
+        // PDF template variables: two keys only.
+        assert!(validate_flag("--variable=pdf-notes=endnotes").is_ok());
+        assert!(validate_flag("--variable=pdf-max-image-mib=512").is_ok());
+        assert!(validate_flag("--variable=pdf-max-image-mib=0").is_err());
+        assert!(validate_flag("--variable=pdf-max-image-mib=4097").is_err());
+        assert!(validate_flag("--variable=title=Hi").is_err());
+        assert!(validate_flag("--variable").is_err());
     }
 
     #[test]
@@ -2872,8 +2893,9 @@ mod tests {
         // + item 8: clean-markup, no-cache, ocr (shape-locked)
         // + item 9: data, data-format, sheet, range, filename, css,
         // strict (mail merge; value- + category-restricted)
-        // + item 10: target, cache-dir, clean-output, verbose,
-        // trust-config (build category + recorded trust only)
+        // + item 10: target, cache-dir, clean-output, verbose
+        // (trust-config removed upstream in v0.3.1)
+        // + v0.3.1: variable (two PDF keys only)
         // + item 11: interval, port (live watch/preview;
         // --open/--once/--max-rebuilds stay off the list)
         // + item 13: resolve-citations, citations-lockfile
@@ -3229,7 +3251,7 @@ mod tests {
                 "build",
                 "--target=pdf,epub,docx,html",
                 "--output-dir=/tmp/dist",
-                "--trust-config",
+                "--config=/tmp/proj/weavon.yaml",
                 "--no-cache",
                 "--clean-output",
                 "--verbose",
@@ -3270,7 +3292,6 @@ mod tests {
                 "--target=pdf",
                 "--output-dir=/tmp/dist",
                 "--trust-config",
-                "--no-config",
             ]),
             argv(&[
                 "build",
@@ -3279,7 +3300,7 @@ mod tests {
                 "--config=/tmp/proj/weavon.yaml",
                 "--no-config",
             ]),
-            // One trust path only.
+            // --trust-config was removed upstream in v0.3.1.
             argv(&[
                 "build",
                 "--target=pdf",
@@ -3293,7 +3314,7 @@ mod tests {
                 "/tmp/a.md",
                 "--target=pdf",
                 "--output-dir=/tmp/dist",
-                "--trust-config",
+                "--config=/tmp/proj/weavon.yaml",
             ]),
             argv(&[
                 "build",
@@ -3301,13 +3322,13 @@ mod tests {
                 "-t",
                 "docx",
                 "--output-dir=/tmp/dist",
-                "--trust-config",
+                "--config=/tmp/proj/weavon.yaml",
             ]),
             argv(&[
                 "build",
                 "--target=pdf",
                 "--output-dir=/tmp/dist",
-                "--trust-config",
+                "--config=/tmp/proj/weavon.yaml",
                 "--data-dir=/tmp/data",
             ]),
             argv(&[
@@ -3332,7 +3353,7 @@ mod tests {
                 "build",
                 "--target=bogus fmt",
                 "--output-dir=/tmp/dist",
-                "--trust-config",
+                "--config=/tmp/proj/weavon.yaml",
             ]),
             argv(&["build", "/tmp/a.md", "--output-dir=/tmp/dist", "-j", "0"]),
             argv(&["build", "/tmp/a.md"]),
