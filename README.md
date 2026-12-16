@@ -19,7 +19,10 @@ interface, in English and Arabic (RTL).
 > detected (Arabic tessdata not yet installed), and the AI review working
 > with a real provider key. **The first public release, v0.1.0, was
 > published on 2026-12-11 on GitHub Releases, followed the same day
-> by v0.1.1 with security and data-loss fixes from a full audit.**
+> by v0.1.1 with security and data-loss fixes from a full audit, and
+> v0.2.0 on 2026-12-17 with the bundled engine upgraded to Weavon
+> v0.3.1 (Arabic PDFs render without a font pack, new PDF footnote
+> and image-budget options).**
 > It is unsigned, so
 > Windows SmartScreen warns on first run — see Install below. The
 > repository is public.
@@ -205,7 +208,7 @@ Download from
    no installation.
 2. Verify the download: compare its SHA-256 against `SHA256SUMS.txt`
    attached to the release.
-3. Run the installer. **v0.1.1 is unsigned**, so Windows SmartScreen
+3. Run the installer. **v0.2.0 is unsigned**, so Windows SmartScreen
    warns that the publisher is unknown — click *More info* →
    *Run anyway*. That warning is expected for this release; it does not
    by itself mean the file is malicious, which is why the SHA-256 check
