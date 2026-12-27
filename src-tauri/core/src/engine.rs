@@ -5,7 +5,7 @@
 //! handling is ever needed. [`Engine::command`] is the single spawn gate:
 //! it validates argv against the allowlist in [`crate::security`], appends
 //! the hardening flags for the command category ([`crate::argv::hardened`],
-//! matrix verified live against v0.3.0), and sets an explicit working
+//! matrix verified live against v0.3.0, re-verified v0.3.2), and sets an explicit working
 //! directory. No caller can bypass it — `run` and the job worker both go
 //! through it.
 
@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 
 /// Pinned engine version (see `documentation/ENGINE_PIN.md`). The adapter refuses to
 /// advertise an engine whose `--version` does not start with this.
-pub const PINNED_VERSION: &str = "0.3.1";
+pub const PINNED_VERSION: &str = "0.3.2";
 
 /// Maximum bytes captured per output stream. Anything beyond is dropped and
 /// the result is marked truncated, so a runaway engine cannot exhaust memory.

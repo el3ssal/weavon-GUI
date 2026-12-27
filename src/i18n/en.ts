@@ -733,7 +733,7 @@ fontArabicTitle: "Arabic font for PDF",
   settingsRunDoctor: "Run diagnostics",
   settingsAbout: "About",
   settingsAboutText:
-    "weavon-GUI is a document workspace wrapping the Weavon document-conversion engine (v0.3.1). Built with Tauri 2, React and TypeScript.",
+    "weavon-GUI is a document workspace wrapping the Weavon document-conversion engine (v0.3.2). Built with Tauri 2, React and TypeScript.",
   settingsSaved: "Settings saved.",
   settingsSaveFailed: "Could not save settings.",
   settingsHotkey: "Global hotkey",

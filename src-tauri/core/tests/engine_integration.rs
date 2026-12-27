@@ -1,4 +1,4 @@
-//! Integration tests against the REAL Weavon binary (v0.3.1).
+//! Integration tests against the REAL Weavon binary (v0.3.2).
 //!
 //! The binary is resolved via `WEAVON_GUI_ENGINE_PATH` or the dev path
 //! `src-tauri/binaries/weavon-<triple>`. If it is absent, every test SKIPS
@@ -76,13 +76,13 @@ fn engine_status_and_capabilities() {
         "engine should be available: {:?}",
         status.error
     );
-    assert_eq!(status.version.as_deref(), Some("0.3.1"));
+    assert_eq!(status.version.as_deref(), Some("0.3.2"));
     assert!(status.features.contains(&"server".to_string()));
     assert!(status.features.contains(&"lua".to_string()));
 
     let caps = discover(&engine).expect("capability discovery");
-    assert_eq!(caps.version, "0.3.1");
-    // Pinned v0.3.1 counts, measured from the real binary (2026-12-16).
+    assert_eq!(caps.version, "0.3.2");
+    // Pinned v0.3.2 counts, measured from the real binary (2026-12-27).
     assert_eq!(
         caps.input_formats.len(),
         56,
@@ -749,7 +749,7 @@ fn doctor_raw_output() {
         return;
     };
     let raw = engine.doctor().unwrap();
-    assert!(raw.contains("weavon 0.3.1"));
+    assert!(raw.contains("weavon 0.3.2"));
     assert!(raw.contains("pdf engines:"));
     assert!(raw.contains("embedded: built-in"));
 }
@@ -971,7 +971,7 @@ fn arabic_pdf_without_font_pack_uses_builtin_fallback() {
     let db = Arc::new(Database::open_in_memory().unwrap());
     let manager = JobManager::new(engine, Arc::clone(&db));
 
-    // Engine v0.3.1 embeds a built-in Arabic fallback font
+    // Engine v0.3.2 embeds a built-in Arabic fallback font (since v0.3.1)
     // (NotoSansArabic, per-glyph fallback): without the optional
     // font pack the conversion succeeds with NO glyph warning,
     // and the Arabic text round-trips through extract.
@@ -2001,4 +2001,84 @@ fn project_build_trust_gate_book_and_profile() {
     .unwrap();
     let info = inspect_project(&db, &proj.display().to_string()).unwrap();
     assert_eq!(info.trust_state, "changed");
+}
+
+#[test]
+fn v032_citation_containment_symlink_and_latex_guard() {
+    let Some(engine) = engine_or_skip() else {
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let proj = dir.path().join("proj");
+    let elsewhere = dir.path().join("elsewhere");
+    std::fs::create_dir_all(&proj).unwrap();
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    let doc = proj.join("doc.md");
+    std::fs::write(&doc, "# Title\n\nCited [@doe2020].\n").unwrap();
+    let bib = elsewhere.join("refs.bib");
+    std::fs::write(
+        &bib,
+        "@book{doe2020, author={Doe, Jane}, title={A Test Book}, year={2020}, publisher={Pub}}\n",
+    )
+    .unwrap();
+
+    // Bibliography outside the project folder renders through the
+    // GUI citations path (option-named file + --resource-path for
+    // its folder, per the v0.3.2 containment rule).
+    let out = proj.join("out.html");
+    let result =
+        weavon_gui_core::citations::render_with_citations(&engine, &doc, &bib, None, "html", &out)
+            .unwrap();
+    assert!(result.supported_by_engine, "note: {}", result.engine_note);
+    assert!(
+        std::fs::read_to_string(&out)
+            .unwrap()
+            .contains("A Test Book")
+    );
+
+    // Symlink output is refused by the GUI before any spawn, even
+    // though plain engine convert would follow it in v0.3.2.
+    #[cfg(unix)]
+    {
+        let target = proj.join("target.html");
+        std::fs::write(&target, "original\n").unwrap();
+        let link = proj.join("link.html");
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        let err = weavon_gui_core::citations::render_with_citations(
+            &engine, &doc, &bib, None, "html", &link,
+        )
+        .unwrap_err();
+        assert!(err.contains("symbolic link"), "{err}");
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "original\n");
+    }
+
+    // Upstream #603: data: URI image + hard break to LaTeX. The raw
+    // engine output has a bare `\\` line; the GUI guard rewrites it.
+    let latex_doc = proj.join("latex.md");
+    std::fs::write(
+        &latex_doc,
+        "![](data:image/png;base64,iVBORw0KGgo=)\\\ntext\n",
+    )
+    .unwrap();
+    let tex = proj.join("out.tex");
+    let argv = vec![
+        latex_doc.display().to_string(),
+        "-t".to_string(),
+        "latex".to_string(),
+        "-o".to_string(),
+        tex.display().to_string(),
+    ];
+    let outcome = engine.run(&argv, Duration::from_secs(60)).unwrap();
+    assert!(outcome.status.success(), "stderr: {}", outcome.stderr);
+    let raw = std::fs::read_to_string(&tex).unwrap();
+    assert!(
+        raw.lines().any(|l| l.trim_end() == r"\\"),
+        "expected the #603 bare line-break in raw output: {raw:?}"
+    );
+    assert!(weavon_gui_core::latex_guard::guard_latex_output(
+        &latex_doc, &tex, "latex"
+    ));
+    let fixed = std::fs::read_to_string(&tex).unwrap();
+    assert!(fixed.contains("\\strut \\\\"), "fixed: {fixed:?}");
+    assert!(!fixed.lines().any(|l| l.trim_end() == r"\\"));
 }

@@ -37,6 +37,7 @@
 //! - [`tts`] — TTS / translation evaluation (diagnostics only).
 //! - [`publish`] — publish targets, print preview, `llms.txt` generation.
 //! - [`pdf_tools`] — PDF compression/encryption evaluation (diagnostics only).
+//! - [`latex_guard`] — upstream #603 LaTeX data-URI line-break guard.
 //! - [`hotkey`] — global show/hide shortcut parsing/validation (pure).
 //! - [`portable`] — portable-mode detection + data-dir resolution (pure).
 //! - [`tray`] — tray/close/minimize decisions, tray labels, launch file args (pure).
@@ -60,6 +61,7 @@ pub mod fonts;
 pub mod hotkey;
 pub mod inspect_extras;
 pub mod jobs;
+pub mod latex_guard;
 pub mod live;
 pub mod mail_merge;
 pub mod markdown;

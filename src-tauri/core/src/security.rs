@@ -10,7 +10,7 @@
 
 use std::path::{Path, PathBuf};
 
-/// The verified flag allowlist (Weavon v0.3.1 only — see `documentation/ENGINE_PIN.md`).
+/// The verified flag allowlist (Weavon v0.3.2 only — see `documentation/ENGINE_PIN.md`).
 /// Long flag names without the leading `--`; short flags as single chars.
 /// A flag is allowed only if it appears here. Anything not on this list must
 /// be added deliberately with a test, never by parsing `--help` output.
@@ -218,7 +218,7 @@ pub fn validate_flag(flag: &str) -> Result<(), String> {
         }
         if !ALLOWED_LONG_FLAGS.contains(&name) {
             return Err(format!(
-                "flag --{name} is not on the verified allowlist for Weavon v0.3.1; refusing"
+                "flag --{name} is not on the verified allowlist for Weavon v0.3.2; refusing"
             ));
         }
         match (name, value) {
@@ -549,7 +549,7 @@ pub fn validate_flag(flag: &str) -> Result<(), String> {
         let c = short.chars().next().unwrap_or('\0');
         if !ALLOWED_SHORT_FLAGS.contains(&c) {
             return Err(format!(
-                "flag -{c} is not on the verified allowlist for Weavon v0.3.0; refusing"
+                "flag -{c} is not on the verified allowlist for Weavon v0.3.2; refusing"
             ));
         }
         if short.len() > 1 && !matches!(c, 'f' | 't' | 'o' | 'j') {
@@ -2332,6 +2332,26 @@ pub fn validate_input_path(path: &Path) -> Result<(), String> {
 /// Returns the resolved output path.
 pub fn validate_output_path(input: &Path, output: &Path) -> Result<PathBuf, String> {
     reject_nul(output)?;
+    // Engine v0.3.2 refuses symlink / non-regular outputs for
+    // extract/chunk/diff/redact (exit 6), but plain convert still
+    // follows a symlink and blocks on a FIFO (verified live
+    // 2026-12-27). Refuse both here, for every output path, so the
+    // error is early, uniform, and ours — a write must never land
+    // through a link the user did not name as the target.
+    if let Ok(meta) = std::fs::symlink_metadata(output) {
+        if meta.file_type().is_symlink() {
+            return Err(format!(
+                "output path {} is a symbolic link; refusing to write through it — choose the real file instead",
+                output.display()
+            ));
+        }
+        if !meta.is_file() {
+            return Err(format!(
+                "output path {} exists and is not a regular file; refusing",
+                output.display()
+            ));
+        }
+    }
     if let (Ok(a), Ok(b)) = (input.canonicalize(), output.canonicalize()) {
         if a == b {
             return Err("output path must not be the same file as the input".to_string());
@@ -3394,6 +3414,37 @@ mod tests {
         let same = dir.join(".").join("in.md");
         assert!(validate_output_path(&file, &same).is_err());
         assert!(validate_output_path(&file, &dir.join("out.html")).is_ok());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn output_symlink_and_directory_refused() {
+        // Engine v0.3.2: extract/chunk/diff/redact refuse these
+        // (exit 6) but convert follows a symlink / blocks on a
+        // FIFO, so the GUI refuses uniformly before any spawn.
+        let dir = std::env::temp_dir().join("weavon-gui-sec-test-symlink");
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("in.md");
+        fs::write(&file, "# hi\n").unwrap();
+        let target = dir.join("target.html");
+        fs::write(&target, "old\n").unwrap();
+        // A regular existing output may be overwritten.
+        assert!(validate_output_path(&file, &target).is_ok());
+        // A directory as output is refused.
+        assert!(validate_output_path(&file, &dir).is_err());
+        #[cfg(unix)]
+        {
+            let link = dir.join("link.html");
+            std::os::unix::fs::symlink(&target, &link).unwrap();
+            let err = validate_output_path(&file, &link).unwrap_err();
+            assert!(err.contains("symbolic link"), "{err}");
+            assert!(absolutize_output(&file, &link).is_err());
+            // Dangling symlink too (target does not exist).
+            let dangling = dir.join("dangling.html");
+            std::os::unix::fs::symlink(dir.join("nope.html"), &dangling).unwrap();
+            assert!(validate_output_path(&file, &dangling).is_err());
+        }
         let _ = fs::remove_dir_all(&dir);
     }
 

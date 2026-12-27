@@ -389,6 +389,8 @@ fn run_convert_step(
             cleaned.error_detail()
         ));
     }
+    // Upstream #603 LaTeX data-URI line-break guard (see latex_guard).
+    crate::latex_guard::guard_latex_output(&input, &output, &to_format);
     let _ = db.record_recent(&input_path, Some(&from_format));
     let mut result = succeeded_engine("convert", &output.display().to_string(), &out);
     result.loss_report = loss_report;
