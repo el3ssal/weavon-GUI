@@ -734,7 +734,7 @@ fontArabicTitle: "الخط العربي لملفات PDF",
   settingsRunDoctor: "تشغيل التشخيص",
   settingsAbout: "حول",
   settingsAboutText:
-    "weavon-GUI مساحة عمل للمستندات تلتف حول محرك تحويل المستندات Weavon (الإصدار 0.3.2). مبني بـ Tauri 2 وReact وTypeScript.",
+    "weavon-GUI مساحة عمل للمستندات تلتف حول محرك تحويل المستندات Weavon (الإصدار 0.3.3). مبني بـ Tauri 2 وReact وTypeScript.",
   settingsSaved: "تم حفظ الإعدادات.",
   settingsSaveFailed: "تعذّر حفظ الإعدادات.",
   settingsHotkey: "اختصار لوحة مفاتيح عام",

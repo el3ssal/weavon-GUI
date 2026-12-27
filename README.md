@@ -316,23 +316,23 @@ All team members use multi-factor authentication for GitHub access.
 | Backend | Rust (stable 1.100.1, edition 2024); shared core crate `weavon_gui_core` + Tauri app crate (129 commands) |
 | Frontend | React 19 + TypeScript + Vite (20 pages, i18n en/ar) |
 | Persistence | SQLite (`rusqlite` 0.43.0, bundled) — migrations v1–v3, FTS5 |
-| Engine | Weavon **v0.3.2** bundled as a sidecar binary (see `documentation/ENGINE_PIN.md`) |
+| Engine | Weavon **v0.3.3** bundled as a sidecar binary (see `documentation/ENGINE_PIN.md`) |
 
 ## Engine pin
 
-Weavon **v0.3.2** (MIT OR Apache-2.0), downloaded from the upstream
+Weavon **v0.3.3** (MIT OR Apache-2.0), downloaded from the upstream
 project's official releases and verified against its published SHA-256
 checksums before bundling.
 SHA-256 (official `SHA256SUMS.txt`):
 
-- Windows `weavon-v0.3.2-x86_64-pc-windows-msvc.zip`:
-  `92f5db52bcf80481eea0c924f81c9cc408882e97c93b972f79776dee196345d9`
-- Linux `weavon-v0.3.2-x86_64-unknown-linux-gnu.tar.gz`:
-  `848363283791c439af92ecd895d13e401e6d53badca9bec8fd862354977c728b`
+- Windows `weavon-v0.3.3-x86_64-pc-windows-msvc.zip`:
+  `a163fe0473328bc8daeb3ae5b842a02f57607dd4573114a800489c69932d10b4`
+- Linux `weavon-v0.3.3-x86_64-unknown-linux-gnu.tar.gz`:
+  `01a6ea8d04415f6fe43eb0be061e0eb9e5640bfcd48a2b72b67d6ec1a7a7764a`
 
 Capabilities are discovered **at runtime** from the bundled binary
 (`--version`, `--list-input-formats`, `--list-output-formats`, `doctor`) plus a
-verified flag allowlist pinned to v0.3.2. The app never parses `--help` text as
+verified flag allowlist pinned to v0.3.3. The app never parses `--help` text as
 a stable API, and never advertises a feature the installed engine does not
 confirm. See `documentation/ENGINE_AUDIT.md`.
 

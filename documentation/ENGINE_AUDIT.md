@@ -325,3 +325,32 @@ move to v0.3.2 (exact lines in the PR body) from the owner's
 signed-in browser, and CI must be green, before this bump merges.
 No GUI release is part of this bump; the published v0.2.0 download
 still bundles v0.3.1.
+
+## 12. v0.3.3 re-verification (2026-12-27)
+
+Upstream released **v0.3.3** on 2026-12-27, hours after weavon-GUI
+v0.2.1 shipped with v0.3.2. Both archives downloaded and SHA-256
+verified against the official `SHA256SUMS.txt` (Windows zip
+`a163fe04…`, Linux tarball `01a6ea8d…`).
+
+Verified live against the Linux binary:
+
+- `--version` → `weavon 0.3.3 (compatible with Pandoc 3.15)`,
+  Features `+server +lua +pdf-edit +office-edit +index`;
+  67 input / 86 output formats.
+- JSON output: `pandoc-api-version` [1,24], metadata order preserved.
+- `--compat=pandoc` conversion succeeds (Pandoc 3.15 compat).
+- Redact with an empty `--term` exits 6, writes no output file.
+- New upstream surfaces (`pdf sign`, `check --citations/--source/
+  --signatures`, `diff --matrix`) are NOT allowlisted/exposed yet —
+  later batches, deliberately. Windows CLI now links VCRUNTIME
+  statically (upstream release notes; not independently verified
+  here — no Windows machine in this environment).
+
+**CI blocker (same as every bump):** `.github/workflows/windows.yml`
+and `release.yml` pin the engine version/hash, and the pushing
+GitHub App lacks the `workflows` write permission. Those files must
+move to v0.3.3 (exact lines in the PR body) from the owner's
+signed-in browser, and CI must be green, before this bump merges.
+No GUI release is part of this bump; the published v0.2.1 download
+still bundles v0.3.2.

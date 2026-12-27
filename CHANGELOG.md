@@ -11,6 +11,13 @@ All notable changes to weavon-GUI are documented here. The format is based on
 
 ## [Unreleased]
 
+### Changed — Engine upgrade to Weavon v0.3.3 (unreleased)
+- Engine pin upgraded from v0.3.2 to **v0.3.3** (Pandoc 3.15
+  compatibility, API [1,24], 67 input / 86 output formats,
+  static VCRUNTIME on Windows, improved Arabic PDF shaping;
+  SHA-256 verified against the official `SHA256SUMS.txt`).
+  No GUI release yet — the published v0.2.1 still bundles v0.3.2.
+
 ## [0.2.1] - 2026-12-27
 
 Patch release: bundled Weavon engine v0.3.1 → v0.3.2, an NSIS
