@@ -3,19 +3,29 @@
 All notable changes to weavon-GUI are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-> **v0.2.0 (2026-12-17)** is the current release, following v0.1.1
-> and the first public release v0.1.0 (2026-12-11). It is unsigned; the NSIS installer
+> **v0.2.1 (2026-12-27)** is the current release, following v0.2.0
+> (2026-12-17), v0.1.1 and the first public release v0.1.0
+> (2026-12-11). It is unsigned; the NSIS installer
 > (`.exe`), MSI installer (`.msi`), portable zip and `SHA256SUMS.txt`
 > are published on GitHub Releases.
 
 ## [Unreleased]
 
-### Changed — Engine upgrade to Weavon v0.3.2 (unreleased)
-- Engine pin upgraded from v0.3.1 to **v0.3.2** in source
+## [0.2.1] - 2026-12-27
+
+Patch release: bundled Weavon engine v0.3.1 → v0.3.2, an NSIS
+installer template fix, and dependency updates. Still unsigned —
+Windows SmartScreen warns on first run; verify the SHA-256
+against `SHA256SUMS.txt`. weavon-GUI applied to the SignPath
+Foundation for free code signing and was not accepted at this
+time because the project does not yet have enough public
+visibility; it may reapply as the project grows.
+
+### Changed — Engine upgrade to Weavon v0.3.2
+- Engine pin upgraded from v0.3.1 to **v0.3.2**
   (SHA-256 verified against the official release `SHA256SUMS.txt`
   before bundling; license notices re-staged from the verified
-  archive). The published v0.2.0 download still bundles v0.3.1;
-  this is not a GUI release. Still unsigned.
+  archive).
 - Citation renders name each picked bibliography/CSL folder via
   `--resource-path`, matching the engine's new containment rule
   for bibliography/CSL files outside the project.
@@ -25,6 +35,16 @@ All notable changes to weavon-GUI are documented here. The format is based on
 - LaTeX conversions guard upstream issue #603: a hard line break
   after a `data:` URI image no longer produces a bare `\\` line
   that stops XeLaTeX.
+
+### Fixed
+- NSIS installer: custom template synced with tauri-bundler
+  2.11.1 (shipped with @tauri-apps/cli 2.13.1), so the installer
+  builds correctly with the updated CLI.
+
+### Changed — Dependencies
+- Tauri 2.13.1 / tauri-build 2.8.1 / @tauri-apps/cli 2.13.1,
+  rusqlite 0.44, TypeScript 7.1.2, Vite 8.4.5,
+  @vitejs/plugin-react 6.4.0, @types/react 19.3.4.
 
 ## [0.2.0] - 2026-12-17
 
@@ -971,5 +991,7 @@ guaranteed, so this release is not signed.
 - Text-to-speech / translation (no engine available).
 - PDF compression/encryption (no engine flag and no local tool).
 
-[Unreleased]: https://github.com/el3ssal/weavon-GUI/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/el3ssal/weavon-GUI/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/el3ssal/weavon-GUI/releases/tag/v0.2.1
+[0.2.0]: https://github.com/el3ssal/weavon-GUI/releases/tag/v0.2.0
 [0.1.0]: https://github.com/el3ssal/weavon-GUI/releases/tag/v0.1.0
