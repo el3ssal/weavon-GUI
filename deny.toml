@@ -76,6 +76,10 @@ ignore = [
   # field-offset 0.3.6 yanked on crates.io (transitive; no semver-compatible
   # replacement published yet)
   { crate = "field-offset@0.3.6", reason = "yanked transitive crate; no semver-compatible replacement published yet, parent pin pending; review by 2027-03-31" },
+  # zbus RUSTSEC-2026-0724 (Linux D-Bus transitive via keyring/tauri plugins;
+  # weavon-GUI ships on Windows only and opens no D-Bus connection; fixed in
+  # zbus 6.9.0, parents still require zbus ^5)
+  { id = "RUSTSEC-2026-0724", reason = "zbus Linux-only transitive via keyring/tauri plugins; Windows app opens no D-Bus connection; fixed upstream 6.9.0, parent pin pending", expiry = "2027-03-31" },
 ]
 
 [bans]
