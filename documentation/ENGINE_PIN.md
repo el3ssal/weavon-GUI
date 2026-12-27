@@ -1,58 +1,54 @@
-# Engine Pin — Weavon v0.3.2
+# Engine Pin — Weavon v0.3.3
 
-**Pinned version:** Weavon **0.3.2** (released 2026-12-22). This is the
-source pin; the published weavon-GUI v0.2.0 download still bundles
-v0.3.1 until the next GUI release.
+**Pinned version:** Weavon **0.3.3** (released 2026-12-27). This is the
+source pin; the published weavon-GUI v0.2.1 download still bundles
+v0.3.2 until the next GUI release (owner approval required).
 **Upstream:** https://github.com/weavon/weavon
 **License:** MIT OR Apache-2.0 (dual)
-**Previous pin:** v0.3.1 (2026-12-13) — superseded by this bump; see the
-v0.3.2 section in `documentation/ENGINE_AUDIT.md` for the re-verification
-evidence. Historical v0.3.1/v0.3.0 notes below stay labelled as such.
+**Previous pin:** v0.3.2 (2026-12-22) — superseded by this bump; see the
+v0.3.3 section in `documentation/ENGINE_AUDIT.md` for the re-verification
+evidence. Historical notes below stay labelled as such.
 
 ## SHA-256 (from the official release `SHA256SUMS.txt`, verified 2026-12-27)
 
 | Asset | SHA-256 |
 |---|---|
-| `weavon-v0.3.2-x86_64-pc-windows-msvc.zip` (8,762,020 B) | `92f5db52bcf80481eea0c924f81c9cc408882e97c93b972f79776dee196345d9` |
-| `weavon-v0.3.2-x86_64-unknown-linux-gnu.tar.gz` (8,689,673 B) | `848363283791c439af92ecd895d13e401e6d53badca9bec8fd862354977c728b` |
+| `weavon-v0.3.3-x86_64-pc-windows-msvc.zip` (9,630,396 B) | `a163fe0473328bc8daeb3ae5b842a02f57607dd4573114a800489c69932d10b4` |
+| `weavon-v0.3.3-x86_64-unknown-linux-gnu.tar.gz` (9,171,011 B) | `01a6ea8d04415f6fe43eb0be061e0eb9e5640bfcd48a2b72b67d6ec1a7a7764a` |
 
 Both archives were downloaded on 2026-12-27 and their hashes verified to
-match the official `SHA256SUMS.txt` before extraction (`sha256sum --check`
-OK for both). The extracted Linux binary
-(`src-tauri/binaries/weavon-x86_64-unknown-linux-gnu`, fetched at setup,
-not committed) has SHA-256 `69d518d008429d4a093ebac0de3c18f8535b58e617420b37755059476100c064`; the extracted Windows `weavon.exe`
-(15,788,544 B) has SHA-256 `ee5f9fedb28e612a6d44e589662a74868643c1d76f61d5fab8bedfbe1d4a117d` (archive and extracted-file hashes are
-different values by nature). The archives ship `LICENSE-MIT`,
-`LICENSE-APACHE`, `THIRD_PARTY_LICENSES.html`, `THIRD_PARTY_NOTICES.md`
-and `third_party/licences/*`; the first four are staged into the
-installer exactly as before (the notices/licenses changed with the
-engine and are re-staged from the verified archive, never edited).
+match the official `SHA256SUMS.txt` before extraction. The extracted
+Linux binary has SHA-256
+`e5342c50f6534323caad5c1a975c703b345540296dc588bbaef1b366245ce792`;
+the extracted Windows `weavon.exe` (16,939,008 B) has SHA-256
+`b48c14340d14c7ce6662f9e203f334138b16f891b6d43e6110ee8ffb6ad7d03d`.
+The archives ship `LICENSE-MIT`, `LICENSE-APACHE`,
+`THIRD_PARTY_LICENSES.html`, `THIRD_PARTY_NOTICES.md` and
+`third_party/licences/*`; the first four are staged into the installer
+exactly as before (re-staged from the verified archive, never edited).
 
 ## How the binary is obtained
 
 - **Dev (Linux):** fetched by `scripts/fetch-engine.sh` into
-  `src-tauri/binaries/` (see its README). The adapter resolves the engine
-  as: `WEAVON_GUI_ENGINE_PATH` env var → `weavon.exe`/`weavon` next to the
-  app executable (the installed/portable sidecar name, triple suffix
-  stripped) → sidecar matching the host triple (next to the exe, in
-  `resources/binaries/`, or in a dev checkout's `src-tauri/binaries/`) →
-  `weavon` on `PATH`.
-- **Windows packaging:** the GitHub Actions workflow (`.github/workflows/windows.yml`)
-  downloads the pinned Windows zip from the release, verifies its SHA-256
-  against the table above, extracts `weavon.exe`, and bundles it as the app
-  sidecar. The build FAILS if the hash does not match. CI pins v0.3.2
-  (`WEAVON_VERSION: "0.3.2"` + the Windows SHA-256 above); workflow
+  `src-tauri/binaries/` (see its README).
+- **Windows packaging:** `.github/workflows/windows.yml` downloads the
+  pinned Windows zip, verifies its SHA-256 against the table above,
+  extracts `weavon.exe`, and bundles it as the sidecar. The build FAILS
+  if the hash does not match. CI pins v0.3.3
+  (`WEAVON_VERSION: "0.3.3"` + the Windows SHA-256 above); workflow
   edits need the browser (the GitHub App cannot edit
   `.github/workflows/`).
 - **Never** download a different version, and never run `weavon` from an
   unverified source. A version bump requires updating this file, the
   capability allowlist, and the audit notes — together.
 
-## Verified capability surface (v0.3.2 re-verified 2026-12-27; older notes labelled)
+## Verified capability surface (v0.3.3 re-verified 2026-12-27; older notes labelled)
 
-- `--version` → `weavon 0.3.2 (compatible with Pandoc 3.14)`, Features
-  `+server +lua +pdf-edit +office-edit +index`. Format counts unchanged:
-  56 input / 83 output. All 98 allowlisted long flags are still present
+- `--version` → `weavon 0.3.3 (compatible with Pandoc 3.15)`, Features
+  `+server +lua +pdf-edit +office-edit +index`. Format counts grew:
+  67 input / 86 output. JSON output reports `pandoc-api-version`
+  [1,24] with metadata order preserved (verified live). Redact with an
+  empty `--term` exits 6 and writes no output (verified live). All 98 allowlisted long flags are still present
   in the `--help-all` / subcommand help surface (checked mechanically
   against `ALLOWED_LONG_FLAGS`); no flag was removed or renamed, so the
   allowlist itself is unchanged. New upstream surfaces (`edit`, `pdf`,

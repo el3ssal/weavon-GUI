@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 
 /// Pinned engine version (see `documentation/ENGINE_PIN.md`). The adapter refuses to
 /// advertise an engine whose `--version` does not start with this.
-pub const PINNED_VERSION: &str = "0.3.2";
+pub const PINNED_VERSION: &str = "0.3.3";
 
 /// Maximum bytes captured per output stream. Anything beyond is dropped and
 /// the result is marked truncated, so a runaway engine cannot exhaust memory.
