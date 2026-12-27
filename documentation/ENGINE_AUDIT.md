@@ -266,3 +266,62 @@ Verified live against the Linux binary:
   `dropped`); the post-0.3.1 main change is not in this pin.
 - Full core suite green against the fetched binary (385 tests),
   frontend contract + UI tests + production build green.
+
+## 11. v0.3.2 re-verification (2026-12-27)
+
+Upstream released **v0.3.2** on 2026-12-22. Both archives were
+downloaded 2026-12-27 and verified against the official
+`SHA256SUMS.txt` before extraction (`sha256sum --check` OK):
+Windows zip (8,762,020 B)
+`92f5db52bcf80481eea0c924f81c9cc408882e97c93b972f79776dee196345d9`,
+Linux tarball (8,689,673 B)
+`848363283791c439af92ecd895d13e401e6d53badca9bec8fd862354977c728b`,
+extracted Linux binary
+`69d518d008429d4a093ebac0de3c18f8535b58e617420b37755059476100c064`,
+extracted Windows `weavon.exe` (15,788,544 B)
+`ee5f9fedb28e612a6d44e589662a74868643c1d76f61d5fab8bedfbe1d4a117d`.
+The archives ship `LICENSE-MIT`, `LICENSE-APACHE`,
+`THIRD_PARTY_LICENSES.html`, `THIRD_PARTY_NOTICES.md` and
+`third_party/licences/*` (notices/licenses changed vs v0.3.1 and are
+re-staged from the verified archive by `scripts/fetch-engine.sh` /
+Windows CI, never hand-edited). The engine remains unsigned; no
+signing is claimed.
+
+Verified live against the Linux binary:
+
+- `--version` → `weavon 0.3.2 (compatible with Pandoc 3.14)`,
+  Features `+server +lua +pdf-edit +office-edit +index`;
+  56 input / 83 output formats (unchanged); `doctor` parser lines
+  unchanged.
+- All 98 allowlisted long flags still in the `--help-all` /
+  subcommand help surface (mechanical check); none removed or
+  renamed, allowlist unchanged. New surfaces (`edit`, `pdf` incl.
+  redact/verify-redaction, `check --checks injection`, `preflight`,
+  `index`/`grep`/`read`) are not allowlisted/exposed yet.
+- Citation containment: batch build with front-matter
+  `bibliography` outside the input folders fails (capability
+  policy); adding `--resource-path=<bib folder>` or naming the file
+  via `--bibliography` succeeds. A book build whose `weavon.yaml`
+  names an outside bibliography stops with "resolves outside
+  allowed root". The GUI citations render now passes
+  `--resource-path=<dir>` for each picked bibliography/CSL folder.
+- Symlink outputs: `extract`/`chunk`/`diff`/`redact -o` refuse a
+  symbolic link (exit 6); plain convert follows it and blocks on a
+  FIFO, a folder output exits 1. The GUI now refuses symlink /
+  non-regular outputs in `validate_output_path` for every path.
+- Upstream issue #603 reproduced in v0.3.2: `data:` URI image +
+  hard break → bare `\\` LaTeX line (Pandoc: `\strut \\`).
+  Guarded in the GUI (`latex_guard`) for LaTeX conversions.
+- Scanned-PDF diagnostic message changed shape ("Page N has
+  images and no text…"); the GUI parser now matches the page
+  number case-insensitively (integration suite caught it).
+- Full core suite (391 tests) + frontend tests/build against the
+  fetched binary: see the upgrade PR for the run record.
+
+**CI blocker (same as every bump):** `.github/workflows/windows.yml`
+and `release.yml` pin the engine version/hash, and the pushing
+GitHub App lacks the `workflows` write permission. Those files must
+move to v0.3.2 (exact lines in the PR body) from the owner's
+signed-in browser, and CI must be green, before this bump merges.
+No GUI release is part of this bump; the published v0.2.0 download
+still bundles v0.3.1.

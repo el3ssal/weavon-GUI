@@ -174,3 +174,36 @@ fn portable_zip_is_wired_in_ci_and_docs() {
     assert_eq!(window["label"], "main");
     assert_eq!(window["create"], false);
 }
+
+#[test]
+fn engine_pin_is_consistent_across_packaging() {
+    // A partial engine bump must fail CI, not ship: the code pin,
+    // the Windows workflow download (version + zip name), the
+    // release-notes engine line and the dev fetch script must all
+    // name the same version. (The v0.3.2 bump proved why: Windows
+    // CI stayed green with the workflow still downloading v0.3.1,
+    // because the engine integration tests skip when no Linux
+    // sidecar is present — the packaged app would have bundled an
+    // engine its own version gate refuses.)
+    let pinned = weavon_gui_core::engine::PINNED_VERSION;
+    let root = tauri_dir().join("..");
+    let windows = std::fs::read_to_string(root.join(".github/workflows/windows.yml")).unwrap();
+    assert!(
+        windows.contains(&format!("WEAVON_VERSION: \"{pinned}\"")),
+        "windows.yml WEAVON_VERSION does not match PINNED_VERSION {pinned}"
+    );
+    assert!(
+        windows.contains(&format!("weavon-v{pinned}-x86_64-pc-windows-msvc.zip")),
+        "windows.yml zip name does not match PINNED_VERSION {pinned}"
+    );
+    let release = std::fs::read_to_string(root.join(".github/workflows/release.yml")).unwrap();
+    assert!(
+        release.contains(&format!("pinned Weavon engine ({pinned})")),
+        "release.yml engine line does not match PINNED_VERSION {pinned}"
+    );
+    let fetch = std::fs::read_to_string(root.join("scripts/fetch-engine.sh")).unwrap();
+    assert!(
+        fetch.contains(&format!("VERSION=\"{pinned}\"")),
+        "fetch-engine.sh VERSION does not match PINNED_VERSION {pinned}"
+    );
+}

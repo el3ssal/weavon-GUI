@@ -230,6 +230,35 @@ pub fn render_citations_fallback(markdown: &str, bib_text: &str) -> String {
     out
 }
 
+/// `--resource-path=<dir>` args for the bibliography/CSL folders.
+///
+/// Engine v0.3.2 containment (verified live 2026-12-27): a folder
+/// build reads front-matter `bibliography`/`csl` only from the
+/// project, the input folders, `--resource-path` folders and data
+/// folders — an outside path stops the file. Files named by
+/// `--bibliography`/`--csl` options stay readable in a plain
+/// conversion, but naming their folders as resource paths too
+/// keeps the render working under the same containment rule (and
+/// lets relative resources beside the .bib/.csl resolve). Only
+/// folders of files the user explicitly picked are named, deduped.
+fn citation_resource_path_args<'a>(
+    bibs: impl IntoIterator<Item = &'a Path>,
+    csl: Option<&'a Path>,
+) -> Vec<String> {
+    let mut dirs: Vec<String> = Vec::new();
+    for path in bibs.into_iter().chain(csl) {
+        if let Some(parent) = path.parent() {
+            let dir = parent.display().to_string();
+            if !dir.is_empty() && !dirs.contains(&dir) {
+                dirs.push(dir);
+            }
+        }
+    }
+    dirs.into_iter()
+        .map(|dir| format!("--resource-path={dir}"))
+        .collect()
+}
+
 /// Render a Markdown document with citations.
 ///
 /// 1. Try the engine: `weavon INPUT --citeproc --bibliography BIB
@@ -267,6 +296,7 @@ pub fn render_with_citations(
         argv.push("--csl".to_string());
         argv.push(c.display().to_string());
     }
+    argv.extend(citation_resource_path_args([bib], csl));
     argv.push("-t".to_string());
     argv.push(to_format.to_string());
     argv.push("-o".to_string());
@@ -274,14 +304,17 @@ pub fn render_with_citations(
     // A bibliography render is local work: forced offline so the
     // Settings network toggle can never turn it into a fetch.
     match engine.run_with_policy(&argv, QUICK_TIMEOUT, NetworkPolicy::ForceOffline) {
-        Ok(out) if out.status.success() => Ok(RenderCitationsResult {
-            output_path: output.display().to_string(),
-            supported_by_engine: true,
-            engine_note: "rendered by weavon --citeproc --bibliography (verified v0.3.0)"
-                .to_string(),
-            truncated_stdout: out.truncated_stdout,
-            truncated_stderr: out.truncated_stderr,
-        }),
+        Ok(out) if out.status.success() => {
+            crate::latex_guard::guard_latex_output(input, &output, to_format);
+            Ok(RenderCitationsResult {
+                output_path: output.display().to_string(),
+                supported_by_engine: true,
+                engine_note: "rendered by weavon --citeproc --bibliography (verified v0.3.2)"
+                    .to_string(),
+                truncated_stdout: out.truncated_stdout,
+                truncated_stderr: out.truncated_stderr,
+            })
+        }
         Ok(out) => {
             let detail = out.error_detail();
             fallback_or_error(input, bib, to_format, &output, &detail)
@@ -789,6 +822,10 @@ pub fn render_citations_deep(
         argv.push("--csl".to_string());
         argv.push(c.display().to_string());
     }
+    argv.extend(citation_resource_path_args(
+        bibs.iter().map(|b| b.as_path()),
+        csl.as_deref(),
+    ));
     if let Some(lock) = &lockfile {
         argv.push(format!("--resolve-citations={mode}"));
         argv.push(format!("--citations-lockfile={}", lock.display()));
@@ -804,17 +841,20 @@ pub fn render_citations_deep(
         (NetworkPolicy::ForceOffline, QUICK_TIMEOUT)
     };
     match engine.run_with_policy(&argv, timeout, policy) {
-        Ok(out) if out.status.success() => Ok(RenderCitationsResult {
+        Ok(out) if out.status.success() => {
+            crate::latex_guard::guard_latex_output(&input, &output, &req.to_format);
+            Ok(RenderCitationsResult {
             output_path: output.display().to_string(),
             supported_by_engine: true,
             engine_note: match mode {
                 "update" => "rendered by weavon --citeproc; missing identifiers were fetched and written to the citations lockfile".to_string(),
                 "lockfile" => "rendered by weavon --citeproc with read-only lockfile resolution (offline)".to_string(),
-                _ => "rendered by weavon --citeproc --bibliography (verified v0.3.0)".to_string(),
+                _ => "rendered by weavon --citeproc --bibliography (verified v0.3.2)".to_string(),
             },
-            truncated_stdout: out.truncated_stdout,
-            truncated_stderr: out.truncated_stderr,
-        }),
+                truncated_stdout: out.truncated_stdout,
+                truncated_stderr: out.truncated_stderr,
+            })
+        }
         Ok(out) => {
             let detail = out.error_detail();
             if mode != "off" {
@@ -997,6 +1037,25 @@ mod tests {
         assert_eq!(plan.to_fetch.len(), 1);
         assert!(plan.already_locked.is_empty());
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn resource_path_args_cover_bib_and_csl_folders_deduped() {
+        // v0.3.2 containment: bibliography/CSL outside the project
+        // need their folders named via --resource-path.
+        let refs = std::env::temp_dir().join("refs");
+        let styles = std::env::temp_dir().join("styles");
+        let bib = refs.join("a.bib");
+        let bib2 = refs.join("b.bib");
+        let csl = styles.join("apa.csl");
+        assert_eq!(
+            citation_resource_path_args([bib.as_path(), bib2.as_path()], Some(csl.as_path())),
+            vec![
+                format!("--resource-path={}", refs.display()),
+                format!("--resource-path={}", styles.display())
+            ]
+        );
+        assert!(citation_resource_path_args([] as [&Path; 0], None).is_empty());
     }
 
     #[test]

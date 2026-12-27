@@ -1,26 +1,32 @@
-# Engine Pin — Weavon v0.3.1
+# Engine Pin — Weavon v0.3.2
 
-**Pinned version:** Weavon **0.3.1** (released 2026-12-13; announced upstream
-in el3ssal/weavon-GUI issue #3 by dvgyl)
+**Pinned version:** Weavon **0.3.2** (released 2026-12-22). This is the
+source pin; the published weavon-GUI v0.2.0 download still bundles
+v0.3.1 until the next GUI release.
 **Upstream:** https://github.com/weavon/weavon
 **License:** MIT OR Apache-2.0 (dual)
-**Previous pin:** v0.3.0 (2026-12-07) — superseded by this bump; see the
-v0.3.1 section in `documentation/ENGINE_AUDIT.md` for the re-verification
-evidence. Historical v0.3.0 notes below stay labelled as such.
+**Previous pin:** v0.3.1 (2026-12-13) — superseded by this bump; see the
+v0.3.2 section in `documentation/ENGINE_AUDIT.md` for the re-verification
+evidence. Historical v0.3.1/v0.3.0 notes below stay labelled as such.
 
-## SHA-256 (from the official release `SHA256SUMS.txt`, verified 2026-12-16)
+## SHA-256 (from the official release `SHA256SUMS.txt`, verified 2026-12-27)
 
 | Asset | SHA-256 |
 |---|---|
-| `weavon-v0.3.1-x86_64-pc-windows-msvc.zip` (7,630,556 B) | `cb9502f9d928cff9c946f84203c508c08a7b5a6a25e6d35936691f5b72c73710` |
-| `weavon-v0.3.1-x86_64-unknown-linux-gnu.tar.gz` (7,564,826 B) | `737de0503131d3741b324823d593f6bfe07a8b92a99a1b6a376ef54831aaba6e` |
+| `weavon-v0.3.2-x86_64-pc-windows-msvc.zip` (8,762,020 B) | `92f5db52bcf80481eea0c924f81c9cc408882e97c93b972f79776dee196345d9` |
+| `weavon-v0.3.2-x86_64-unknown-linux-gnu.tar.gz` (8,689,673 B) | `848363283791c439af92ecd895d13e401e6d53badca9bec8fd862354977c728b` |
 
-Both archives were downloaded on 2026-12-16 and their hashes verified to
-match the official `SHA256SUMS.txt` before extraction. The extracted Linux
-binary (`src-tauri/binaries/weavon-x86_64-unknown-linux-gnu`, fetched at
-setup, not committed) has SHA-256
-`a3bfc0df929b17a49a3ff12b345026b91464bc821475dc58615e295492139e9e`
-(the tarball hash and the extracted-file hash are different values by nature).
+Both archives were downloaded on 2026-12-27 and their hashes verified to
+match the official `SHA256SUMS.txt` before extraction (`sha256sum --check`
+OK for both). The extracted Linux binary
+(`src-tauri/binaries/weavon-x86_64-unknown-linux-gnu`, fetched at setup,
+not committed) has SHA-256 `69d518d008429d4a093ebac0de3c18f8535b58e617420b37755059476100c064`; the extracted Windows `weavon.exe`
+(15,788,544 B) has SHA-256 `ee5f9fedb28e612a6d44e589662a74868643c1d76f61d5fab8bedfbe1d4a117d` (archive and extracted-file hashes are
+different values by nature). The archives ship `LICENSE-MIT`,
+`LICENSE-APACHE`, `THIRD_PARTY_LICENSES.html`, `THIRD_PARTY_NOTICES.md`
+and `third_party/licences/*`; the first four are staged into the
+installer exactly as before (the notices/licenses changed with the
+engine and are re-staged from the verified archive, never edited).
 
 ## How the binary is obtained
 
@@ -34,15 +40,51 @@ setup, not committed) has SHA-256
 - **Windows packaging:** the GitHub Actions workflow (`.github/workflows/windows.yml`)
   downloads the pinned Windows zip from the release, verifies its SHA-256
   against the table above, extracts `weavon.exe`, and bundles it as the app
-  sidecar. The build FAILS if the hash does not match. CI pins v0.3.1
-  (`WEAVON_VERSION: "0.3.1"` + the Windows SHA-256 above); workflow
+  sidecar. The build FAILS if the hash does not match. CI pins v0.3.2
+  (`WEAVON_VERSION: "0.3.2"` + the Windows SHA-256 above); workflow
   edits need the browser (the GitHub App cannot edit
   `.github/workflows/`).
 - **Never** download a different version, and never run `weavon` from an
   unverified source. A version bump requires updating this file, the
   capability allowlist, and the audit notes — together.
 
-## Verified capability surface (v0.3.1 re-verified 2026-12-16; v0.3.0 notes labelled)
+## Verified capability surface (v0.3.2 re-verified 2026-12-27; older notes labelled)
+
+- `--version` → `weavon 0.3.2 (compatible with Pandoc 3.14)`, Features
+  `+server +lua +pdf-edit +office-edit +index`. Format counts unchanged:
+  56 input / 83 output. All 98 allowlisted long flags are still present
+  in the `--help-all` / subcommand help surface (checked mechanically
+  against `ALLOWED_LONG_FLAGS`); no flag was removed or renamed, so the
+  allowlist itself is unchanged. New upstream surfaces (`edit`, `pdf`,
+  `check --checks injection`, `preflight`, `index`/`grep`/`read`) are
+  NOT allowlisted or exposed yet — later batches, deliberately.
+- Citation containment: a folder build reads front-matter
+  `bibliography`/`csl` only from the project, the input folders,
+  `--resource-path` folders and data folders (outside path stops the
+  file, verified live). Files named by `--bibliography`/`--csl`
+  options stay readable; the citations render now also names each
+  picked bibliography/CSL folder via `--resource-path=<dir>` so it
+  holds under the same rule.
+- Symlink outputs: `extract`/`chunk`/`diff`/`redact -o` refuse a
+  symbolic-link output (exit 6, verified live), but plain convert
+  still follows one and blocks on a FIFO. `validate_output_path`
+  therefore refuses symlink and non-regular outputs uniformly,
+  before any spawn; a regular existing output may still be
+  overwritten.
+- Upstream issue #603 (open in v0.3.2, verified live): a hard line
+  break after a `data:` URI image becomes a bare `\\` LaTeX line
+  that stops XeLaTeX. `latex_guard` rewrites that line to
+  `\strut \\` (the Pandoc shape) after LaTeX conversions whose
+  input carries a `data:` URI; remove when the pin fixes #603.
+- Scanned-PDF diagnostic message changed shape ("Page N has images
+  and no text…" vs "ScannedPageNeedsOcr: page N contains…");
+  `scanned_pages_from_diagnostics` now matches case-insensitively
+  (caught by the real-binary integration suite).
+- `doctor` gained mode/lua/server/features lines; the
+  `pdf engines:` / `embedded: built-in (pure Rust)` lines the parser
+  relies on are unchanged (core suite green against the binary).
+
+### v0.3.1 notes (2026-12-16)
 
 - `--version` → `weavon 0.3.1 (compatible with Pandoc 3.14)`, Features
   `+server +lua`. Format counts unchanged: 56 input / 83 output.
@@ -217,7 +259,7 @@ setup, not committed) has SHA-256
 - **No PDF compression/encryption flags** (unchanged, re-verified).
 - **No `reader` subcommand** (unchanged).
 
-## Verified flag allowlist (v0.3.1 only — the adapter may pass ONLY these)
+## Verified flag allowlist (v0.3.2 only — the adapter may pass ONLY these)
 
 Conversion: `-f/--from`, `-t/--to`, `-o/--output`, `--standalone`,
 `--toc/--table-of-contents`, `--toc-depth`, `--metadata`, `--template`,
@@ -310,7 +352,7 @@ shapes. Book mode rejects `--data-dir` (exit 6, verified), so the
 spawn gate never appends it to `--target` builds.) Anything not on this list must be added deliberately
 with a test, never by parsing `--help` output.
 
-## Hardening flags by command (verified live, v0.3.0 2026-12-10; re-verified v0.3.1 2026-12-16 via the core test suite)
+## Hardening flags by command (verified live, v0.3.0 2026-12-10; re-verified v0.3.1 2026-12-16 and v0.3.2 2026-12-27 via the core test suite)
 
 `Engine::command` is the single spawn gate: allowlist validation, then
 these flags appended (never duplicated), then re-validation, with the
@@ -338,9 +380,9 @@ The pin is functional in these places — update **all** of them together,
 then re-verify; a partial bump breaks CI or the version gate:
 
 1. `src-tauri/core/src/engine.rs` — `PINNED_VERSION` const (line 21).
-2. `.github/workflows/windows.yml` — `WEAVON_VERSION` (line 51),
-   `WEAVON_WINDOWS_SHA256` (line 54), and the literal zip name
-   `weavon-v<version>-x86_64-pc-windows-msvc.zip` (line 112; the URL and
+2. `.github/workflows/windows.yml` — `WEAVON_VERSION` (line 60),
+   `WEAVON_WINDOWS_SHA256` (line 63), and the literal zip name
+   `weavon-v<version>-x86_64-pc-windows-msvc.zip` (line 154; the URL and
    extraction paths derive from the env var). Workflow edits need the
    browser (GitHub App gets 403 on `.github/workflows/`).
 3. `scripts/fetch-engine.sh` — `VERSION` (line 12), `TARBALL_SHA256`
@@ -356,4 +398,5 @@ then re-verify; a partial bump breaks CI or the version gate:
 6. Run the full core test suite with the fetched binary and a real
    conversion; only then let Windows CI judge the packaging.
 
-Full audit: `documentation/ENGINE_AUDIT.md` (historical, v0.2.0-era surface).
+Full audit: `documentation/ENGINE_AUDIT.md` (§11 is the v0.3.2
+re-verification; earlier sections are historical).

@@ -214,15 +214,18 @@ fn meta_title_text(title: &serde_json::Value) -> Option<String> {
     }
 }
 
-/// 1-based scanned pages named by the engine diagnostics
-/// (`ScannedPageNeedsOcr: page N contains images…`).
+/// 1-based scanned pages named by the engine diagnostics.
+/// Message shape changed in engine v0.3.2 ("Page N has images and
+/// no text…" vs the old "ScannedPageNeedsOcr: page N contains
+/// images…"), so the page number is matched case-insensitively.
 pub fn scanned_pages_from_diagnostics(diagnostics: &[EngineDiagnostic]) -> Vec<u32> {
     let mut pages: Vec<u32> = Vec::new();
     for diag in diagnostics {
         if diag.code != SCANNED_PAGE_CODE {
             continue;
         }
-        if let Some(rest) = diag.message.split("page ").nth(1) {
+        let lower = diag.message.to_ascii_lowercase();
+        if let Some(rest) = lower.split("page ").nth(1) {
             let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
             if let Ok(page) = digits.parse::<u32>()
                 && page > 0
@@ -690,8 +693,9 @@ mod tests {
 
     #[test]
     fn parse_extract_json_captured_shape() {
-        // Captured live from engine v0.3.0 (scanned PDF + HTML page).
-        let scanned = r#"{"format":"pdf","metadata":{"title":{"t":"MetaInlines","c":[{"t":"Str","c":"scanned"}]}},"markdown":"","headings":[],"tables":[],"links":[],"code_blocks":[],"citations":[],"media":[],"diagnostics":[{"code":"W_PDF_SCANNED_PAGE_NEEDS_OCR","severity":"warning","message":"ScannedPageNeedsOcr: page 2 contains images with no extractable text; supply a PdfPageFallback hook for OCR","location":null,"secondary":[],"help":"The page is possibly a scanned image.","suggestion":null}]}"#;
+        // Captured live from the engine (scanned PDF message shape
+        // as of v0.3.2; HTML page from v0.3.0).
+        let scanned = r#"{"format":"pdf","metadata":{"title":{"t":"MetaInlines","c":[{"t":"Str","c":"scanned"}]}},"markdown":"","headings":[],"tables":[],"links":[],"code_blocks":[],"citations":[],"media":[],"diagnostics":[{"code":"W_PDF_SCANNED_PAGE_NEEDS_OCR","severity":"warning","message":"Page 2 has images and no text, so it is possibly a scanned image.","location":null,"secondary":[],"help":"The page is possibly a scanned image.","suggestion":null}]}"#;
         let parsed = parse_extract_json(scanned).unwrap();
         let (format, title, markdown, headings, links, diagnostics) = (
             parsed.format,

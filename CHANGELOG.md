@@ -10,6 +10,22 @@ All notable changes to weavon-GUI are documented here. The format is based on
 
 ## [Unreleased]
 
+### Changed — Engine upgrade to Weavon v0.3.2 (unreleased)
+- Engine pin upgraded from v0.3.1 to **v0.3.2** in source
+  (SHA-256 verified against the official release `SHA256SUMS.txt`
+  before bundling; license notices re-staged from the verified
+  archive). The published v0.2.0 download still bundles v0.3.1;
+  this is not a GUI release. Still unsigned.
+- Citation renders name each picked bibliography/CSL folder via
+  `--resource-path`, matching the engine's new containment rule
+  for bibliography/CSL files outside the project.
+- Output paths that are symbolic links (or not regular files) are
+  refused before any engine run, uniformly — plain conversion in
+  the engine still followed them.
+- LaTeX conversions guard upstream issue #603: a hard line break
+  after a `data:` URI image no longer produces a bare `\\` line
+  that stops XeLaTeX.
+
 ## [0.2.0] - 2026-12-17
 
 Engine upgrade release: bundled Weavon engine v0.3.0 → v0.3.1,

@@ -1264,6 +1264,19 @@ fn run_convert(
                 finish_job(db, &job);
                 return;
             }
+            // Upstream #603 guard: LaTeX output from a data: URI
+            // image + hard break gets a bare `\\` line; rewrite it
+            // to the Pandoc `\strut \\` shape (see latex_guard).
+            if crate::latex_guard::guard_latex_output(
+                Path::new(&req.input_path),
+                Path::new(&output_path),
+                &req.to_format,
+            ) {
+                append_log(
+                    &mut job,
+                    "applied the upstream #603 LaTeX line-break guard (\\strut)",
+                );
+            }
             match std::fs::metadata(&output_path) {
                 Ok(meta) => {
                     job.status = "succeeded".to_string();
