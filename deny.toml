@@ -60,22 +60,22 @@ yanked = "deny"
 ignore = [
   # quinn-proto (transitive, QUIC not used by this app; fixed in 0.11.17-0.11.19,
   # waiting on the parent crate to allow the update)
-  { id = "RUSTSEC-2026-0338", reason = "quinn-proto transitive via reqwest stack; app makes no QUIC connections; fixed upstream 0.11.18, parent pin pending"; review by 2027-03-31" },
-  { id = "RUSTSEC-2026-0339", reason = "quinn-proto transitive via reqwest stack; app makes no QUIC connections; fixed upstream 0.11.17, parent pin pending"; review by 2027-03-31" },
-  { id = "RUSTSEC-2026-0340", reason = "quinn-proto transitive via reqwest stack; app makes no QUIC connections; fixed upstream 0.11.18, parent pin pending"; review by 2027-03-31" },
-  { id = "RUSTSEC-2026-0341", reason = "quinn-proto transitive via reqwest stack; app makes no QUIC connections; fixed upstream 0.11.17, parent pin pending"; review by 2027-03-31" },
-  { id = "RUSTSEC-2026-0342", reason = "quinn-proto transitive via reqwest stack; app makes no QUIC connections; fixed upstream 0.11.17, parent pin pending"; review by 2027-03-31" },
-  { id = "RUSTSEC-2026-0523", reason = "quinn-proto transitive via reqwest stack; app makes no QUIC connections; fixed upstream 0.11.19, parent pin pending"; review by 2027-03-31" },
-  { id = "RUSTSEC-2026-0524", reason = "quinn-proto transitive via reqwest stack; app makes no QUIC connections; fixed upstream 0.11.19, parent pin pending"; review by 2027-03-31" },
+  { id = "RUSTSEC-2026-0338", reason = "quinn-proto transitive via reqwest stack; app makes no QUIC connections; fixed upstream 0.11.18, parent pin pending; review by 2027-03-31" },
+  { id = "RUSTSEC-2026-0339", reason = "quinn-proto transitive via reqwest stack; app makes no QUIC connections; fixed upstream 0.11.17, parent pin pending; review by 2027-03-31" },
+  { id = "RUSTSEC-2026-0340", reason = "quinn-proto transitive via reqwest stack; app makes no QUIC connections; fixed upstream 0.11.18, parent pin pending; review by 2027-03-31" },
+  { id = "RUSTSEC-2026-0341", reason = "quinn-proto transitive via reqwest stack; app makes no QUIC connections; fixed upstream 0.11.17, parent pin pending; review by 2027-03-31" },
+  { id = "RUSTSEC-2026-0342", reason = "quinn-proto transitive via reqwest stack; app makes no QUIC connections; fixed upstream 0.11.17, parent pin pending; review by 2027-03-31" },
+  { id = "RUSTSEC-2026-0523", reason = "quinn-proto transitive via reqwest stack; app makes no QUIC connections; fixed upstream 0.11.19, parent pin pending; review by 2027-03-31" },
+  { id = "RUSTSEC-2026-0524", reason = "quinn-proto transitive via reqwest stack; app makes no QUIC connections; fixed upstream 0.11.19, parent pin pending; review by 2027-03-31" },
   # time (transitive; RFC 2822 parsing of untrusted input not used)
-  { id = "RUSTSEC-2026-0009", reason = "time transitive; app does not parse untrusted RFC 2822 input; fixed upstream 0.3.47, parent pin pending"; review by 2027-03-31" },
+  { id = "RUSTSEC-2026-0009", reason = "time transitive; app does not parse untrusted RFC 2822 input; fixed upstream 0.3.47, parent pin pending; review by 2027-03-31" },
   # rand (transitive; unsound only with a custom logger calling rand::rng())
-  { id = "RUSTSEC-2026-0097", reason = "rand transitive; app defines no custom logger calling rand::rng(); fixed upstream 0.8.6/0.9.3/0.10.1, parent pin pending"; review by 2027-03-31" },
+  { id = "RUSTSEC-2026-0097", reason = "rand transitive; app defines no custom logger calling rand::rng(); fixed upstream 0.8.6/0.9.3/0.10.1, parent pin pending; review by 2027-03-31" },
   # rsa Marvin timing side-channel (transitive; no RSA private-key operations)
-  { id = "RUSTSEC-2023-0071", reason = "rsa transitive; app performs no RSA private-key operations and exposes no decryption oracle; no fixed 0.9.x release, parent pin pending"; review by 2027-03-31" },
+  { id = "RUSTSEC-2023-0071", reason = "rsa transitive; app performs no RSA private-key operations and exposes no decryption oracle; no fixed 0.9.x release, parent pin pending; review by 2027-03-31" },
   # field-offset 0.3.6 yanked on crates.io (transitive; no semver-compatible
   # replacement published yet)
-  { crate = "field-offset@0.3.6", reason = "yanked transitive crate; no semver-compatible replacement published yet, parent pin pending"; review by 2027-03-31" },
+  { crate = "field-offset@0.3.6", reason = "yanked transitive crate; no semver-compatible replacement published yet, parent pin pending; review by 2027-03-31" },
 ]
 
 [bans]
