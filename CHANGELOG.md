@@ -3,20 +3,29 @@
 All notable changes to weavon-GUI are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-> **v0.2.1 (2026-12-27)** is the current release, following v0.2.0
-> (2026-12-17), v0.1.1 and the first public release v0.1.0
+> **v0.2.2 (2026-12-28)** is the current release, following v0.2.1
+> (2026-12-27), v0.2.0 (2026-12-17), v0.1.1 and the first public
+> release v0.1.0
 > (2026-12-11). It is unsigned; the NSIS installer
 > (`.exe`), MSI installer (`.msi`), portable zip and `SHA256SUMS.txt`
 > are published on GitHub Releases.
 
 ## [Unreleased]
 
-### Changed — Engine upgrade to Weavon v0.3.3 (unreleased)
+## [0.2.2] - 2026-12-28
+
+Patch release: bundled Weavon engine v0.3.2 → v0.3.3. Still
+unsigned — Windows SmartScreen warns on first run; verify the
+SHA-256 against `SHA256SUMS.txt`. weavon-GUI applied to the
+SignPath Foundation for free code signing and was not accepted at
+this time because the project does not yet have enough public
+visibility; it may reapply as the project grows.
+
+### Changed — Engine upgrade to Weavon v0.3.3
 - Engine pin upgraded from v0.3.2 to **v0.3.3** (Pandoc 3.15
   compatibility, API [1,24], 67 input / 86 output formats,
   static VCRUNTIME on Windows, improved Arabic PDF shaping;
   SHA-256 verified against the official `SHA256SUMS.txt`).
-  No GUI release yet — the published v0.2.1 still bundles v0.3.2.
 
 ## [0.2.1] - 2026-12-27
 
@@ -998,7 +1007,8 @@ guaranteed, so this release is not signed.
 - Text-to-speech / translation (no engine available).
 - PDF compression/encryption (no engine flag and no local tool).
 
-[Unreleased]: https://github.com/el3ssal/weavon-GUI/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/el3ssal/weavon-GUI/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/el3ssal/weavon-GUI/releases/tag/v0.2.2
 [0.2.1]: https://github.com/el3ssal/weavon-GUI/releases/tag/v0.2.1
 [0.2.0]: https://github.com/el3ssal/weavon-GUI/releases/tag/v0.2.0
 [0.1.0]: https://github.com/el3ssal/weavon-GUI/releases/tag/v0.1.0
