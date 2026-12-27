@@ -18,10 +18,10 @@
 
 ## What is supported
 
-- The latest published release only (currently v0.2.1). Pre-release CI
+- The latest published release only (currently v0.2.2). Pre-release CI
   artifacts from `main` are development builds and are not supported.
 - Windows 10/11 64-bit. Linux/macOS builds are not provided.
-- The bundled Weavon v0.3.3 engine (source pin; the v0.2.1 download bundles v0.3.2). Other engine versions are not supported.
+- The bundled Weavon v0.3.3 engine (source pin; the v0.2.2 download bundles v0.3.3). Other engine versions are not supported.
 
 ## What is not supported
 
