@@ -9,9 +9,9 @@ Local-first: your files stay on your machine. Convert, read, compare, edit, and
 prepare documents for AI/RAG workflows — with a beautiful, document-first
 interface, in English and Arabic (RTL).
 
-> **Status (2026-12-17): Phases 0–4 implemented, backend-tested, and run
+> **Status (2026-12-27): Phases 0–4 implemented, backend-tested, and run
 > on real Windows by the owner (2026-12-08).**
-> 385 Rust tests and 22 frontend tests pass, i18n parity is 1361 keys
+> 392 Rust tests and 22 frontend tests pass, i18n parity is 1361 keys
 > EN/AR, the frontend builds clean, and Windows CI (fmt + clippy + core
 > tests + installers + portable zip) is green on `main`. On 2026-12-08
 > the owner installed the CI build on his Windows PC and verified real conversions, OCR and chunk
@@ -22,7 +22,9 @@ interface, in English and Arabic (RTL).
 > by v0.1.1 with security and data-loss fixes from a full audit, and
 > v0.2.0 on 2026-12-17 with the bundled engine upgraded to Weavon
 > v0.3.1 (Arabic PDFs render without a font pack, new PDF footnote
-> and image-budget options).**
+> and image-budget options), and v0.2.1 on 2026-12-27 with the
+> bundled engine upgraded to Weavon v0.3.2, an NSIS installer
+> template fix, and dependency updates.**
 > It is unsigned, so
 > Windows SmartScreen warns on first run — see Install below. The
 > repository is public.
@@ -45,8 +47,7 @@ maintainers do not endorse it.**
 
 The document engine is **Weavon**, a clean-room Rust reimplementation compatible with
 Pandoc 3.14, licensed **MIT OR Apache-2.0**. weavon-GUI bundles the pinned
-Weavon v0.3.2 binary as a sidecar (source pin; the published
-v0.2.0 download bundles v0.3.1) and invokes it as a subprocess; all
+Weavon v0.3.2 binary as a sidecar and invokes it as a subprocess; all
 upstream copyright notices and license files are preserved (see
 `THIRD_PARTY_NOTICES.md`). The application's own license is **MIT OR Apache-2.0**
 (see `LICENSE-MIT` and `LICENSE-APACHE`).
@@ -209,7 +210,7 @@ Download from
    no installation.
 2. Verify the download: compare its SHA-256 against `SHA256SUMS.txt`
    attached to the release.
-3. Run the installer. **v0.2.0 is unsigned**, so Windows SmartScreen
+3. Run the installer. **v0.2.1 is unsigned**, so Windows SmartScreen
    warns that the publisher is unknown — click *More info* →
    *Run anyway*. That warning is expected for this release; it does not
    by itself mean the file is malicious, which is why the SHA-256 check
